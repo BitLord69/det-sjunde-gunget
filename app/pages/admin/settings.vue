@@ -279,9 +279,9 @@ const resetSettings = () => {
 
       <div class="grid lg:grid-cols-2 gap-6 items-start">
         <!-- LEFT COLUMN: DISCORD & SOCIAL MEDIA MOCK MODE -->
-        <div class="space-y-6">
+        <div class="space-y-6 min-w-0">
           <!-- CARD 1: DISCORD NOTIFICATIONS -->
-          <div class="stage-card p-6 rounded-3xl border border-primary/30 shadow-xl space-y-4 bg-base-100/95">
+          <div class="stage-card p-4 sm:p-6 rounded-3xl border border-primary/30 shadow-xl space-y-4 bg-base-100/95">
             <div class="flex items-center justify-between border-b border-primary/20 pb-3">
               <div class="flex items-center gap-2.5">
                 <span class="text-xl">🤖</span>
@@ -300,12 +300,12 @@ const resetSettings = () => {
               <label class="block text-xs font-bold text-secondary">
                 Discord Webhook URL
               </label>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   v-model="settingsForm.discordWebhookUrl"
                   type="url"
                   placeholder="https://discord.com/api/webhooks/..."
-                  class="input input-bordered input-sm flex-grow bg-base-200 font-mono text-xs"
+                  class="input input-bordered input-sm w-full min-w-0 sm:flex-grow bg-base-200 font-mono text-xs"
                 >
                 <button
                   type="button"

@@ -345,8 +345,8 @@ const discardProfileChanges = () => {
 
             <div>
               <label class="block text-xs font-bold text-secondary mb-1">Avatar / Profilbild</label>
-              <div class="flex items-center gap-3">
-                <div class="avatar placeholder">
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3">
+                <div class="avatar placeholder flex-shrink-0">
                   <div class="w-10 h-10 rounded-full bg-primary text-primary-content font-bold overflow-hidden shadow">
                     <NuxtImg v-if="profileForm.avatarUrl" :src="profileForm.avatarUrl" :alt="profileForm.name" class="w-full h-full object-cover" />
                     <span v-else>{{ (profileForm.name || 'A').charAt(0) }}</span>
@@ -356,7 +356,7 @@ const discardProfileChanges = () => {
                   v-model="profileForm.avatarUrl"
                   type="text"
                   placeholder="/media/band/avatar.jpg"
-                  class="input input-bordered flex-grow bg-base-200 input-sm text-xs font-mono text-base-content"
+                  class="input input-bordered flex-1 min-w-0 bg-base-200 input-sm text-xs font-mono text-base-content"
                 >
                 <label class="btn btn-outline btn-primary btn-sm rounded-xl cursor-pointer whitespace-nowrap" :class="isUploadingAvatar ? 'loading' : ''">
                   <span>📁 Ladda upp</span>

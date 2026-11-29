@@ -18,8 +18,8 @@ await fetchBandPhotos()
 const currentPhoto = ref<GalleryItem | null>(null)
 
 if (bandPhotos.value && bandPhotos.value.length > 0) {
-  const initialIndex = Math.floor(Math.random() * bandPhotos.value.length)
-  currentPhoto.value = bandPhotos.value[initialIndex] || null
+  // Deterministic initial image for SSR/hydration; randomized onMounted on the client
+  currentPhoto.value = bandPhotos.value[0] || null
 }
 
 onMounted(() => {

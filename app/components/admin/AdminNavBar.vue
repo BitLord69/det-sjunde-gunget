@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
 <template>
   <nav class="relative z-40 border-b border-primary/20 bg-base-100/90 mb-4">
     <!-- 1. DESKTOP & TABLET (>= md): Ultra-Condensed Single-Line Text Links (No Icons) -->
-    <div class="hidden md:flex items-center justify-between gap-1 lg:gap-3 py-1.5 text-xs lg:text-sm font-semibold tracking-wide font-sans">
+    <div class="hidden md:flex items-center justify-between gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans overflow-x-auto">
       <button
         v-for="item in navItems"
         :key="item.path"

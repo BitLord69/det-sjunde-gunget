@@ -45,3 +45,8 @@ scripts/test-*
 !scripts/test-all-ui.mjs
 !scripts/test-social-auth.mjs
 public/images/records/test-*
+
+# Playwright E2E
+playwright/.auth/
+playwright-report/
+test-results/

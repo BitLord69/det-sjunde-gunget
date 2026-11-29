@@ -600,7 +600,7 @@ const filteredVideos = computed(() => {
     </div>
 
     <!-- Social Share Modal -->
-    <SocialShareModal
+    <AdminSocialShareModal
       v-model="isSocialModalOpen"
       type="video"
       :item="selectedVideoForShare"

@@ -32,15 +32,8 @@ const recomputeRandomizedSongs = () => {
   }
 }
 
-watch(
-  () => songsData.value,
-  () => {
-    recomputeRandomizedSongs()
-  },
-  { immediate: true, deep: true }
-)
-
 onMounted(() => {
+  recomputeRandomizedSongs()
   refreshSettings()
   refreshSongs().then(() => {
     recomputeRandomizedSongs()

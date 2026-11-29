@@ -1,0 +1,67 @@
+import { defineConfig, devices } from '@playwright/test'
+import 'dotenv/config'
+
+const PORT = Number(process.env.PLAYWRIGHT_PORT || 3000)
+const BASE_URL = process.env.TEST_BASE_URL || (process.argv.includes('--live') ? 'https://sjundegunget.se' : `http://127.0.0.1:${PORT}`)
+const isExternalUrl = Boolean(process.env.TEST_BASE_URL || process.argv.includes('--live'))
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  fullyParallel: false,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  workers: 1,
+  timeout: 45_000,
+  expect: {
+    timeout: 10_000,
+  },
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: 'playwright-report' }],
+  ],
+  use: {
+    baseURL: BASE_URL,
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+    locale: 'sv-SE',
+  },
+  projects: [
+    // Del 1: Publika hemsidan (utan inloggning)
+    {
+      name: 'public',
+      testDir: './tests/e2e/public',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
+    // Autentiserings-setup för Admin
+    {
+      name: 'admin-setup',
+      testMatch: /auth\.setup\.ts/,
+    },
+    // Del 2: Admin-kontrollrummet (autentiserad session)
+    {
+      name: 'admin',
+      testDir: './tests/e2e/admin',
+      dependencies: ['admin-setup'],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+        storageState: 'playwright/.auth/admin.json',
+      },
+    },
+  ],
+  ...(isExternalUrl
+    ? {}
+    : {
+        webServer: {
+          command: `node ./node_modules/nuxt/bin/nuxt.mjs dev --host 127.0.0.1 --port ${PORT}`,
+          url: `http://127.0.0.1:${PORT}/api/band`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      }),
+})

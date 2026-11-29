@@ -37,10 +37,10 @@ useSeoMeta({
       </NuxtLink>
     </div>
 
-    <div class="grid lg:grid-cols-[1fr_1.1fr] gap-12 items-start">
+    <div class="grid lg:grid-cols-[1fr_1.1fr] gap-8 lg:gap-12 items-start">
       <!-- Left: Contact Details & Tech Rider -->
-      <div class="space-y-8">
-        <div class="rounded-2xl p-8 bg-gradient-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 shadow-xl space-y-6">
+      <div class="space-y-8 min-w-0">
+        <div class="rounded-2xl p-5 sm:p-8 bg-gradient-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 shadow-xl space-y-6">
           <h2 class="font-heading text-2xl text-primary font-bold">{{ t('contact.details_title') }}</h2>
           
           <div class="space-y-4 text-sm font-medium">
@@ -71,7 +71,7 @@ useSeoMeta({
             <!-- Social channels -->
             <div class="pt-4 border-t border-primary/20">
               <span class="text-xs text-base-content/60 uppercase font-bold block mb-2">{{ t('contact.follow_listen') }}</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <a
                   href="https://www.facebook.com/Detsjundegunget"
                   target="_blank"

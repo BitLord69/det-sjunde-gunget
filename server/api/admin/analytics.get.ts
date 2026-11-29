@@ -1,5 +1,5 @@
 import { getQuery, setHeader } from 'h3'
-import { getAnalyticsDashboardData } from '../../utils/analyticsReport'
+import { getAnalyticsDashboardData } from '../../utils/analyticsQuery'
 import { requireAdminAuth } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {

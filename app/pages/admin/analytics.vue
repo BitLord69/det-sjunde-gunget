@@ -798,7 +798,7 @@ const publishStatsToDiscord = async () => {
         </div>
 
         <div>
-          <label class="block text-[11px] font-mono font-bold text-secondary uppercase mb-1">Kampanjkod (?ref=)</label>
+          <div class="inline-flex items-center gap-1.5 mb-1"><label class="text-[11px] font-mono font-bold text-secondary uppercase">Kampanjkod (?ref=)</label><AdminHelpTooltip topic="analytics-radar" /></div>
           <div class="flex gap-1.5">
             <input
               v-model="campaignRef"

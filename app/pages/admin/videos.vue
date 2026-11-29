@@ -10,13 +10,7 @@ useSeoMeta({
   title: 'Videohantering & YouTube | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4500)
-}
+const { showToast } = useAdminToast()
 
 // Fetch videos and settings
 const { data: videosList, refresh: refreshVideos, pending: isLoadingVideos } = await useFetch<VideoItem[]>('/api/admin/videos', {
@@ -228,12 +222,6 @@ const filteredVideos = computed(() => {
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-12 lg:px-10 space-y-6 font-sans">
     <!-- Toast Feedback -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3.5 rounded-2xl font-bold shadow-2xl animate-bounce flex items-center gap-2 border border-secondary/40"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- Admin Navigation Bar -->
     <AdminNavBar :dirty="isFormDirty" @discard="closeModal" />

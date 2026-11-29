@@ -1,10 +1,7 @@
 import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
-import {
-  generateAnalyticsDashboardPng,
-  getAnalyticsDashboardData,
-  RANGE_LABELS,
-} from './analyticsReport'
+import { generateAnalyticsDashboardPng } from './analyticsCardRenderer'
+import { getAnalyticsDashboardData, RANGE_LABELS } from './analyticsQuery'
 
 export interface DiscordEmbedField {
   name: string

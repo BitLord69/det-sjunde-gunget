@@ -1,0 +1,555 @@
+<template>
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Spelningar -->
+        <div id="sec-admin-gigs" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/gigs</span>
+              <span class="text-xl">🗓️</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Spelningar & Gigs</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Lägg upp nya spelningar, uppdatera tider, spelställen och hantera biljettlänkar.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>Spelstatus:</strong> Välj <em>Kommande</em>, <em>Fri entré</em>, <em>Utsålt</em>, <em>Inställt</em> eller <em>Avklarat</em> (flyttas automatiskt till arkivet).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⏰ Tidsangivelse:</strong> Tidsfältet hanterar automatiskt alla format (t.ex. 20:00 eller 20.00) och bevarar lokal svensk tidzon utan förskjutning.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>Google Rich Results:</strong> Genererar automatiskt Schema.org Event-data för sökmotorer.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📱 Dela till Facebook & Instagram:</strong> Kräver en permanent Page Access Token i miljövariablerna (FB_PAGE_ACCESS_TOKEN). Stödjer både vanliga flödesinlägg och 24-timmars Stories till både Facebook och Instagram. Se guiden <code>FACEBOOK_PERMANENT_TOKEN_GUIDE.md</code> i projektet för instruktioner hur den genereras så den aldrig går ut.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎨 Vintage Affisch-studio & Officiell Konsertaffisch:</strong> Klicka på <em>Affisch</em>-knappen på valfritt gig (även tillgänglig för publiken på startsidan och i Biljettluckan) för att skapa autentiska konsertaffischer i 5 retrostilar – inklusive <strong>Retro Sunburst (Originalmall)</strong> med bandets klassiska runda vinyl-emblem, solstrålar, stadssiluett och hörnmikrofoner (samt 1-klicks nedladdning av den rena mallen helt utan text), utöver Sonet, Chess, Sun och Neon – i 3 format (Affisch 3:4, Story 9:16, Kvadrat). Via rullgardinsmenyn <strong>🔤 Affisch-typsnitt</strong> kan du välja mellan 7 rundade vintage- och roots-typsnitt med fullt Å/Ä/Ö-stöd (<em>Poetsen One</em> som standard, samt <em>Righteous</em>, <em>Calistoga</em>, <em>Caprasimo</em>, <em>Oleo Script Bold</em>, <em>Lemon</em> och <em>Rye</em>). Du kan även välja bandets officiella logotyp, motiv ur bandets 7 photoshoot-bilder, sajtens galleri, <strong>🤖 Gemini AI-konst</strong> (med 5 anpassade blues- och konsertmiljöer som rökig bluesklubb, scen & stärkare, svensk folkpark, svettig rockbar eller egen prompt, med valfri bandmedlemslikhet), ladda upp tidigare affisch/eget foto, eller köra ren vintage-typografi. Bilden kan stylas med vintage sepia, svartvitt, tematonad duotone eller naturlig färg. Som inloggad administratör kan du klicka på <strong>💾 Spara som officiell affisch</strong> – då sparas affischen direkt till giget i databasen och blir tillgänglig som klickbar affisch på biljetterna för alla fans. Dessutom finns knappen <strong>🚀 Publicera Story</strong> som sänder affischen till både Facebook Story och Instagram Story med 24 timmars livslängd.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⏱️ Live Gig-nedräkning:</strong> Startsidan och spelningssidan visar ett levande retro-ur som tickar ner dagar, timmar, minuter och sekunder till nästa spelning, med automatisk "I KVÄLL!"-indikator och blues-fallback när inga datum är spikade.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/gigs" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Spelningar →
+          </NuxtLink>
+        </div>
+
+        <!-- Låtar & Repertoar -->
+        <div id="sec-admin-songs" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/songs</span>
+              <span class="text-xl">🎵</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Låtar & Repertoar</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Hantera hela repertoaren, egna ljudfiler och vintage vinylsingelomslag.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎙️ Egen ljuduppladdning:</strong> MP3, WAV, AAC m.fl. upp till 50 MB direkt till Vercel Blob.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✨ Text & Ackord:</strong> Sökbar låtbank med automatisk engelsk AI-översättning via snabbknapp.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎨 Cover Studio:</strong> Stämplar automatiskt bandnamn, titel och slumpat retro-katalognummer på 7"-singelomslag.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⏱️ Synka text (Tap-to-sync & AI):</strong> Stämpla textrader i takt till musiken med mellanslag eller låt Gemini AI generera tidsstämplar (LRC) för Jukeboxens rullande teleprompter med stöd för intro och solopauser.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📸 Flexibla bildkällor:</strong> Välj ur bandets 7 photoshoot-bilder, sajtens galleri, eget foto eller AI.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔍 Förstora & Dela:</strong> Klicka på förhandsvisningsbilden för högupplöst granskning, eller dela direkt till sociala medier.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/songs" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Låtar →
+          </NuxtLink>
+        </div>
+
+        <!-- Setlist & Scenpapper -->
+        <div id="sec-admin-setlist" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/setlist</span>
+              <span class="text-xl">📋</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Setlist & Scenpapper</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Bygg och strukturera låtordningen inför konserter och jam.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✋ Dra & släpp:</strong> Ändra enkelt låtordning med musen på datorn eller fingret på mobilen.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⏱️ Total speltid:</strong> Räknar automatiskt ut konsertens beräknade längd.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🖨️ A4-scenpapper:</strong> Skriv ut tydliga monitorpapper med extra stora och läsbara titlar.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📋 Exportera text:</strong> Kopiera eller spara som ren textfil (.txt) till bandchatten.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/setlist" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Setlist →
+          </NuxtLink>
+        </div>
+
+        <!-- Riff & Idébanken -->
+        <div id="sec-admin-ideas" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/ideas</span>
+              <span class="text-xl">🎙️</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Riff- & Idébanken</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Bandets digitala replokalsarkiv för snabba musikaliska idéer och jam.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎙️ Röstmemo:</strong> Spela in ljudidéer direkt i mobilen med grafisk live VU-mätare.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🥁 Tap Tempo:</strong> Fånga låtens BPM genom att klicka i takt, och ange grundton.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🐢 0.75x Slow-down:</strong> Spela upp i långsammare tempo för att enkelt planka licks hemma.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/ideas" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Idébanken →
+          </NuxtLink>
+        </div>
+
+        <!-- Galleri & Presskit -->
+        <div id="sec-admin-gallery" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/gallery</span>
+              <span class="text-xl">📷</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Galleri, Presskit & Dokument</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Hantera foton, ramstilar, arrangörsmaterial och officiell EPK på <NuxtLink to="/epk" target="_blank" class="text-primary font-bold underline">/epk</NuxtLink>.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🖼️ Retro Ramstilar:</strong> Polaroid, Stilren svart ram, Tejp, Grunge och Träram med automatisk kontrast.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⭐ Presskit (EPK):</strong> 1-klicksknapp för att styra vilka 300 DPI-foton som ingår för arrangörer.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎸 Bandsidan:</strong> 1-klicksknapp för att styra vilka bilder som slumpas fram på <NuxtLink to="/about" target="_blank" class="text-primary font-bold underline">/about</NuxtLink>.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📄 PDF & Dokument:</strong> Ladda upp A3-affischer, riderbilagor och pressmeddelanden.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📁 Batch-uppladdning:</strong> Välj eller släpp flera foton samtidigt! Välj gemensam kategori, ramstil och bildtext i förväg. Systemet identifierar upplösning och 300 DPI automatiskt och visar förloppsindikator per bild och totalt.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✨ AI & Dela:</strong> Snabbknapp för engelsk bildtext och direktpublicering till sociala medier.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/gallery" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Galleri & Presskit →
+          </NuxtLink>
+        </div>
+
+        <!-- Videor & YouTube -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/videos</span>
+              <span class="text-xl">🎬</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Videor & YouTube</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Hantera liveklipp, musikvideor och synkning mot bandets YouTube-kanal.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⚡ YouTube-synk:</strong> Automatisk dygnsimport via Vercel Cron samt manuell direktknapp.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔗 Enkel länkning:</strong> Klistra in en YouTube-länk med automatisk hämtning av titel och miniatyr.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🛡️ Cookie-samtycke:</strong> Inbyggt GDPR-skydd för alla inbäddade videospelare.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📢 Dela:</strong> Publicera eller schemalägg videoinlägg direkt till Facebook & Instagram med taggar.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/videos" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Videor →
+          </NuxtLink>
+        </div>
+
+        <!-- Fan Central & Moderering -->
+        <div id="sec-admin-fancentral" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/fancentral</span>
+              <span class="text-xl">📌</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Fan Central & Moderering</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Granska och moderera konsertbilder och hälsningar från besökare.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📌 Granskningskö:</strong> Granska foto, fotograf, plats och hälsning före publicering på korktavlan.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📍 Nålfärg & Vinkel:</strong> Välj nålfärg och rotation för en snygg vintagekänsla.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🛡️ Spamskydd:</strong> Automatisk filvalidering (max 10 MB), IP-frekvensbegränsning och 1-klicks e-postspärr.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/fancentral" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Fan Central →
+          </NuxtLink>
+        </div>
+
+        <!-- Sociala Taggar & Inlägg -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/hashtags</span>
+              <span class="text-xl">🏷️</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Sociala Medier & Taggar</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Organisera och hantera bandets officiella hashtags för Facebook och Instagram.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🏷️ Kategorier:</strong> Sortera taggar efter gig, låtar, merch eller allmänt bandliv.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📋 1-klicks kopiering:</strong> Markera relevanta taggar och kopiera komplett inläggstext direkt till urklipp.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/hashtags" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Taggar →
+          </NuxtLink>
+        </div>
+
+        <!-- Bokningsförfrågningar -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/messages</span>
+              <span class="text-xl">📬</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Bokningar & Meddelanden</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Inkorg för inkommande boknings- och arrangörsförfrågningar från kontaktformuläret.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📬 Detaljer:</strong> Datum, spelställe, gage, kontaktperson, länk och adress med Google Maps.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🚦 Statusflöde:</strong> Sätt status (<em>Oläst</em>, <em>Väntar på svar</em>, <em>Accepterad</em>, <em>Avböjd</em>, <em>Arkiverad</em>).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📝 Interna anteckningar:</strong> Spara anteckningar om tider, logi, gage eller orsak till avböjning.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🛡️ Spamskydd:</strong> Osynlig bot-fälla, IP-begränsning och 1-klicks kopiering av e-post.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/messages" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Bokningar →
+          </NuxtLink>
+        </div>
+
+        <!-- Besöksstatistik & Publikpuls -->
+        <div id="sec-admin-analytics" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/analytics</span>
+              <span class="text-xl">📊</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Besöksstatistik & Publikpuls</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              100 % egen, GDPR-säker förstapartsanalys som enbart mäter sajtens publika sidor (inloggade admins och botar filtreras bort automatiskt).
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📈 Trafik- & Konsertpuls:</strong> Unika besökare, sidvisningar, live-publik (senaste 5 min) och trafikgraf där inbokade speldagar markeras med 🎸.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📍 Geografi & Källor:</strong> Se toppstäder och länder (via Vercel Edge), enheter, språkval (SV/EN) samt trafikkällor (Facebook, Instagram, Google, QR/Affisch).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🏆 Jukebox- & Gig-toppen:</strong> Mest spelade låtarna i Jukeboxen, karaokevisningar samt vilka gig som fått flest biljettklick, kalenderexporter och affischvisningar.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>💼 Arrangörsradar & Spårningslänkar:</strong> Realtidslogg över när och från vilken stad arrangörer laddar ner Presskit (.zip) eller Tech Rider på <code>/epk</code>, samt länkbyggare för <code>?ref=poster</code> / <code>?ref=fb</code>.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📊 Statistikrapport till Discord:</strong> Publicera en visuell dashboard-bild (PNG) med grafer, nyckeltal, topplåtar och trafik direkt till bandets Discord-kanal via knappen <em>Skicka statistikrapport</em> eller automatiskt varje dygn kl. 04:00.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/analytics" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Besöksstatistik →
+          </NuxtLink>
+        </div>
+
+        <!-- Nyhetsbrev -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/subscribers</span>
+              <span class="text-xl">💌</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Nyhetsbrevsprenumeranter</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Lista och översikt över alla fans som registrerat sig för bandets digitala nyhetsbrev.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>💌 Automatisk synk:</strong> Synkroniseras direkt med nyhetsbrevsplattformen Brevo.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🛡️ Spamskydd:</strong> Verifierad inskrivning med IP-frekvensbegränsning och bot-fälla.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/subscribers" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Nyhetsbrev →
+          </NuxtLink>
+        </div>
+
+        <!-- Merch -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/merch</span>
+              <span class="text-xl">👕</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Merch & Produkter</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Hantera visning av bandets officiella t-shirts, kepsar och muggar.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>👕 Spreadshop-koppling:</strong> Synkroniseras automatiskt i bakgrunden med Spreadshop.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔄 Synka nu:</strong> Manuell snabbknapp för att direkt hämta in nya artiklar, priser och direktlänkar.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/merch" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Merch →
+          </NuxtLink>
+        </div>
+
+        <!-- Bandprofiler -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/band</span>
+              <span class="text-xl">👥</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Bandmedlemmar</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Uppdatera medlemmarnas presentationer, instrument, utrustning och profilbilder.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>👥 Medlemsprofiler:</strong> Janis, Marcus, Bosse och Jonas på "Om oss"-sidan.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎸 Utrustningslistor:</strong> Gitarrer, förstärkare, trumset och munspel.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✨ AI-översättning:</strong> 1-klicksknapp för att automatiskt översätta biografier till engelska.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/band" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Bandmedlemmar →
+          </NuxtLink>
+        </div>
+
+        <!-- Sajtinställningar -->
+        <div id="sec-admin-settings" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/settings</span>
+              <span class="text-xl">⚙️</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Inställningar & Notiser</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Bandets centrala kontrollpanel för tekniska kopplingar och notiser.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔔 Discord-aviseringar & Statistikrapport:</strong> Få notiser i bandets Discord vid nya bokningar, fan-foton och gästboksinlägg, samt en automatisk daglig visuell statistikrapport (PNG-dashboard via dygnscron kl. 04:00 eller direkt via knappen <em>Skicka statistikrapport</em>) med valbar tidsperiod (7 dagar som standard).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📧 Kontakt-e-post:</strong> Styr dynamiskt bandets e-postadress i sidfot, formulär och EPK.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🤖 Google Gemini AI:</strong> API-nyckel för AI-skivomslag och översättningar.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🧪 Testläge (Mock Mode):</strong> Testa sociala medie-delningar utan att posta skarpt.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📺 YouTube:</strong> Konfigurera kanal-ID, dygnscron och auto-posting.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🌐 Domäner & Adresser:</strong> Både <code>sjundegunget.se</code> och <code>detsjundegunget.se</code> (inklusive <code>www</code>) stöds och vidarebefordras sömlöst med gemensamt cookie-samtycke och SSL.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/settings" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Inställningar →
+          </NuxtLink>
+        </div>
+
+        <!-- Administratörer -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/admins</span>
+              <span class="text-xl">👥</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Administratörer & Konton</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Översikt över bandets alla administratörer och inloggningsbehörigheter.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>👥 Konton:</strong> Se alla som har tillgång till administrationspanelen.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✉️ Hantering:</strong> Bjud in nya bandmedlemmar via e-post eller ta bort tidigare konton.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/admins" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Admins →
+          </NuxtLink>
+        </div>
+
+        <!-- Min Profil & Kontoinställningar -->
+        <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/profile</span>
+              <span class="text-xl">👤</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Min Profil & Inloggningar</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Personliga kontoinställningar för din egen inloggning i kontrollrummet.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>👤 Profil:</strong> Ändra namn, inloggnings-e-post och profilbild.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🏠 Personlig startsida:</strong> Välj en sida under Min Profil och klicka på Spara startsida. Valet gäller ditt konto på alla enheter när du öppnar /admin. Låtar är standard för nya och befintliga konton. Direktlänkar och länkar till en viss flik eller bokning går fortfarande till sitt mål. Om databasuppdateringen inte är genomförd används Låtar och valet kan inte sparas.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔑 Lösenord:</strong> Byt lösenord eller skicka säker återställningslänk.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🔗 Social inloggning:</strong> Koppla ditt Google-, GitHub- eller Facebook-konto medan du är inloggad. Endast en redan kopplad identitet kan användas för inloggning.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/profile" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Min Profil →
+          </NuxtLink>
+        </div>
+      </div>
+</template>

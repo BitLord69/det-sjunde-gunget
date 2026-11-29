@@ -265,5 +265,8 @@ watch(() => route.path, () => {
     <main class="flex-grow">
       <slot />
     </main>
+
+    <!-- Shared Admin Toast Notification -->
+    <AdminToast />
   </div>
 </template>

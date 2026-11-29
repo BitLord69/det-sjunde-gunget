@@ -1,7 +1,22 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import { requireAdminAuth } from '../../../utils/auth'
 import { resolveGeminiApiKey } from '../../../utils/aiImageStudio'
+
+function isTrustedRemoteAudioUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    return (
+      host.endsWith('.public.blob.vercel-storage.com') ||
+      host === 'sjundegunget.se' ||
+      host.endsWith('.sjundegunget.se') ||
+      host === 'detsjundegunget.se' ||
+      host.endsWith('.detsjundegunget.se')
+    )
+  } catch {
+    return false
+  }
+}
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -29,7 +44,7 @@ export default defineEventHandler(async (event) => {
   const parts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }> = []
 
   let audioLoaded = false
-  if (audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://'))) {
+  if (audioUrl && isTrustedRemoteAudioUrl(audioUrl)) {
     try {
       const res = await fetch(audioUrl)
       if (res.ok) {

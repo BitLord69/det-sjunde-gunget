@@ -55,14 +55,14 @@ export const useAdminUpload = () => {
       if (blob && blob.url) {
         return blob.url
       }
-    } catch (blobErr: any) {
+    } catch (blobErr: unknown) {
       console.warn('[AdminUpload] Vercel Blob direct client upload misslyckades, testar server-uppladdning som fallback:', blobErr)
 
-      const msg = String(blobErr?.message || blobErr || '')
+      const msg = blobErr instanceof Error ? blobErr.message : String(blobErr || '')
       if (msg.includes('413') || msg.includes('Payload Too Large')) {
         const errorMsg = 'Filen överskrider maximal tillåten uppladdningsstorlek (50 MB).'
         uploadError.value = errorMsg
-        throw new Error(errorMsg)
+        throw new Error(errorMsg, { cause: blobErr })
       }
 
       // 3. Fallback: Uppladdning via /api/admin/upload (hanterar server-side Vercel Blob eller lokal disk)
@@ -78,24 +78,25 @@ export const useAdminUpload = () => {
         if (res && res.success && res.url) {
           return res.url
         }
-      } catch (fallbackErr: any) {
+      } catch (fallbackErr: unknown) {
         console.error('[AdminUpload] Fallback-uppladdning misslyckades också:', fallbackErr)
 
+        const fErr = fallbackErr as { status?: number; statusCode?: number; data?: { message?: string }; message?: string }
         let friendlyError = 'Serverfel vid uppladdning.'
-        if (fallbackErr?.status === 413 || fallbackErr?.statusCode === 413) {
+        if (fErr?.status === 413 || fErr?.statusCode === 413) {
           friendlyError = 'Filen är för stor för att överföras via servern.'
-        } else if (fallbackErr?.data?.message) {
-          friendlyError = fallbackErr.data.message
-        } else if (fallbackErr?.message) {
-          if (fallbackErr.message.includes('Failed to fetch') || fallbackErr.message.includes('NetworkError')) {
+        } else if (fErr?.data?.message) {
+          friendlyError = fErr.data.message
+        } else if (fErr?.message) {
+          if (fErr.message.includes('Failed to fetch') || fErr.message.includes('NetworkError')) {
             friendlyError = 'Nätverksanslutningen avbröts under uppladdningen. Kontrollera din uppkoppling.'
           } else {
-            friendlyError = fallbackErr.message
+            friendlyError = fErr.message
           }
         }
 
         uploadError.value = friendlyError
-        throw new Error(friendlyError)
+        throw new Error(friendlyError, { cause: fallbackErr })
       }
     } finally {
       isUploading.value = false

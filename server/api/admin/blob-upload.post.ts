@@ -2,6 +2,30 @@ import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
 import { requireAdminAuth } from '../../utils/auth'
 import { getBlobToken } from '../../utils/blob'
 
+const ALLOWED_BLOB_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/flac',
+  'audio/webm',
+  'audio/opus',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'application/pdf',
+]
+
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
 
@@ -37,6 +61,7 @@ export default defineEventHandler(async (event) => {
 
         return {
           maximumSizeInBytes: 50 * 1024 * 1024, // 50 MB
+          allowedContentTypes: ALLOWED_BLOB_CONTENT_TYPES,
           addRandomSuffix: true,
         }
       },

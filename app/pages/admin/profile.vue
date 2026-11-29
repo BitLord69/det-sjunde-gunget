@@ -45,13 +45,7 @@ const saveHome = async () => {
   }
 }
 
-const toastMessage = ref('')
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 // Connected Social Accounts Fetch
 const { data: socialAccounts, refresh: refreshSocialAccounts } = await useFetch<{
@@ -238,13 +232,6 @@ const discardProfileChanges = () => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="isDirty" @discard="discardProfileChanges" />

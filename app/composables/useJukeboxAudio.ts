@@ -180,7 +180,9 @@ export function useJukeboxAudio() {
     if (synthGainNode) {
       try {
         synthGainNode.gain.setValueAtTime(0, audioCtx?.currentTime || 0)
-      } catch (_) { }
+      } catch {
+        // Ignore audio context timing errors when stopping synth
+      }
       synthGainNode = null
     }
   }

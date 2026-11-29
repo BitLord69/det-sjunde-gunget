@@ -10,14 +10,7 @@ useSeoMeta({
   title: 'Låtskatt & Jukebox | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 interface AdminHashtag {
   id: string
@@ -47,23 +40,7 @@ const availableGalleryPhotos = computed(() => {
 })
 
 const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
-const { translate, isFieldTranslating } = useTranslation()
-
-const translateField = async (sourceText: string, targetSetter: (val: string) => void, fieldId: string) => {
-  if (!sourceText || !sourceText.trim()) {
-    showToast('⚠️ Fyll i den svenska texten först!')
-    return
-  }
-  try {
-    showToast('⏳ Översätter låttext till engelska med AI...')
-    const res = await translate(sourceText, fieldId)
-    targetSetter(res)
-    showToast('✓ Översatt till engelska!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte översätta'
-    showToast(`⚠️ ${msg}`)
-  }
-}
+const { translateField, isFieldTranslating } = useTranslation()
 
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
@@ -489,13 +466,6 @@ const sortedSongs = computed(() => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="editingSong !== null" @discard="editingSong = null" />
@@ -563,7 +533,7 @@ const sortedSongs = computed(() => {
           <!-- Audio File Uploader & Direct Audio URL -->
           <div class="sm:col-span-2 p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-2">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-bold text-secondary">🎙️ Ljudfil / MP3 (Egen uppladdning)</label>
+              <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">🎙️ Ljudfil / MP3 (Egen uppladdning)</label><AdminHelpTooltip topic="songs-audio-upload" /></span>
               <span class="text-[10px] text-base-content/60 font-mono">MP3, WAV, AAC, M4A</span>
             </div>
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -595,7 +565,7 @@ const sortedSongs = computed(() => {
           <!-- Cover Artwork Image Uploader & Cover Studio -->
           <div class="sm:col-span-2 p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-3">
             <div class="flex items-center justify-between">
-              <label class="block text-xs font-bold text-secondary">🎨 7"-singelomslag & Artwork</label>
+              <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">🎨 7"-singelomslag & Artwork</label><AdminHelpTooltip topic="songs-cover-studio" /></span>
               <span class="text-[10px] text-base-content/60 font-mono">Titel & Bandnamn stämplas automatiskt</span>
             </div>
             
@@ -687,7 +657,7 @@ const sortedSongs = computed(() => {
           </div>
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Låttext (svenska)</label>
+              <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">Låttext (svenska)</label><AdminHelpTooltip topic="songs-lrc-sync" /></span>
               <div class="flex items-center gap-1.5">
                 <!-- AI Sync Button -->
                 <button
@@ -822,354 +792,21 @@ const sortedSongs = computed(() => {
         </div>
       </div>
 
-      <!-- Songs Mobile Cards View (md:hidden: inga avklippta kolumner eller horisontell scroll) -->
-      <div class="block md:hidden space-y-3">
-        <!-- Mobile Sorting & Count Bar -->
-        <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-base-200/90 border border-primary/20 text-xs font-semibold">
-          <div class="flex items-center gap-1.5 text-primary">
-            <span>🎶</span>
-            <span class="font-bold">{{ sortedSongs.length }} låtar</span>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] uppercase font-mono text-secondary font-bold">Sortera:</span>
-            <select
-              :value="songSortKey"
-              class="select select-bordered select-xs bg-base-100 text-xs font-semibold rounded-lg"
-              @change="toggleSongSort(($event.target as HTMLSelectElement).value as any)"
-            >
-              <option value="title">Titel</option>
-              <option value="cover">Omslag</option>
-              <option value="isOriginal">Typ</option>
-              <option value="originalArtist">Artist</option>
-              <option value="embedProvider">Plattform</option>
-              <option value="playCount">Live</option>
-            </select>
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs btn-square font-mono text-xs border border-primary/20"
-              :title="songSortDir === 'asc' ? 'Stigande ordning' : 'Fallande ordning'"
-              @click="songSortDir = songSortDir === 'asc' ? 'desc' : 'asc'"
-            >
-              {{ songSortDir === 'asc' ? '↑' : '↓' }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Song Mobile Cards List -->
-        <div
-          v-for="song in sortedSongs"
-          :key="song.id"
-          class="stage-card p-4 rounded-2xl border border-primary/25 space-y-3 shadow-xs bg-base-100"
-        >
-          <!-- Top Row: Cover Thumbnail + Title + Type Badge -->
-          <div class="flex items-start justify-between gap-2.5">
-            <div class="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                class="w-11 h-11 rounded-xl overflow-hidden border border-primary/30 flex items-center justify-center flex-shrink-0 bg-base-200 cursor-pointer shadow-xs active:scale-95 transition-transform"
-                :title="hasSongCover(song) ? 'Klicka för att förhandsgranska skivomslaget' : 'Saknar omslag - Klicka för att skapa i Cover Studio'"
-                @click="handleCoverClick(song)"
-              >
-                <img
-                  v-if="song.coverImage"
-                  :src="song.coverImage"
-                  :alt="song.title"
-                  class="w-full h-full object-cover"
-                >
-                <span v-else-if="hasSongCover(song)" class="text-lg">💿</span>
-                <span v-else class="text-rose-400 font-mono text-xs font-bold">⨉</span>
-              </button>
-
-              <div class="flex flex-col min-w-0">
-                <button
-                  type="button"
-                  class="text-left font-heading text-base font-bold text-primary hover:text-secondary truncate cursor-pointer leading-tight"
-                  title="Klicka för att redigera"
-                  @click="openEditSong(song)"
-                >
-                  {{ song.title }}
-                </button>
-                <span v-if="!song.isOriginal && song.originalArtist" class="text-xs text-base-content/75 italic truncate mt-0.5">
-                  av {{ song.originalArtist }}
-                </span>
-                <span v-else class="text-[11px] text-base-content/60 font-mono mt-0.5">
-                  Eget hantverk
-                </span>
-              </div>
-            </div>
-
-            <span
-              class="badge badge-sm font-mono uppercase text-[9px] font-bold flex-shrink-0"
-              :class="song.isOriginal ? 'badge-primary' : 'badge-secondary'"
-            >
-              {{ song.isOriginal ? 'Original' : 'Cover' }}
-            </span>
-          </div>
-
-          <!-- Metadata Chips Row -->
-          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-primary/10 text-xs">
-            <span v-if="song.embedProvider" class="badge badge-ghost badge-sm font-mono text-[10px] text-base-content/70">
-              {{ song.embedProvider }}
-            </span>
-            <button
-              type="button"
-              class="badge badge-ghost badge-sm hover:badge-primary text-[10px] gap-1 cursor-pointer transition-colors"
-              title="Klicka för att se vilka gig låten har spelats på"
-              @click="openSongStats(song)"
-            >
-              <span>🎸</span>
-              <span>{{ getSongPlayCount(song) }} gig</span>
-            </button>
-          </div>
-
-          <!-- Action Buttons Row (Touch Friendly) -->
-          <div class="grid grid-cols-3 gap-2 pt-1 border-t border-primary/10">
-            <button
-              type="button"
-              class="btn btn-xs btn-outline btn-secondary rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
-              title="Dela låten till sociala medier"
-              @click="openShareSong(song)"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                <circle cx="6" cy="12" r="3" />
-                <circle cx="18" cy="6" r="3" />
-                <circle cx="18" cy="18" r="3" />
-                <line x1="8.7" y1="10.7" x2="15.3" y2="7.3" />
-                <line x1="8.7" y1="13.3" x2="15.3" y2="16.7" />
-              </svg>
-              <span>Dela</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-xs btn-outline btn-primary rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
-              title="Redigera låt"
-              @click="openEditSong(song)"
-            >
-              <span>✏️</span>
-              <span>Redigera</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-xs btn-outline btn-error rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
-              title="Ta bort låt"
-              @click="deleteSong(song.id)"
-            >
-              <span>🗑️</span>
-              <span>Ta bort</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Songs Table with Interactive Sorting (Desktop & Tablet: hidden md:block) -->
-      <div class="hidden md:block overflow-x-auto rounded-2xl border border-primary/20 stage-card">
-        <table class="table table-zebra w-full text-xs">
-          <thead>
-            <tr class="text-secondary font-bold uppercase text-[10px] tracking-wider border-b border-primary/20">
-              <!-- TITEL -->
-              <th>
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded"
-                  :class="songSortKey === 'title' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('title')"
-                >
-                  <span>Titel</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'title' ? (songSortDir === 'asc' ? 'Sorterat A till Ö' : 'Sorterat Ö till A') : 'Klicka för att sortera efter låttitel'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'title' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <!-- OMSLAG -->
-              <th class="text-center">
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded mx-auto"
-                  :class="songSortKey === 'cover' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('cover')"
-                >
-                  <span>Omslag</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'cover' ? (songSortDir === 'asc' ? 'Sorterat: Har omslag först' : 'Sorterat: Saknar omslag först') : 'Klicka för att sortera efter omslag'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'cover' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <!-- TYP -->
-              <th>
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded"
-                  :class="songSortKey === 'isOriginal' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('isOriginal')"
-                >
-                  <span>Typ</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'isOriginal' ? (songSortDir === 'asc' ? 'Sorterat: Original först' : 'Sorterat: Covers först') : 'Klicka för att sortera efter låttyp'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'isOriginal' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <!-- ORIGINALARTIST -->
-              <th>
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded"
-                  :class="songSortKey === 'originalArtist' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('originalArtist')"
-                >
-                  <span>Originalartist</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'originalArtist' ? (songSortDir === 'asc' ? 'Sorterat A till Ö' : 'Sorterat Ö till A') : 'Klicka för att sortera efter artist'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'originalArtist' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <!-- PLATTFORM -->
-              <th>
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded"
-                  :class="songSortKey === 'embedProvider' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('embedProvider')"
-                >
-                  <span>Plattform</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'embedProvider' ? (songSortDir === 'asc' ? 'Sorterat A till Ö' : 'Sorterat Ö till A') : 'Klicka för att sortera efter plattform'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'embedProvider' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <!-- LIVE-SPELNINGAR -->
-              <th class="text-center">
-                <button
-                  type="button"
-                  class="group inline-flex items-center gap-1.5 font-bold uppercase text-[10px] tracking-wider transition-all cursor-pointer py-1 px-1.5 rounded mx-auto"
-                  :class="songSortKey === 'playCount' ? 'text-primary font-black bg-primary/10 border-b-2 border-primary' : 'text-secondary hover:text-primary hover:bg-base-300/60'"
-                  @click="toggleSongSort('playCount')"
-                >
-                  <span>Live-spelningar</span>
-                  <span
-                    class="tooltip tooltip-bottom inline-flex items-center"
-                    :data-tip="songSortKey === 'playCount' ? (songSortDir === 'asc' ? 'Sorterat: Minst spelade först' : 'Sorterat: Mest spelade först') : 'Klicka för att sortera efter antal live-spelningar'"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="transition-transform duration-300" :class="[songSortKey === 'playCount' ? (songSortDir === 'asc' ? 'rotate-0 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100' : 'rotate-180 text-primary drop-shadow-[0_0_5px_rgba(226,189,114,0.8)] opacity-100') : 'opacity-30 group-hover:opacity-80 rotate-0 text-base-content']">
-                      <path d="M12 2C6.5 2 3 5.5 3 10C3 16 10 21.5 12 22.5C14 21.5 21 16 21 10C21 5.5 17.5 2 12 2Z" fill="currentColor" />
-                    </svg>
-                  </span>
-                </button>
-              </th>
-
-              <th class="text-right">Åtgärd</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="song in sortedSongs" :key="song.id">
-              <td class="font-bold text-primary">
-                <button
-                  type="button"
-                  class="text-left font-bold text-primary hover:text-secondary hover:underline cursor-pointer transition-colors"
-                  title="Klicka för att redigera låten"
-                  @click="openEditSong(song)"
-                >
-                  {{ song.title }}
-                </button>
-              </td>
-              <td class="text-center">
-                <button
-                  type="button"
-                  class="btn btn-xs btn-ghost p-1 cursor-pointer transition-transform hover:scale-110"
-                  :title="hasSongCover(song) ? 'Klicka för att förhandsgranska skivomslaget' : 'Saknar omslag - Klicka för att skapa i Cover Studio'"
-                  @click="handleCoverClick(song)"
-                >
-                  <span v-if="hasSongCover(song)" class="text-base">💿</span>
-                  <span v-else class="text-rose-400 font-mono text-[10px] font-bold">⨉</span>
-                </button>
-              </td>
-              <td>
-                <span class="badge badge-xs font-mono uppercase text-[9px]" :class="song.isOriginal ? 'badge-primary' : 'badge-secondary'">
-                  {{ song.isOriginal ? 'Original' : 'Cover' }}
-                </span>
-              </td>
-              <td class="text-base-content/70 italic">{{ song.originalArtist || '—' }}</td>
-              <td class="font-mono text-[10px] text-base-content/60">{{ song.embedProvider || '—' }}</td>
-              <td class="text-center">
-                <button
-                  type="button"
-                  class="btn btn-xs btn-ghost font-mono text-[11px] gap-1 px-2 hover:bg-primary/20 hover:text-primary transition-colors cursor-pointer"
-                  title="Klicka för att se vilka gig låten har spelats på"
-                  @click="openSongStats(song)"
-                >
-                  <span>🎸</span>
-                  <span>{{ getSongPlayCount(song) }} ggr</span>
-                </button>
-              </td>
-              <td class="text-right whitespace-nowrap">
-                <div class="inline-flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-outline btn-secondary rounded cursor-pointer inline-flex items-center justify-center gap-1.5 font-sans"
-                    title="Dela låten till Facebook & Sociala medier"
-                    @click="openShareSong(song)"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                      <circle cx="6" cy="12" r="3" />
-                      <circle cx="18" cy="6" r="3" />
-                      <circle cx="18" cy="18" r="3" />
-                      <line x1="8.7" y1="10.7" x2="15.3" y2="7.3" />
-                      <line x1="8.7" y1="13.3" x2="15.3" y2="16.7" />
-                    </svg>
-                    <span>Dela</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-outline btn-primary rounded cursor-pointer inline-flex items-center justify-center font-sans"
-                    @click="openEditSong(song)"
-                  >
-                    Redigera
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-outline btn-error rounded cursor-pointer inline-flex items-center justify-center font-sans"
-                    @click="deleteSong(song.id)"
-                  >
-                    Ta bort
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <!-- Songs Repertoire List (Mobile Cards + Desktop Sortable Table) -->
+      <AdminSongsRepertoireList
+        :songs="sortedSongs"
+        :sort-key="songSortKey"
+        :sort-dir="songSortDir"
+        :has-song-cover="hasSongCover"
+        :get-song-play-count="getSongPlayCount"
+        @toggle-sort="toggleSongSort"
+        @toggle-sort-dir="songSortDir = songSortDir === 'asc' ? 'desc' : 'asc'"
+        @cover-click="handleCoverClick"
+        @edit="openEditSong"
+        @delete="deleteSong"
+        @share="openShareSong"
+        @stats="openSongStats"
+      />
     </div>
 
     <!-- VINTAGE VINYL & AI COVER STUDIO MODAL -->
@@ -1186,103 +823,13 @@ const sortedSongs = computed(() => {
       @toast="showToast"
     />
 
-    <!-- COVER PREVIEW MODAL -->
-    <div
-      v-if="previewCoverModal"
-      class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
-      @click="previewCoverModal = null"
-    >
-      <div
-        class="stage-card max-w-md w-full p-6 rounded-3xl border border-primary/50 shadow-2xl space-y-4 text-center bg-base-100"
-        @click.stop
-      >
-        <div class="flex items-center justify-between border-b border-primary/20 pb-3">
-          <h3 class="font-heading text-lg text-primary font-bold truncate">{{ previewCoverModal.title }}</h3>
-          <button type="button" class="btn btn-xs btn-circle btn-ghost cursor-pointer" @click="previewCoverModal = null">✕</button>
-        </div>
-
-        <div class="aspect-square bg-base-300 rounded-2xl overflow-hidden shadow-2xl border border-primary/30 relative">
-          <NuxtImg
-            v-if="previewCoverModal.coverImage"
-            :src="previewCoverModal.coverImage"
-            :alt="previewCoverModal.title"
-            class="w-full h-full object-cover"
-          />
-          <div v-else class="flex flex-col items-center justify-center h-full p-6 text-center space-y-3 bg-base-200/50">
-            <span class="text-5xl animate-bounce">💿</span>
-            <div class="space-y-1">
-              <span class="text-sm font-bold text-primary block">Inget skivomslag tilldelat än</span>
-              <p class="text-[11px] text-base-content/70 max-w-xs">Skapa ett autentiskt retro 7"-singelomslag med låtens titel och bandnamn!</p>
-            </div>
-            <button
-              type="button"
-              class="btn btn-sm btn-primary rounded-full font-bold gap-1.5 shadow-md hover:scale-105 transition-transform cursor-pointer"
-              @click="openCoverStudioForPreviewSong"
-            >
-              <span>🎨</span>
-              <span>Skapa i Cover Studio</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between text-xs text-base-content/70 pt-1">
-          <span class="truncate">{{ previewCoverModal.isOriginal ? 'Originalkomposition av Det 7:e Gunget' : `Cover av ${previewCoverModal.originalArtist || 'Okänd'}` }}</span>
-          <button
-            v-if="previewCoverModal.coverImage"
-            type="button"
-            class="btn btn-xs btn-outline btn-secondary rounded-full font-bold gap-1 cursor-pointer flex-shrink-0 ml-2"
-            title="Öppna och anpassa i Cover Studio"
-            @click="openCoverStudioForPreviewSong"
-          >
-            <span>🎨</span>
-            <span>Ändra i Cover Studio</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- SONG LIVE PLAY STATISTICS MODAL -->
-    <div
-      v-if="selectedSongStatsModal"
-      class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
-      @click="selectedSongStatsModal = null"
-    >
-      <div
-        class="stage-card max-w-xl w-full p-6 sm:p-8 rounded-3xl border border-primary/40 shadow-2xl space-y-5 bg-base-100 max-h-[90vh] overflow-y-auto"
-        @click.stop
-      >
-        <div class="flex items-start justify-between gap-4 border-b border-primary/20 pb-4">
-          <div>
-            <span class="text-xs font-mono uppercase text-secondary font-bold">Live-statistik</span>
-            <h3 class="font-heading text-2xl text-primary font-bold">{{ selectedSongStatsModal.song?.title }}</h3>
-            <span class="text-xs text-base-content/70">
-              Spelad totalt <strong class="text-amber-300 font-bold font-mono">{{ selectedSongStatsModal.totalPlays }} gånger</strong> live.
-            </span>
-          </div>
-          <button type="button" class="btn btn-sm btn-circle btn-ghost cursor-pointer" @click="selectedSongStatsModal = null">✕</button>
-        </div>
-
-        <div class="space-y-3">
-          <h4 class="font-heading text-sm text-primary font-bold">Spelhistorik:</h4>
-          <div v-if="selectedSongStatsModal.history?.length > 0" class="space-y-2">
-            <div
-              v-for="(gig, gIdx) in selectedSongStatsModal.history"
-              :key="gIdx"
-              class="p-3 bg-base-200/80 rounded-xl border border-primary/20 flex items-center justify-between text-xs"
-            >
-              <div>
-                <span class="font-bold text-primary block">{{ gig.venue }}, {{ gig.city }}</span>
-                <span class="text-[11px] text-base-content/60 font-mono">{{ new Date(gig.date).toLocaleDateString('sv-SE', { year: 'numeric', month: 'long', day: 'numeric' }) }}</span>
-              </div>
-              <span class="badge badge-sm badge-primary font-mono text-[10px]">{{ gig.setName || 'Set 1' }}</span>
-            </div>
-          </div>
-          <div v-else class="text-center py-6 text-base-content/60 italic text-xs">
-            Låten finns ännu inte inlagd i något genomfört eller planerat gig.
-          </div>
-        </div>
-      </div>
-    </div>
+    <AdminSongDetailModals
+      :preview-song="previewCoverModal"
+      :stats-modal="selectedSongStatsModal"
+      @close-preview="previewCoverModal = null"
+      @open-cover-studio="openCoverStudioForPreviewSong"
+      @close-stats="selectedSongStatsModal = null"
+    />
 
     <!-- TAP-TO-SYNC LYRICS MODAL -->
     <AdminTapToSyncModal

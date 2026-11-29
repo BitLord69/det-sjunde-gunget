@@ -48,7 +48,9 @@ export function useCookieConsent() {
         // Sync cookie to localStorage
         localStorage.setItem(STORAGE_KEY, JSON.stringify(consentCookie.value))
       }
-    } catch {}
+    } catch {
+      // Ignore storage access errors in restricted environments
+    }
   }
 
   const isConsentGiven = (category: 'necessary' | 'media'): boolean => {
@@ -75,7 +77,9 @@ export function useCookieConsent() {
             : ''
         const secureStr = window.location.protocol === 'https:' ? '; Secure' : ''
         document.cookie = `${STORAGE_KEY}=${json}; path=/; max-age=${maxAge}; SameSite=Lax${domainStr}${secureStr}`
-      } catch {}
+      } catch {
+      // Ignore storage access errors in restricted environments
+    }
     }
   }
 

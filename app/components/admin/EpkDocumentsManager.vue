@@ -23,7 +23,7 @@ const emit = defineEmits<{
 }>()
 
 const { isUploading, uploadAdminFile } = useAdminUpload()
-const { translate, isFieldTranslating } = useTranslation()
+const { translateField: sharedTranslateField, isFieldTranslating } = useTranslation()
 
 const editingDoc = ref<string | null>(null)
 const docForm = reactive({
@@ -40,21 +40,8 @@ const docForm = reactive({
   isActive: true,
 })
 
-const translateField = async (sourceText: string, targetSetter: (val: string) => void, fieldId: string) => {
-  if (!sourceText || !sourceText.trim()) {
-    emit('toast', '⚠️ Fyll i det svenska fältet först!')
-    return
-  }
-  try {
-    emit('toast', '⏳ Översätter till engelska med AI...')
-    const res = await translate(sourceText, fieldId)
-    targetSetter(res)
-    emit('toast', '✓ Översatt till engelska!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte översätta'
-    emit('toast', `⚠️ ${msg}`)
-  }
-}
+const translateField = (sourceText: string, targetSetter: (val: string) => void, fieldId: string) =>
+  sharedTranslateField(sourceText, targetSetter, fieldId, (msg) => emit('toast', msg))
 
 const uploadDocFile = async (event: Event) => {
   const input = event.target as HTMLInputElement
@@ -184,7 +171,7 @@ defineExpose({
     <div v-if="editingDoc" class="stage-card p-6 sm:p-8 rounded-2xl border border-secondary/40 space-y-5 shadow-2xl bg-base-200/90">
       <div class="flex items-center justify-between border-b border-secondary/20 pb-3">
         <h3 class="font-heading text-xl text-secondary font-bold">
-          {{ editingDoc === 'new' ? 'Lägg till nytt arrangörsdokument' : 'Redigera arrangörsdokument' }}
+          <span>{{ editingDoc === 'new' ? 'Lägg till nytt arrangörsdokument' : 'Redigera arrangörsdokument' }}</span> <AdminHelpTooltip topic="epk-documents" />
         </h3>
         <span class="badge badge-warning badge-sm font-bold animate-pulse">
           ⚠️ Osparade ändringar

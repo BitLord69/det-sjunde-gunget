@@ -8,14 +8,7 @@ useSeoMeta({
   title: 'Bandet & Medlemmar | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 const { data: bandMembers, refresh: refreshBand } = await useFetch<any[]>('/api/band', {
   default: () => [],
@@ -23,23 +16,7 @@ const { data: bandMembers, refresh: refreshBand } = await useFetch<any[]>('/api/
 })
 
 const { isUploading, uploadAdminFile } = useAdminUpload()
-const { translate, isFieldTranslating } = useTranslation()
-
-const translateField = async (sourceText: string, targetSetter: (val: string) => void, fieldId: string) => {
-  if (!sourceText || !sourceText.trim()) {
-    showToast('⚠️ Fyll i det svenska fältet först!')
-    return
-  }
-  try {
-    showToast('⏳ Översätter till engelska med AI...')
-    const res = await translate(sourceText, fieldId)
-    targetSetter(res)
-    showToast('✓ Översatt till engelska!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte översätta'
-    showToast(`⚠️ ${msg}`)
-  }
-}
+const { translateField, isFieldTranslating } = useTranslation()
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
   if (!input.files || input.files.length === 0) return
@@ -121,13 +98,6 @@ const saveMember = async () => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="editingMember !== null" @discard="editingMember = null" />

@@ -9,6 +9,12 @@ const unsubscribeSchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
+  enforceRateLimit(event, {
+    scope: 'newsletter-unsubscribe',
+    maxRequests: 10,
+    windowMs: 10 * 60 * 1000,
+  })
+
   const body = await readBody(event)
   const parseResult = unsubscribeSchema.safeParse(body)
 

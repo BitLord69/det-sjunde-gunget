@@ -8,14 +8,7 @@ useSeoMeta({
   title: 'Inställningar & Notiser | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 const { data: adminSettings, refresh: refreshSettings } = await useFetch<{
   newsletterEnabled: boolean
@@ -249,13 +242,6 @@ const resetSettings = () => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="isSettingsDirty" @discard="resetSettings" />
@@ -464,7 +450,7 @@ const resetSettings = () => {
               <div class="flex items-center gap-2.5 min-w-0">
                 <span class="text-xl flex-shrink-0">📢</span>
                 <div class="min-w-0">
-                  <h3 class="font-heading text-base text-primary font-bold truncate">Sociala Medier — Testläge</h3>
+                  <h3 class="font-heading text-base text-primary font-bold flex items-center gap-1.5 min-w-0"><span class="truncate">Sociala Medier — Testläge</span><AdminHelpTooltip topic="settings-mock-mode" /></h3>
                   <p class="text-[11px] text-base-content/70 truncate">Simulerad eller skarp delning</p>
                 </div>
               </div>

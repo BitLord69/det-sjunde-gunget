@@ -8,14 +8,7 @@ useSeoMeta({
   title: 'Galleri & Fan Central | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 const { data: galleryItems, refresh: refreshGallery } = await useFetch<any[]>('/api/gallery', {
   default: () => [],
@@ -92,23 +85,7 @@ const autoDetectResolution = async () => {
 }
 
 const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
-const { translate, isFieldTranslating } = useTranslation()
-
-const translateField = async (sourceText: string, targetSetter: (val: string) => void, fieldId: string) => {
-  if (!sourceText || !sourceText.trim()) {
-    showToast('⚠️ Fyll i det svenska fältet först!')
-    return
-  }
-  try {
-    showToast('⏳ Översätter till engelska med AI...')
-    const res = await translate(sourceText, fieldId)
-    targetSetter(res)
-    showToast('✓ Översatt till engelska!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte översätta'
-    showToast(`⚠️ ${msg}`)
-  }
-}
+const { translateField, isFieldTranslating } = useTranslation()
 
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
@@ -370,13 +347,6 @@ const deleteGalleryItem = async (id: string) => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="editingGal !== null" @discard="editingGal = null" />
@@ -385,7 +355,7 @@ const deleteGalleryItem = async (id: string) => {
     <div class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="font-heading text-2xl text-primary font-bold">Galleri, Presskit & Arrangörsresurser</h2>
+          <h2 class="font-heading text-xl sm:text-2xl text-primary font-bold">Galleri, Presskit & Arrangörsresurser <AdminHelpTooltip topic="gallery-epk" class="ml-1 -translate-y-0.5" /></h2>
           <p class="text-xs text-base-content/70">Hantera foton, ramstilar, pressbilder och arrangörsdokument (PDF/affischer) för EPK.</p>
         </div>
         <button

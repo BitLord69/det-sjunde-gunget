@@ -10,13 +10,7 @@ useSeoMeta({
 
 const { adminUser } = useAdminAuth()
 
-const toastMessage = ref('')
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 // Fetch all ideas / voice memos
 const { data: ideasData, refresh: refreshIdeas, status: ideasStatus } = await useFetch<any[]>('/api/admin/ideas', {
@@ -506,14 +500,6 @@ onUnmounted(() => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- TOAST NOTIFICATION -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-5 right-5 z-50 alert alert-info shadow-2xl border border-primary/40 text-primary-content bg-primary max-w-sm"
-    >
-      <span class="font-bold text-sm">{{ toastMessage }}</span>
-    </div>
-
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="isRecording || recordedBlob !== null" @discard="cancelRecording" />
 
@@ -553,7 +539,7 @@ onUnmounted(() => {
               <span class="w-2.5 h-2.5 rounded-full" :class="isRecording ? 'bg-red-500 animate-ping' : 'bg-base-content/30'" />
               {{ isRecording ? 'SPELAR IN...' : 'KLAR FÖR INSPELNING' }}
             </span>
-            <span class="text-primary font-bold">OPTIMAL SKISS: ~30s</span>
+            <span class="inline-flex items-center gap-1.5 text-primary font-bold"><span>OPTIMAL SKISS: ~30s</span><AdminHelpTooltip topic="ideas-recorder" /></span>
           </div>
 
           <!-- TIME COUNTER -->
@@ -687,7 +673,7 @@ onUnmounted(() => {
             <!-- BPM & TAP TEMPO -->
             <div class="space-y-1">
               <div class="flex items-center justify-between">
-                <label class="text-xs font-bold font-mono text-base-content/80">Tempo (BPM)</label>
+                <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold font-mono text-base-content/80">Tempo (BPM)</label><AdminHelpTooltip topic="ideas-tap-tempo" /></span>
                 <button
                   type="button"
                   class="btn btn-xs btn-outline btn-primary rounded-lg font-mono font-bold text-[10px]"
@@ -785,181 +771,20 @@ onUnmounted(() => {
     </div>
 
     <!-- 2. SAVED IDEAS VAULT & FILTER BAR -->
-    <div class="space-y-4">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-base-200/60 p-3 rounded-2xl border border-primary/20">
-        <!-- SEARCH -->
-        <div class="flex-grow max-w-md">
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="🔍 Sök idéer, tonarter, munspel, anteckningar..."
-            class="input input-sm input-bordered w-full rounded-xl bg-base-100 text-xs"
-          >
-        </div>
-
-        <!-- FILTERS -->
-        <div class="flex items-center gap-2 overflow-x-auto text-xs">
-          <!-- Filter Key -->
-          <select
-            v-model="filterKey"
-            class="select select-xs select-bordered rounded-xl bg-base-100 font-mono font-bold"
-          >
-            <option value="ALL">Alla tonarter</option>
-            <option v-for="k in musicalKeys" :key="k" :value="k">Tonart: {{ k }}</option>
-          </select>
-
-          <!-- Filter Member -->
-          <select
-            v-model="filterMember"
-            class="select select-xs select-bordered rounded-xl bg-base-100"
-          >
-            <option value="ALL">Alla medlemmar</option>
-            <option v-for="m in bandMembers" :key="m" :value="m">{{ m }}</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- IDEAS LIST (CASSETTE TAPE CARDS) -->
-      <div v-if="filteredIdeas.length === 0" class="text-center py-12 bg-base-200/40 rounded-3xl border border-dashed border-primary/30 p-8 space-y-3">
-        <span class="text-5xl opacity-40">📼</span>
-        <h3 class="text-lg font-bold font-heading text-primary">Inga sparade riff eller idéer hittades</h3>
-        <p class="text-xs text-base-content/60 max-w-sm mx-auto">
-          Starta en inspelning ovan med mikrofonen eller ladda upp en röstmemo-fil för att bygga upp replokals-arkivet.
-        </p>
-      </div>
-
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          v-for="idea in filteredIdeas"
-          :key="idea.id"
-          class="bg-base-200/90 rounded-2xl p-4 border border-primary/30 shadow-md hover:border-primary/60 transition-all space-y-3 flex flex-col justify-between"
-        >
-          <!-- CARD TOP: CASSETTE BADGE & INFO -->
-          <div class="space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="space-y-0.5">
-                <div class="flex items-center gap-2">
-                  <span class="text-base">📼</span>
-                  <h3 class="font-bold font-heading text-primary text-base leading-snug">
-                    {{ idea.title }}
-                  </h3>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-base-content/60">
-                  <span>📅 {{ formatDate(idea.createdAt) }}</span>
-                  <span>•</span>
-                  <span>👤 {{ idea.recordedBy || 'Bandet' }}</span>
-                  <span v-if="idea.duration">• ⏱️ {{ formatTime(idea.duration) }}</span>
-                </div>
-              </div>
-
-              <!-- KEY BADGE -->
-              <span
-                v-if="idea.key"
-                class="badge badge-warning font-mono font-black text-xs px-2.5 py-2 shadow-sm rounded-lg"
-              >
-                {{ idea.key }}
-              </span>
-            </div>
-
-            <!-- LINKED SONG -->
-            <div v-if="idea.linkedSongTitle" class="text-xs font-semibold text-amber-300 flex items-center gap-1 bg-base-300/80 px-2.5 py-1 rounded-lg border border-primary/20">
-              <span>🎵 Kopplad till låt:</span>
-              <span class="underline font-bold">{{ idea.linkedSongTitle }}</span>
-            </div>
-
-            <!-- NOTES -->
-            <p v-if="idea.notes" class="text-xs text-base-content/80 bg-base-100/60 p-2.5 rounded-xl border border-primary/10 whitespace-pre-line font-sans italic">
-              "{{ idea.notes }}"
-            </p>
-
-            <!-- TAGS & BPM CHIPS -->
-            <div class="flex flex-wrap items-center gap-1 text-[11px]">
-              <span v-if="idea.bpm" class="badge badge-xs bg-base-300 text-primary font-mono font-bold">
-                🥁 {{ idea.bpm }} BPM
-              </span>
-              <span
-                v-for="t in (idea.tags || '').split(',').map((s: string) => s.trim()).filter(Boolean)"
-                :key="t"
-                class="badge badge-xs bg-base-100 text-base-content/70 border border-primary/20"
-              >
-                #{{ t }}
-              </span>
-            </div>
-          </div>
-
-          <!-- CARD BOTTOM: CUSTOM AUDIO PLAYER & ACTIONS -->
-          <div class="space-y-2 pt-2 border-t border-primary/10">
-            <!-- Native HTML5 audio player -->
-            <div class="flex items-center gap-2 bg-base-300/90 p-2 rounded-xl border border-primary/20">
-              <audio
-                :ref="`audio-${idea.id}`"
-                :src="idea.audioUrl"
-                controls
-                class="w-full h-8"
-              />
-            </div>
-
-            <!-- TOOLBAR: SLOW-DOWN SPEED / EDIT / DELETE -->
-            <div class="flex flex-wrap items-center justify-between text-xs pt-1 gap-2">
-              <!-- PLAYBACK SPEED CONTROLS FOR PRACTICING RIFFS -->
-              <div class="flex items-center gap-1 text-[10px] font-mono flex-shrink-0">
-                <span class="text-base-content/50">Tempo:</span>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs px-1.5 py-0 h-5 min-h-0 rounded font-bold"
-                  :class="playbackSpeed[idea.id] === 0.75 ? 'bg-primary text-primary-content' : 'text-base-content/70'"
-                  @click="setSpeed(idea.id, 0.75, ($refs[`audio-${idea.id}`] as any)?.[0] || ($refs[`audio-${idea.id}`] as any))"
-                >
-                  0.75x
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs px-1.5 py-0 h-5 min-h-0 rounded font-bold"
-                  :class="!playbackSpeed[idea.id] || playbackSpeed[idea.id] === 1.0 ? 'bg-primary text-primary-content' : 'text-base-content/70'"
-                  @click="setSpeed(idea.id, 1.0, ($refs[`audio-${idea.id}`] as any)?.[0] || ($refs[`audio-${idea.id}`] as any))"
-                >
-                  1.0x
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs px-1.5 py-0 h-5 min-h-0 rounded font-bold"
-                  :class="playbackSpeed[idea.id] === 1.25 ? 'bg-primary text-primary-content' : 'text-base-content/70'"
-                  @click="setSpeed(idea.id, 1.25, ($refs[`audio-${idea.id}`] as any)?.[0] || ($refs[`audio-${idea.id}`] as any))"
-                >
-                  1.25x
-                </button>
-              </div>
-
-              <!-- EDIT & DELETE BUTTONS -->
-              <div class="flex items-center gap-1 flex-shrink-0">
-                <a
-                  :href="idea.audioUrl"
-                  download
-                  class="btn btn-ghost btn-xs text-base-content/60 hover:text-primary whitespace-nowrap"
-                  title="Ladda ner ljudfil"
-                >
-                  ⬇️
-                </a>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs text-base-content/70 hover:text-primary font-bold whitespace-nowrap"
-                  @click="openEditModal(idea)"
-                >
-                  ✏️ Ändra
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs text-error font-bold whitespace-nowrap"
-                  @click="deleteIdea(idea.id, idea.title)"
-                >
-                  🗑️ Radera
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <AdminIdeasVaultList
+      v-model:search-query="searchQuery"
+      v-model:filter-key="filterKey"
+      v-model:filter-member="filterMember"
+      :filtered-ideas="filteredIdeas"
+      :musical-keys="musicalKeys"
+      :band-members="bandMembers"
+      :playback-speed="playbackSpeed"
+      :format-date="formatDate"
+      :format-time="formatTime"
+      @set-speed="setSpeed"
+      @edit="openEditModal"
+      @delete="deleteIdea"
+    />
 
     <!-- 3. EDIT IDEA MODAL -->
     <dialog v-if="editingIdea" class="modal modal-open bg-black/70 backdrop-blur-sm z-50">

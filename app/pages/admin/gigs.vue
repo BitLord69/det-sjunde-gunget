@@ -8,14 +8,7 @@ useSeoMeta({
   title: 'Gig & Spelningar | Det 7:e Gunget Admin',
 })
 
-const toastMessage = ref('')
-
-const showToast = (msg: string) => {
-  toastMessage.value = msg
-  setTimeout(() => {
-    toastMessage.value = ''
-  }, 4000)
-}
+const { showToast } = useAdminToast()
 
 const { data: gigsData, refresh: refreshGigs } = await useFetch<{ upcoming: any[]; past: any[]; all: any[] }>('/api/gigs', {
   headers: { 'Cache-Control': 'no-cache' },
@@ -26,25 +19,7 @@ const { data: songsData } = await useFetch<any[]>('/api/songs', {
 })
 const { data: hashtagsData } = await useFetch<any[]>('/api/admin/hashtags', { default: () => [] })
 
-const activeGigSetTab = ref<string>('Set 1')
-
-const { translate, isFieldTranslating } = useTranslation()
-
-const translateField = async (sourceText: string, targetSetter: (val: string) => void, fieldId: string) => {
-  if (!sourceText || !sourceText.trim()) {
-    showToast('⚠️ Fyll i det svenska fältet först!')
-    return
-  }
-  try {
-    showToast('⏳ Översätter till engelska med AI...')
-    const res = await translate(sourceText, fieldId)
-    targetSetter(res)
-    showToast('✓ Översatt till engelska!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte översätta'
-    showToast(`⚠️ ${msg}`)
-  }
-}
+const { translateField, isFieldTranslating } = useTranslation()
 
 // ---------------- GIGS CRUD ----------------
 const editingGig = ref<any | null>(null)
@@ -63,7 +38,7 @@ const gigForm = reactive({
 })
 
 const addGigSetlistTrack = (songOrTitle?: string | any, targetSet?: string) => {
-  const sName = targetSet || activeGigSetTab.value || 'Set 1'
+  const sName = targetSet || 'Set 1'
   if (typeof songOrTitle === 'object' && songOrTitle?.title) {
     gigForm.setlistTracks.push({
       title: songOrTitle.title,
@@ -355,13 +330,6 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
 
 <template>
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
-    <!-- Toast Notification -->
-    <div
-      v-if="toastMessage"
-      class="fixed bottom-6 right-6 z-50 bg-secondary text-secondary-content px-6 py-3 rounded-xl font-bold shadow-2xl animate-bounce flex items-center gap-2"
-    >
-      <span>{{ toastMessage }}</span>
-    </div>
 
     <!-- CMS Tab Navigation -->
     <AdminNavBar :dirty="editingGig !== null" @discard="editingGig = null" />
@@ -370,7 +338,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
     <div class="space-y-6">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="font-heading text-2xl text-primary font-bold">Hantera gig & spelningar</h2>
+          <h2 class="font-heading text-xl sm:text-2xl text-primary font-bold">Hantera gig & spelningar <AdminHelpTooltip topic="gigs-poster-studio" class="ml-1 -translate-y-0.5" /></h2>
           <p class="text-xs text-base-content/70">Lägg till turnédatum, skapa spellista, uppdatera biljettlänkar och markera status.</p>
         </div>
         <button
@@ -448,121 +416,19 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
           </div>
 
           <!-- Per-Gig Setlist / Song List Manager -->
-          <div class="sm:col-span-2 p-5 bg-base-200/90 rounded-2xl border border-primary/30 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-primary/20 pb-3">
-              <div>
-                <span class="text-xs font-bold text-primary flex items-center gap-1.5 font-heading text-base">
-                  <span>🎵</span> Låtlista för giget ({{ gigForm.setlistTracks.length }} låtar)
-                </span>
-                <p class="text-[11px] text-base-content/70">
-                  Bygg setlistan för denna spelning. Visas för fansen på spelkortet och i arkivet.
-                </p>
-              </div>
-
-              <!-- Quick Add From Existing Songs -->
-              <div class="flex items-center gap-2 flex-wrap">
-                <select
-                  class="select select-bordered select-xs bg-base-300 font-mono text-xs"
-                  @change="(e: any) => {
-                    const targetId = e.target.value
-                    if (targetId) {
-                      const found = (songsData || []).find((s: any) => s.id === targetId)
-                      if (found) addGigSetlistTrack(found, activeGigSetTab)
-                      e.target.value = ''
-                    }
-                  }"
-                >
-                  <option value="">+ Välj från repertoar...</option>
-                  <option v-for="s in songsData || []" :key="s.id" :value="s.id">
-                    {{ s.title }} ({{ s.isOriginal ? 'Original' : s.originalArtist || 'Cover' }})
-                  </option>
-                </select>
-
-                <button
-                  type="button"
-                  class="btn btn-xs btn-primary font-bold rounded-lg cursor-pointer"
-                  @click="addGigSetlistTrack('', activeGigSetTab)"
-                >
-                  + Egen låttitel
-                </button>
-              </div>
-            </div>
-
-            <!-- Set Tabs -->
-            <div class="flex gap-2 text-xs font-bold">
-              <button
-                v-for="sTab in ['Set 1', 'Set 2', 'Extranummer', 'Övrigt']"
-                :key="sTab"
-                type="button"
-                class="px-3 py-1 rounded-full cursor-pointer transition-all"
-                :class="activeGigSetTab === sTab ? 'bg-primary text-primary-content shadow' : 'bg-base-300 text-base-content/70'"
-                @click="activeGigSetTab = sTab"
-              >
-                {{ sTab }} ({{ gigForm.setlistTracks.filter(t => (t.setName || 'Set 1') === sTab).length }})
-              </button>
-            </div>
-
-            <!-- Setlist Track Items List -->
-            <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
-              <div
-                v-for="(track, idx) in gigForm.setlistTracks"
-                v-show="(track.setName || 'Set 1') === activeGigSetTab"
-                :key="idx"
-                class="flex items-center gap-2 p-2 bg-base-100 rounded-xl border border-primary/20 text-xs"
-              >
-                <span class="font-mono text-secondary font-bold w-6 text-center">{{ idx + 1 }}.</span>
-                <input
-                  v-model="track.title"
-                  type="text"
-                  placeholder="Låttitel..."
-                  class="input input-bordered input-xs flex-grow bg-base-200"
-                >
-                <input
-                  v-model="track.artist"
-                  type="text"
-                  placeholder="Artist / Original..."
-                  class="input input-bordered input-xs w-32 bg-base-200"
-                >
-                <input
-                  v-model="track.notes"
-                  type="text"
-                  placeholder="Notering / Cue..."
-                  class="input input-bordered input-xs w-28 bg-base-200"
-                >
-                <select
-                  v-model="track.setName"
-                  class="select select-bordered select-xs w-28 bg-base-200 text-[10px]"
-                >
-                  <option value="Set 1">Set 1</option>
-                  <option value="Set 2">Set 2</option>
-                  <option value="Extranummer">Extranummer</option>
-                  <option value="Övrigt">Övrigt</option>
-                </select>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs text-error font-bold px-1.5 cursor-pointer"
-                  title="Ta bort från låtlistan"
-                  @click="removeGigSetlistTrack(idx)"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div
-                v-if="gigForm.setlistTracks.filter(t => (t.setName || 'Set 1') === activeGigSetTab).length === 0"
-                class="text-center py-4 text-base-content/50 italic text-xs"
-              >
-                Inga låtar tillagda i {{ activeGigSetTab }}. Välj från dropdownen ovan eller klicka "+ Egen låttitel".
-              </div>
-            </div>
-          </div>
+          <AdminGigSetlistEditor
+            :tracks="gigForm.setlistTracks"
+            :songs="songsData || []"
+            @add-track="addGigSetlistTrack"
+            @remove-track="removeGigSetlistTrack"
+          />
 
           <!-- Social Sharing & Hashtags Toggle -->
           <div class="sm:col-span-2 p-4 bg-base-200/80 rounded-xl border border-primary/20 space-y-3">
             <div class="flex items-center justify-between">
               <div>
                 <span class="font-bold text-xs text-primary flex items-center gap-1">
-                  <span>📱</span> Publicera automatiskt på Facebook & Instagram
+                  <span>📱</span> <span>Publicera automatiskt på Facebook & Instagram</span> <AdminHelpTooltip topic="gigs-social-share" />
                 </span>
                 <p class="text-[11px] text-base-content/60">
                   Skapar ett färdigt socialt inlägg i kön när du sparar giget.

@@ -7,6 +7,13 @@ import { epkDocuments, galleryItems, siteSettings } from '../../db/schema'
 import { recordPublicAnalyticsEvent } from '../../utils/analytics'
 
 export default defineEventHandler(async (event) => {
+  enforceRateLimit(event, {
+    scope: 'epk-zip',
+    maxRequests: 8,
+    windowMs: 10 * 60 * 1000,
+    errorMessage: 'För många nedladdningar av presskitet på kort tid. Vänta en liten stund.',
+  })
+
   // Record EPK ZIP download in Arrangörsradar (ignores admin & bots automatically)
   recordPublicAnalyticsEvent(event, {
     eventType: 'epk_zip_download',
@@ -46,6 +53,8 @@ export default defineEventHandler(async (event) => {
   const logosFolder = zip.folder('Logotyper-Grafik')
   const docsFolder = zip.folder('Arrangorsdokument-PDF')
 
+  const publicRoot = path.resolve(process.cwd(), 'public')
+
   // Helper to load file buffer from local public dir or remote URL
   const loadFileBuffer = async (fileUrl: string): Promise<Buffer | null> => {
     try {
@@ -56,9 +65,12 @@ export default defineEventHandler(async (event) => {
         return Buffer.from(arrayBuf)
       }
 
-      // Local file in /public/
+      // Local file in /public/ with strict path-containment check
       const cleanPath = fileUrl.startsWith('/') ? fileUrl.slice(1) : fileUrl
-      const localPath = path.resolve(process.cwd(), 'public', cleanPath)
+      const localPath = path.resolve(publicRoot, cleanPath)
+      if (!localPath.startsWith(publicRoot + path.sep)) {
+        return null
+      }
       return await fs.readFile(localPath)
     } catch (err: unknown) {
       console.warn(`[EPK Zip] Could not read file ${fileUrl}:`, err instanceof Error ? err.message : String(err))
@@ -66,43 +78,45 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Add photos
-  if (photosFolder) {
-    for (const [index, p] of photos.entries()) {
-      const buf = await loadFileBuffer(p.mediaUrl)
-      if (buf) {
-        const ext = path.extname(p.mediaUrl) || '.jpg'
-        const safeTitle = (p.epkTitleSv || p.captionSv || `Bandfoto-${index + 1}`)
-          .replace(/[^a-zA-Z0-9åäöÅÄÖ _-]/g, '')
-          .trim()
-        photosFolder.file(`${index + 1}-${safeTitle}${ext}`, buf)
-      }
-    }
-  }
-
-  // Add official band logos
   const brandLogos = [
     { name: 'Det-7e-Gunget-Logotyp-Cirkel.webp', path: '/media/brand/Logotyp.webp' },
     { name: 'Det-7e-Gunget-Logotyp-Badge.webp', path: '/media/brand/Logotyp_mini.webp' },
   ]
 
-  if (logosFolder) {
-    for (const logo of brandLogos) {
-      const buf = await loadFileBuffer(logo.path)
+  // Fetch all photos, logos, and documents in parallel instead of sequentially
+  const [loadedPhotos, loadedLogos, loadedDocs] = await Promise.all([
+    Promise.all(photos.map(async (p, index) => ({ p, index, buf: await loadFileBuffer(p.mediaUrl) }))),
+    Promise.all(brandLogos.map(async (logo) => ({ logo, buf: await loadFileBuffer(logo.path) }))),
+    Promise.all(docs.map(async (d, index) => ({ d, index, buf: await loadFileBuffer(d.fileUrl) }))),
+  ])
+
+  // Add already-compressed media with STORE (no wasted CPU re-compressing JPEG/WebP/PDF)
+  if (photosFolder) {
+    for (const { p, index, buf } of loadedPhotos) {
       if (buf) {
-        logosFolder.file(logo.name, buf)
+        const ext = path.extname(p.mediaUrl) || '.jpg'
+        const safeTitle = (p.epkTitleSv || p.captionSv || `Bandfoto-${index + 1}`)
+          .replace(/[^a-zA-Z0-9åäöÅÄÖ _-]/g, '')
+          .trim()
+        photosFolder.file(`${index + 1}-${safeTitle}${ext}`, buf, { compression: 'STORE' })
       }
     }
   }
 
-  // Add documents
+  if (logosFolder) {
+    for (const { logo, buf } of loadedLogos) {
+      if (buf) {
+        logosFolder.file(logo.name, buf, { compression: 'STORE' })
+      }
+    }
+  }
+
   if (docsFolder) {
-    for (const [index, d] of docs.entries()) {
-      const buf = await loadFileBuffer(d.fileUrl)
+    for (const { d, index, buf } of loadedDocs) {
       if (buf) {
         const ext = path.extname(d.fileUrl) || `.${d.fileType || 'pdf'}`
         const safeTitle = d.titleSv.replace(/[^a-zA-Z0-9åäöÅÄÖ _-]/g, '').trim()
-        docsFolder.file(`${index + 1}-${safeTitle}${ext}`, buf)
+        docsFolder.file(`${index + 1}-${safeTitle}${ext}`, buf, { compression: 'STORE' })
       }
     }
   }
@@ -141,12 +155,13 @@ INNEHÅLL I DETTA ARKIV:
 För tekniska frågor, scenplot och patchlista (13 kanaler), besök:
 https://sjundegunget.se/epk
 `
-  zip.file('README-Presskit.txt', readmeContent)
+  zip.file('README-Presskit.txt', readmeContent, {
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  })
 
   const zipBuffer = await zip.generateAsync({
     type: 'nodebuffer',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 6 },
   })
 
   const dateStr = new Date().toISOString().split('T')[0]

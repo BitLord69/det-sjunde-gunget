@@ -4,6 +4,13 @@ import { admins, verification } from '../../db/schema'
 import { createAdminSession, generateSalt, hashPassword } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
+  enforceRateLimit(event, {
+    scope: 'reset-password',
+    maxRequests: 8,
+    windowMs: 10 * 60 * 1000,
+    errorMessage: 'För många återställningsförsök. Vänta några minuter innan du försöker igen.',
+  })
+
   const body = await readBody(event)
   const token = (body.token || '').trim()
   const newPassword = body.newPassword || ''

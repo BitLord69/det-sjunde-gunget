@@ -64,8 +64,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  let imageBuffer: Buffer | null = null
-  let usedEngine = 'vinyl'
+  let imageBuffer: Buffer | null
+  let usedEngine: string
   let chosenStyle = stylePreset || 'auto'
   let chosenLayout = layout || 'top_bottom'
   const chosenAging = agingEffect || 'ringwear'

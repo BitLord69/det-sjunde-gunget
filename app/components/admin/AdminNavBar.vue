@@ -222,13 +222,13 @@ onBeforeUnmount(() => {
     <div
       ref="measureRowRef"
       aria-hidden="true"
-      class="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans invisible pointer-events-none absolute top-0 left-0 w-full overflow-hidden -z-10"
+      class="hidden md:flex items-center gap-0.5 lg:gap-1 py-1.5 text-xs xl:text-[13px] font-semibold tracking-wide font-sans invisible pointer-events-none absolute top-0 left-0 w-full overflow-hidden -z-10"
     >
       <span
         v-for="item in navItems"
         :key="`measure-${item.path}`"
         data-measure-item
-        class="inline-flex items-center gap-1 py-1.5 px-2 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+        class="inline-flex items-center gap-1 py-1.5 px-1.5 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
       >
         <span>{{ item.label }}</span>
         <span
@@ -240,7 +240,7 @@ onBeforeUnmount(() => {
       </span>
       <span
         ref="moreMeasureRef"
-        class="inline-flex items-center gap-1 py-1.5 px-2.5 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+        class="inline-flex items-center gap-1 py-1.5 px-2 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
       >
         <span>Mer</span>
         <span v-if="overflowBadgeCount > 0" class="badge badge-xs px-1.5 py-0.5">{{ overflowBadgeCount }}</span>
@@ -251,13 +251,13 @@ onBeforeUnmount(() => {
     <!-- 1. DESKTOP & TABLET (>= md): Priority+ Single-Line Text Links (No Scrollbar) -->
     <div
       ref="navContainerRef"
-      class="hidden md:flex items-center justify-between gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans relative"
+      class="hidden md:flex items-center justify-between gap-0.5 lg:gap-1 py-1.5 text-xs xl:text-[13px] font-semibold tracking-wide font-sans relative"
     >
       <button
         v-for="item in visibleNavItems"
         :key="item.path"
         type="button"
-        class="group inline-flex items-center gap-1 py-1.5 px-2 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none flex-shrink-0"
+        class="group inline-flex items-center gap-1 py-1.5 px-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none flex-shrink-0"
         :class="[
           isCurrent(item.path)
             ? 'text-primary border-primary font-bold shadow-[0_2px_0_0_rgba(226,189,114,0.8)]'
@@ -292,6 +292,7 @@ onBeforeUnmount(() => {
       >
         <button
           type="button"
+          data-testid="admin-nav-more-btn"
           class="inline-flex items-center gap-1 py-1.5 px-2.5 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium focus:outline-none"
           :class="[
             hasActiveOverflow || isMoreDropdownOpen

@@ -42,6 +42,7 @@ test.describe('Admin-kontrollrummet — Behörighet, Alla Sidor & Responsivitet'
 
       await expect(page.locator('header').first()).toBeVisible()
       await expect(page.locator('h1, h2').first()).toBeVisible()
+      await expect(page.locator('[data-testid="admin-nav-more-btn"]'), `Admin-menyn ska rymmas utan Mer-knapp på 1280px (${path})`).toHaveCount(0)
       await expectNoHorizontalOverflow(page, `Admin Desktop ${path}`)
       tracker.assertClean()
     }

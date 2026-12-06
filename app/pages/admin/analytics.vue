@@ -197,7 +197,7 @@ const publishStatsToDiscord = async () => {
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 pb-20 space-y-6">
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 pb-20 space-y-6">
     <AdminNavBar />
 
     <!-- Toast notification -->

@@ -9,8 +9,14 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const isMobileDropdownOpen = ref(false)
+const isMoreDropdownOpen = ref(false)
 const showLeaveModal = ref(false)
 const pendingTargetPath = ref<string | null>(null)
+const navContainerRef = ref<HTMLElement | null>(null)
+const measureRowRef = ref<HTMLElement | null>(null)
+const moreMeasureRef = ref<HTMLElement | null>(null)
+const moreContainerRef = ref<HTMLElement | null>(null)
+const visibleCount = ref<number | null>(null)
 
 const pendingNavItem = computed(() => {
   if (!pendingTargetPath.value) return null
@@ -63,6 +69,67 @@ const navItems = computed(() => [
   { path: '/admin/help', label: 'Hjälp', icon: '❓' },
 ])
 
+const visibleNavItems = computed(() => {
+  if (visibleCount.value === null || visibleCount.value >= navItems.value.length) {
+    return navItems.value
+  }
+  return navItems.value.slice(0, visibleCount.value)
+})
+
+const overflowNavItems = computed(() => {
+  if (visibleCount.value === null || visibleCount.value >= navItems.value.length) {
+    return []
+  }
+  return navItems.value.slice(visibleCount.value)
+})
+
+const hasActiveOverflow = computed(() => {
+  return overflowNavItems.value.some((item) => isCurrent(item.path))
+})
+
+const overflowBadgeCount = computed(() => {
+  return overflowNavItems.value.reduce((sum, item) => sum + (item.badge ? Number(item.badge) || 0 : 0), 0)
+})
+
+const calculateVisibleCount = () => {
+  const container = navContainerRef.value
+  const measureRow = measureRowRef.value
+  if (!container || !measureRow) return
+
+  const availableWidth = container.clientWidth
+  if (availableWidth <= 0) return
+
+  const itemEls = Array.from(measureRow.querySelectorAll<HTMLElement>('[data-measure-item]'))
+  if (itemEls.length === 0) return
+
+  const style = window.getComputedStyle(measureRow)
+  const gap = Number.parseFloat(style.columnGap || style.gap || '0') || 0
+  const itemWidths = itemEls.map((el) => el.getBoundingClientRect().width)
+
+  const totalWidth = itemWidths.reduce((sum, w, idx) => sum + w + (idx > 0 ? gap : 0), 0)
+  if (totalWidth <= availableWidth + 1) {
+    visibleCount.value = navItems.value.length
+    isMoreDropdownOpen.value = false
+    return
+  }
+
+  const moreWidth = (moreMeasureRef.value?.getBoundingClientRect().width || 72) + gap
+  let usedWidth = 0
+  let count = 0
+
+  for (const w of itemWidths) {
+    const nextWidth = usedWidth + (count > 0 ? gap : 0) + w
+    if (nextWidth + moreWidth <= availableWidth) {
+      usedWidth = nextWidth
+      count++
+    } else {
+      break
+    }
+  }
+
+  visibleCount.value = Math.max(1, count)
+}
+
 const isCurrent = (path: string) => {
   return route.path === path || route.path.startsWith(path + '/')
 }
@@ -73,6 +140,7 @@ const activeNavItem = computed(() => {
 
 const handleNav = async (targetPath: string) => {
   isMobileDropdownOpen.value = false
+  isMoreDropdownOpen.value = false
 
   // Om formuläret är öppet eller har osparade ändringar: visa alltid in-app bekräftelsedialog
   if (props.dirty) {
@@ -107,29 +175,89 @@ const cancelLeave = () => {
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && showLeaveModal.value) {
-    cancelLeave()
+  if (e.key === 'Escape') {
+    if (showLeaveModal.value) cancelLeave()
+    if (isMoreDropdownOpen.value) isMoreDropdownOpen.value = false
   }
 }
 
-onMounted(() => {
+const handleDocumentClick = (e: MouseEvent) => {
+  if (isMoreDropdownOpen.value && moreContainerRef.value && !moreContainerRef.value.contains(e.target as Node)) {
+    isMoreDropdownOpen.value = false
+  }
+}
+
+let resizeObserver: ResizeObserver | null = null
+
+watch(navItems, () => {
+  nextTick(() => calculateVisibleCount())
+}, { deep: true })
+
+onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
+  document.addEventListener('click', handleDocumentClick)
+
+  await nextTick()
+  calculateVisibleCount()
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    void document.fonts.ready.then(() => calculateVisibleCount())
+  }
+
+  if (typeof ResizeObserver !== 'undefined' && navContainerRef.value) {
+    resizeObserver = new ResizeObserver(() => calculateVisibleCount())
+    resizeObserver.observe(navContainerRef.value)
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('click', handleDocumentClick)
+  resizeObserver?.disconnect()
 })
 </script>
 
 <template>
   <nav class="relative z-40 border-b border-primary/20 bg-base-100/90 mb-4">
-    <!-- 1. DESKTOP & TABLET (>= md): Ultra-Condensed Single-Line Text Links (No Icons) -->
-    <div class="hidden md:flex items-center justify-between gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans overflow-x-auto">
-      <button
+    <!-- Hidden measurement row (never causes horizontal scroll) -->
+    <div
+      ref="measureRowRef"
+      aria-hidden="true"
+      class="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans invisible pointer-events-none absolute top-0 left-0 w-full overflow-hidden -z-10"
+    >
+      <span
         v-for="item in navItems"
+        :key="`measure-${item.path}`"
+        data-measure-item
+        class="inline-flex items-center gap-1 py-1.5 px-2 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+      >
+        <span>{{ item.label }}</span>
+        <span
+          v-if="item.badge"
+          class="badge badge-xs px-1.5 py-0.5"
+        >
+          {{ item.badge }}
+        </span>
+      </span>
+      <span
+        ref="moreMeasureRef"
+        class="inline-flex items-center gap-1 py-1.5 px-2.5 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+      >
+        <span>Mer</span>
+        <span v-if="overflowBadgeCount > 0" class="badge badge-xs px-1.5 py-0.5">{{ overflowBadgeCount }}</span>
+        <span>▾</span>
+      </span>
+    </div>
+
+    <!-- 1. DESKTOP & TABLET (>= md): Priority+ Single-Line Text Links (No Scrollbar) -->
+    <div
+      ref="navContainerRef"
+      class="hidden md:flex items-center justify-between gap-0.5 lg:gap-1 xl:gap-2 py-1.5 text-xs xl:text-sm font-semibold tracking-wide font-sans relative"
+    >
+      <button
+        v-for="item in visibleNavItems"
         :key="item.path"
         type="button"
-        class="group inline-flex items-center gap-1 py-1.5 px-2 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none"
+        class="group inline-flex items-center gap-1 py-1.5 px-2 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none flex-shrink-0"
         :class="[
           isCurrent(item.path)
             ? 'text-primary border-primary font-bold shadow-[0_2px_0_0_rgba(226,189,114,0.8)]'
@@ -155,6 +283,67 @@ onBeforeUnmount(() => {
           title="Osparade ändringar"
         />
       </button>
+
+      <!-- "Mer ▾" Overflow Dropdown (only rendered when items overflow) -->
+      <div
+        v-if="overflowNavItems.length > 0"
+        ref="moreContainerRef"
+        class="relative flex-shrink-0"
+      >
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 py-1.5 px-2.5 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium focus:outline-none"
+          :class="[
+            hasActiveOverflow || isMoreDropdownOpen
+              ? 'text-primary border-primary font-bold shadow-[0_2px_0_0_rgba(226,189,114,0.8)]'
+              : 'text-base-content/70 hover:text-primary border-transparent hover:border-primary/40'
+          ]"
+          :aria-expanded="isMoreDropdownOpen"
+          aria-haspopup="menu"
+          @click.stop="isMoreDropdownOpen = !isMoreDropdownOpen"
+        >
+          <span>Mer</span>
+          <span
+            v-if="overflowBadgeCount > 0"
+            class="badge badge-xs bg-amber-400 text-neutral font-mono font-black animate-pulse px-1.5 py-0.5 rounded-full shadow-sm"
+            title="Nya händelser i Mer-menyn"
+          >
+            {{ overflowBadgeCount }}
+          </span>
+          <span class="text-[10px] transition-transform duration-150" :class="isMoreDropdownOpen ? 'rotate-180' : ''">▾</span>
+        </button>
+
+        <div
+          v-if="isMoreDropdownOpen"
+          role="menu"
+          class="absolute right-0 top-full mt-1.5 w-56 rounded-2xl bg-base-200 border border-primary/30 shadow-2xl p-1.5 z-50 space-y-0.5"
+        >
+          <button
+            v-for="item in overflowNavItems"
+            :key="`more-${item.path}`"
+            type="button"
+            role="menuitem"
+            class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs xl:text-sm font-medium transition-colors cursor-pointer"
+            :class="[
+              isCurrent(item.path)
+                ? 'bg-primary text-primary-content font-bold'
+                : 'text-base-content/80 hover:bg-primary/15 hover:text-primary'
+            ]"
+            @click="handleNav(item.path)"
+          >
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="flex-shrink-0">{{ item.icon }}</span>
+              <span class="truncate">{{ item.label }}</span>
+            </span>
+            <span
+              v-if="item.badge"
+              class="badge badge-xs bg-amber-400 text-neutral font-mono font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
+            >
+              {{ item.badge }}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 2. MOBILE PHONE (< md): Clean Active Bar with Hamburger Menu Sheet -->

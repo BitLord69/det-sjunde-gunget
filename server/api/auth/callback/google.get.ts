@@ -9,11 +9,15 @@ export default defineEventHandler(async (event) => {
     connecting = state.action === 'connect'
     if (typeof query.code !== 'string' || !query.code) return sendRedirect(event, state.action === 'connect' ? '/admin/profile?error=social_auth_failed' : '/admin/login?error=google_auth_failed')
 
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim()
+    const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim()
+    if (!clientId || !clientSecret) return sendRedirect(event, connecting ? '/admin/profile?error=google_not_configured' : '/admin/login?error=google_not_configured')
+
     const host = getRequestHeader(event, 'host') || 'localhost:3000'
-    const protocol = host.includes('localhost') ? 'http' : 'https'
+    const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
     const token = await $fetch<{ access_token: string }>('https://oauth2.googleapis.com/token', {
       method: 'POST',
-      body: new URLSearchParams({ code: query.code, client_id: (process.env.GOOGLE_CLIENT_ID || '').trim(), client_secret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(), redirect_uri: `${protocol}://${host}/api/auth/callback/google`, grant_type: 'authorization_code' }),
+      body: new URLSearchParams({ code: query.code, client_id: clientId, client_secret: clientSecret, redirect_uri: `${protocol}://${host}/api/auth/callback/google`, grant_type: 'authorization_code' }),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     })
     const user = await $fetch<{ sub?: string; name?: string; email?: string; picture?: string }>('https://www.googleapis.com/oauth2/v3/userinfo', {

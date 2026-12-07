@@ -38,7 +38,8 @@ const forgotMsg = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 const handleLogin = async () => {
   const result = await login(identifier.value, password.value)
   if (result.success) {
-    const redirectPath = (route.query.redirect as string) || '/admin'
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const redirectPath = rawRedirect.startsWith('/admin') && !rawRedirect.startsWith('//') ? rawRedirect : '/admin'
     await navigateTo(redirectPath)
   }
 }

@@ -4,13 +4,14 @@ import { db } from '../../db/client'
 import { galleryItems } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
+import { isSafeAssetOrHttpUrl } from '../../utils/url-validation'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
   const body = await readBody(event)
 
-  if (!body.mediaUrl) {
-    throw createError({ statusCode: 400, message: 'mediaUrl is required' })
+  if (!body.mediaUrl || typeof body.mediaUrl !== 'string' || !isSafeAssetOrHttpUrl(body.mediaUrl, true)) {
+    throw createError({ statusCode: 400, message: 'Giltig mediaUrl krävs.' })
   }
 
   const id = body.id || `gal-${nanoid(8)}`

@@ -136,10 +136,29 @@ export function useSocialSharePost() {
     return lines.join('\n').trim()
   }
 
+  const formatNewsSocialPost = (params: {
+    title: string
+    notes?: string | null
+    tags?: string[]
+  }) => {
+    const tagsStr = params.tags && params.tags.length > 0 ? params.tags.join(' ') : '#DetSjundeGunget #BluesRock #Nyheter'
+    const lines = [
+      '📢 NYHET FRÅN DET 7:e GUNGET!',
+      '',
+      params.title,
+    ]
+    if (params.notes && params.notes.trim()) {
+      lines.push('', params.notes.trim())
+    }
+    lines.push('', 'Läs mer på https://sjundegunget.se/news', '', tagsStr)
+    return lines.join('\n').trim()
+  }
+
   return {
     formatGigSocialPost,
     formatGallerySocialPost,
     formatSongSocialPost,
     formatVideoSocialPost,
+    formatNewsSocialPost,
   }
 }

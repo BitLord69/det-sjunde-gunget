@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, action === 'connect' ? '/admin/profile?error=github_not_configured' : '/admin/login?error=github_not_configured')
   }
   const host = getRequestHeader(event, 'host') || 'localhost:3000'
-  const protocol = host.includes('localhost') ? 'http' : 'https'
+  const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   const redirectUri = `${protocol}://${host}/api/auth/callback/github`
 
   const state = await beginSocialAuth(event, 'github', action, query.offlineChallenge)

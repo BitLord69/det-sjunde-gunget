@@ -3,6 +3,7 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
+import { resolveSafePublicImage } from './url-validation'
 
 export interface SocialPostParams {
   type: 'gig' | 'song' | 'news' | 'gallery' | 'video'
@@ -290,15 +291,8 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
       try {
         let photoId: string | null = null
 
-        // Kolla om bilden finns lokalt på disk
-        let localFilePath: string | null = null
-        if (!params.imageUrl.startsWith('http')) {
-          const cleanPath = params.imageUrl.replace(/^\//, '')
-          const candidate = path.resolve(process.cwd(), 'public', cleanPath)
-          if (fs.existsSync(candidate)) {
-            localFilePath = candidate
-          }
-        }
+        // Kolla om bilden finns lokalt på disk inuti public/
+        const localFilePath = resolveSafePublicImage(params.imageUrl)
 
         if (localFilePath) {
           const fileBuffer = fs.readFileSync(localFilePath)
@@ -408,14 +402,7 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
         hasExternalDispatch = true
         let fbRes: Response
 
-        let localFilePath: string | null = null
-        if (params.imageUrl && !params.imageUrl.startsWith('http')) {
-          const cleanPath = params.imageUrl.replace(/^\//, '')
-          const candidate = path.resolve(process.cwd(), 'public', cleanPath)
-          if (fs.existsSync(candidate)) {
-            localFilePath = candidate
-          }
-        }
+        const localFilePath = params.imageUrl ? resolveSafePublicImage(params.imageUrl) : null
 
         if (localFilePath) {
           // Upload local image binary directly to Facebook

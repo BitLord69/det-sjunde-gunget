@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../../../db/client'
-import { galleryItems, gigs, songs, videos } from '../../../db/schema'
+import { galleryItems, gigs, newsPosts, songs, videos } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
 import { publishToSocialMedia, type SocialPostParams } from '../../../utils/social'
+import { isSafeAssetOrHttpUrl } from '../../../utils/url-validation'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -69,6 +70,18 @@ export default defineEventHandler(async (event) => {
       notes: body.customNotes || vid.description || undefined,
       hashtags: body.hashtags,
     }
+  } else if (body.type === 'news') {
+    const newsRows = await db.select().from(newsPosts).where(eq(newsPosts.id, body.id)).limit(1)
+    const post = newsRows[0]
+    if (!post) throw createError({ statusCode: 404, message: 'Nyhetsinlägget hittades inte' })
+
+    postParams = {
+      type: 'news',
+      title: post.titleSv,
+      imageUrl: post.coverImageUrl || undefined,
+      notes: body.customNotes || post.bodySv || undefined,
+      hashtags: body.hashtags,
+    }
   }
 
   if (!postParams) {
@@ -77,6 +90,9 @@ export default defineEventHandler(async (event) => {
 
   // Tillåt bild-override (t.ex. genererad affisch för ett gig) och Story-publicering
   if (body.imageUrl) {
+    if (typeof body.imageUrl !== 'string' || !isSafeAssetOrHttpUrl(body.imageUrl, true)) {
+      throw createError({ statusCode: 400, message: 'Ogiltig bild-URL.' })
+    }
     postParams.imageUrl = body.imageUrl
   }
   if (body.isStory) {

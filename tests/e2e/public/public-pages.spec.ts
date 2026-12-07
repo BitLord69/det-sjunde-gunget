@@ -5,6 +5,7 @@ const PUBLIC_ROUTES = [
   { path: '/', label: 'Startsidan' },
   { path: '/music', label: 'Jukebox & Musik' },
   { path: '/gigs', label: 'Spelningar' },
+  { path: '/news', label: 'Nyheter' },
   { path: '/about', label: 'Om Bandet' },
   { path: '/gallery', label: 'Fotogalleri' },
   { path: '/videos', label: 'Videor' },

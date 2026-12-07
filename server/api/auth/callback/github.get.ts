@@ -9,9 +9,13 @@ export default defineEventHandler(async (event) => {
     connecting = state.action === 'connect'
     if (typeof query.code !== 'string' || !query.code) return sendRedirect(event, state.action === 'connect' ? '/admin/profile?error=social_auth_failed' : '/admin/login?error=github_auth_failed')
 
+    const clientId = (process.env.GITHUB_CLIENT_ID || '').trim()
+    const clientSecret = (process.env.GITHUB_CLIENT_SECRET || '').trim()
+    if (!clientId || !clientSecret) return sendRedirect(event, connecting ? '/admin/profile?error=github_not_configured' : '/admin/login?error=github_not_configured')
+
     const token = await $fetch<{ access_token: string }>('https://github.com/login/oauth/access_token', {
       method: 'POST',
-      body: { client_id: (process.env.GITHUB_CLIENT_ID || '').trim(), client_secret: (process.env.GITHUB_CLIENT_SECRET || '').trim(), code: query.code },
+      body: { client_id: clientId, client_secret: clientSecret, code: query.code },
       headers: { Accept: 'application/json' },
     })
     const user = await $fetch<{ id?: number; name?: string; login?: string; email?: string; avatar_url?: string }>('https://api.github.com/user', {

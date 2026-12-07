@@ -22,7 +22,14 @@ const documentSchema = z.object({
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
   const body = await readBody(event)
-  const validated = documentSchema.parse(body)
+  const parsed = documentSchema.safeParse(body)
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: parsed.error.issues[0]?.message || 'Ogiltig indata för EPK-dokument.',
+    })
+  }
+  const validated = parsed.data
 
   if (validated.id) {
     // Update existing document

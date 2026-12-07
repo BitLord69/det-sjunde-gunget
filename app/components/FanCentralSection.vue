@@ -30,12 +30,24 @@ const displayedPhotos = computed(() => {
     },
   ]
 })
+const selectedPhoto = ref<any | null>(null)
+const lightboxPhotos = computed(() =>
+  displayedPhotos.value.map((p: any) => ({
+    id: p.id,
+    mediaUrl: p.mediaUrl,
+    altTextSv: p.caption,
+    captionSv: [p.caption, p.location].filter(Boolean).join(' • '),
+  })),
+)
+const openLightbox = (photo: any) => {
+  selectedPhoto.value = lightboxPhotos.value.find((p: any) => p.id === photo.id) || null
+}
 </script>
 
 <template>
   <section id="fancentral" class="mx-auto max-w-7xl px-6 lg:px-10 scroll-mt-24">
-    <div class="bg-base-200/90 rounded-3xl p-8 sm:p-12 border border-secondary/30 relative overflow-hidden shadow-2xl space-y-8">
-      <div class="flex flex-col md:flex-row md:items-end justify-between pb-6 border-b border-primary/20 gap-6">
+    <div class="bg-base-200/90 rounded-3xl p-6 sm:p-10 border border-secondary/30 relative overflow-hidden shadow-2xl space-y-4">
+      <div class="flex flex-col md:flex-row md:items-end justify-between pb-3 border-b border-primary/20 gap-6">
         <div>
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-secondary/20 text-secondary text-xs font-bold uppercase tracking-widest mb-2">
             <span>📌</span> {{ t('fan_central.section_tag') }}
@@ -48,9 +60,9 @@ const displayedPhotos = computed(() => {
           <p class="text-sm text-base-content/80 max-w-md">
             {{ t('fan_central.desc') }}
           </p>
-          <NuxtLink :to="localePath('/fancentral')" class="btn btn-primary btn-sm rounded-full font-bold flex-shrink-0 shadow-lg cursor-pointer">
+          <NuxtLink :to="localePath('/fancentral')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0 cursor-pointer">
             <span>{{ t('fan_central.to_cork_board') }}</span>
-            <span>→</span>
+            <SectionArrow />
           </NuxtLink>
         </div>
       </div>
@@ -65,21 +77,24 @@ const displayedPhotos = computed(() => {
               :photo="photo"
               :rotation="photo.rotation"
               size="sm"
-              :to="localePath('/fancentral')"
+              class="cursor-pointer"
+              @click="openLightbox(photo)"
             />
           </div>
 
           <div class="mt-6 text-center">
             <NuxtLink
               :to="localePath('/fancentral')"
-              class="inline-flex items-center gap-1.5 text-xs font-bold text-white drop-shadow hover:text-primary transition-colors cursor-pointer"
+              class="group inline-flex items-center gap-1.5 text-xs font-bold text-white drop-shadow hover:text-primary transition-colors cursor-pointer"
             >
               <span>{{ t('fan_central.teaser_pin_cta') }}</span>
-              <span>→</span>
+              <SectionArrow />
             </NuxtLink>
           </div>
         </div>
       </div>
     </div>
+
+    <PhotoLightboxModal v-model="selectedPhoto" :photos="lightboxPhotos" />
   </section>
 </template>

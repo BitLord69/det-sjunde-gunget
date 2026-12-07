@@ -2,6 +2,7 @@
   "nav": {
     "home": "Home",
     "gigs": "Gigs",
+    "news": "News",
     "music": "Jukebox",
     "lyrics": "Lyrics",
     "band": "The band",
@@ -12,6 +13,7 @@
     "book": "Book us",
     "hints": {
       "gigs": "Upcoming concerts, tour dates & tickets",
+      "news": "Latest news from rehearsals, releases & band updates",
       "music": "Listen in our classic jukebox & browse songs",
       "lyrics": "Lyrics, verses and chords for the band's songs",
       "band": "Meet the band members & see their stage gear",
@@ -77,7 +79,7 @@
     "subtitle": "Upcoming gigs",
     "page_title": "Gigs",
     "desc": "Bring your dancing shoes and a good mood. Here's where we set up our amps next.",
-    "all_gigs": "View all gigs & archive",
+    "all_gigs": "To gigs & archive",
     "book_cta": "Book us for your venue or party",
     "tickets": "Tickets",
     "door": "At the door",
@@ -113,7 +115,7 @@
     "new_dates_soon": "New dates coming soon!",
     "archive_title": "Archive of sweat-drenched gigs",
     "latest_played": "Most recently we played at {venue} in {city}.",
-    "book_for_event": "Book us for your event →",
+    "book_for_event": "Book us for your event",
     "hide_setlist": "Hide setlist",
     "show_setlist": "Setlist ({count})",
     "planned_setlist": "Planned Setlist for {venue}",
@@ -131,7 +133,7 @@
     "section_tag": "The lineup",
     "title": "Meet the band",
     "desc": "Four personalities, one tight groove.",
-    "all_band": "Read all bios & gear specs"
+    "all_band": "Band & gear"
   },
   "about": {
     "story_title": "A great riff always beats workplace wellness perks",
@@ -155,7 +157,7 @@
     "all": "All songs",
     "original": "Originals (Side A)",
     "cover": "Covers (Side B)",
-    "all_music": "Open full jukebox",
+    "all_music": "Open jukebox",
     "jukebox_model": "Model 1957 • All-tube hi-fi",
     "now_playing": "Now playing",
     "select_track": "Select a song on the title strips or keypad",
@@ -211,7 +213,7 @@
     "section_tag": "Live & studio",
     "title": "Moments & stage shots",
     "desc": "Polaroids, live snapshots and sweat from stages in Skåne.",
-    "all_gallery": "Open picture gallery"
+    "all_gallery": "Open gallery"
   },
   "videos": {
     "section_tag": "YouTube & Live",
@@ -617,5 +619,24 @@
     "btn_jukebox": "🎵 Check the Jukebox Instead",
     "btn_gigs": "🎫 Check Upcoming Gigs",
     "error_code": "Error code:"
+  },
+  "news": {
+    "section_tag": "LATEST NEWS",
+    "subtitle": "Band News & Bulletins",
+    "page_title": "News & Updates",
+    "desc": "Fresh dispatches from the rehearsal room, new releases, tour stops and band stories.",
+    "all_news": "All news",
+    "latest_badge": "Featured",
+    "read_more": "Read full post",
+    "back_home": "Back to home",
+    "carousel_label": "Latest news posts",
+    "prev": "Previous post",
+    "next": "Next post",
+    "empty_title": "News feed warming up",
+    "empty_desc": "No published news posts yet. Check back soon or follow us on Facebook and Instagram!",
+    "load_error": "Could not load news right now. Please reload the page and try again.",
+    "prev_photo": "Previous photo",
+    "next_photo": "Next photo",
+    "close": "Close"
   }
 }

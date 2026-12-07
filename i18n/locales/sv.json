@@ -2,6 +2,7 @@
   "nav": {
     "home": "Hem",
     "gigs": "Gig",
+    "news": "Nyheter",
     "music": "Jukebox",
     "lyrics": "Låttexter",
     "band": "Bandet",
@@ -12,6 +13,7 @@
     "book": "Boka oss",
     "hints": {
       "gigs": "Kommande spelningar, turnédatum & biljetter",
+      "news": "Senaste nytt från replokalen, släpp & banduppdateringar",
       "music": "Lyssna i vår klassiska jukebox & se alla låtar",
       "lyrics": "Låttexter, verser och ackordskisser till bandets låtar",
       "band": "Möt bandmedlemmarna & se deras utrustning",
@@ -77,7 +79,7 @@
     "subtitle": "Kommande gig",
     "page_title": "Gig",
     "desc": "Ta med dansskorna och ett glatt humör. Här listar vi var vi ställer upp stärkarna nästa gång.",
-    "all_gigs": "Se alla gig & arkiv",
+    "all_gigs": "Till gig & arkiv",
     "book_cta": "Boka oss till ditt event",
     "tickets": "Biljetter",
     "door": "I dörren",
@@ -113,7 +115,7 @@
     "new_dates_soon": "Nya datum är på gång!",
     "archive_title": "Arkiv över svettiga gig",
     "latest_played": "Senast spelade vi på {venue} i {city}.",
-    "book_for_event": "Boka oss till ditt event →",
+    "book_for_event": "Boka oss till ditt event",
     "hide_setlist": "Dölj låtlista",
     "show_setlist": "Låtlista ({count})",
     "planned_setlist": "Planerad Låtlista för {venue}",
@@ -131,7 +133,7 @@
     "section_tag": "Laguppställning",
     "title": "Möt gänget",
     "desc": "Fyra personligheter, ett tajt gung.",
-    "all_band": "Läs alla bios & utrustning"
+    "all_band": "Till bandet & prylar"
   },
   "about": {
     "story_title": "Ett bra riff slår alltid friskvård",
@@ -155,7 +157,7 @@
     "all": "Alla låtar",
     "original": "Egna låtar (A-sidan)",
     "cover": "Covers (B-sidan)",
-    "all_music": "Öppna hela jukeboxen",
+    "all_music": "Öppna jukeboxen",
     "jukebox_model": "Modell 1957 • Rörbestyckad hi-fi",
     "now_playing": "Spelar nu",
     "select_track": "Välj en låt från titelremsorna eller knappsatsen",
@@ -211,7 +213,7 @@
     "section_tag": "Live & studio",
     "title": "Ögonblick & scenbilder",
     "desc": "Polaroider, liveögonblick och svett från scener i Skåne.",
-    "all_gallery": "Öppna bildgalleri"
+    "all_gallery": "Öppna galleriet"
   },
   "videos": {
     "section_tag": "YouTube & Live",
@@ -617,5 +619,24 @@
     "btn_jukebox": "🎵 Lyssna i Jukeboxen istället",
     "btn_gigs": "🎫 Kolla in nästa gig",
     "error_code": "Felkod:"
+  },
+  "news": {
+    "section_tag": "SENASTE NYTT",
+    "subtitle": "Nyheter från Gunget",
+    "page_title": "Nyheter & Uppdateringar",
+    "desc": "Färska rapporter från replokalen, nya låtsläpp, turnéstopp och annat smått och gott.",
+    "all_news": "Alla nyheter",
+    "latest_badge": "Aktuellt",
+    "read_more": "Läs hela inlägget",
+    "back_home": "Tillbaka till startsidan",
+    "carousel_label": "Senaste nyhetsinlägg",
+    "prev": "Föregående inlägg",
+    "next": "Nästa inlägg",
+    "empty_title": "Nyhetsflödet värms upp",
+    "empty_desc": "Inga publicerade nyhetsinlägg ännu. Kika snart tillbaka eller följ oss på Facebook och Instagram!",
+    "load_error": "Kunde inte hämta nyheter just nu. Ladda om sidan och försök igen.",
+    "prev_photo": "Föregående bild",
+    "next_photo": "Nästa bild",
+    "close": "Stäng"
   }
 }

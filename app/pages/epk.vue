@@ -359,8 +359,9 @@ const exportTechRiderAsTxt = () => {
                 <span class="text-xs uppercase font-bold text-secondary font-mono tracking-widest block">{{ t('epk.badge') }}</span>
                 <h2 class="font-heading text-2xl sm:text-3xl text-primary font-bold">{{ t('epk.fast_facts_title') }}</h2>
               </div>
-              <NuxtLink :to="localePath('/contact')" class="btn btn-xs sm:btn-sm btn-outline btn-primary rounded-full self-start sm:self-auto">
-                {{ t('nav.book') }} →
+              <NuxtLink :to="localePath('/contact')" class="group btn btn-xs sm:btn-sm btn-outline btn-primary rounded-full px-4 inline-flex items-center gap-1.5 self-start sm:self-auto">
+                <span>{{ t('nav.book') }}</span>
+                <SectionArrow />
               </NuxtLink>
             </div>
 

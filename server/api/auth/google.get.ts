@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const host = getRequestHeader(event, 'host') || 'localhost:3000'
-  const protocol = host.includes('localhost') ? 'http' : 'https'
+  const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   const redirectUri = `${protocol}://${host}/api/auth/callback/google`
 
   const state = await beginSocialAuth(event, 'google', action, query.offlineChallenge)

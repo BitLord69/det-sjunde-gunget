@@ -89,9 +89,10 @@ const formatGigDate = (dateVal: number | string | Date) => {
           :href="gig.ticketUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="btn btn-primary btn-sm rounded-full font-bold px-4 text-xs"
+          class="group btn btn-primary btn-sm rounded-full font-bold px-4 text-xs inline-flex items-center gap-1.5"
         >
-          {{ t('gigs.buy_ticket') }} →
+          <span>{{ t('gigs.buy_ticket') }}</span>
+          <SectionArrow />
         </a>
         <span v-else-if="gig.status === 'free'" class="text-xs font-bold text-accent">
           {{ t('gigs.free_entry') }}

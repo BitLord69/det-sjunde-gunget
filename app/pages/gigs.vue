@@ -78,7 +78,7 @@ useHead({
   script: [
     {
       type: 'application/ld+json',
-      innerHTML: computed(() => JSON.stringify(eventsStructuredData.value)),
+      innerHTML: computed(() => JSON.stringify(eventsStructuredData.value).replace(/</g, '\\u003c')),
     },
   ],
 })

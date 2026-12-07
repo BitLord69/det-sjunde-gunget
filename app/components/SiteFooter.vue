@@ -113,14 +113,15 @@ const handleNewsletter = async () => {
       <div>
         <h4 class="font-heading text-lg text-primary mb-4 border-b border-primary/20 pb-2">{{ t('footer.quick_links') }}</h4>
         <ul class="space-y-2 text-sm">
+          <li><NuxtLink :to="localePath('/news')" class="hover:text-primary transition-colors">{{ t('nav.news') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/gigs')" class="hover:text-primary transition-colors">{{ t('nav.gigs') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/music')" class="hover:text-primary transition-colors">{{ t('nav.music') }} →</NuxtLink></li>
-          <li><NuxtLink :to="localePath('/lyrics')" class="hover:text-primary transition-colors">📜 Låttexter & ackord →</NuxtLink></li>
+          <li><NuxtLink :to="localePath('/lyrics')" class="hover:text-primary transition-colors">{{ t('nav.lyrics') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/about')" class="hover:text-primary transition-colors">{{ t('nav.band') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/gallery')" class="hover:text-primary transition-colors">{{ t('nav.gallery') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/videos')" class="hover:text-primary transition-colors">{{ t('nav.videos') }} →</NuxtLink></li>
           <li><NuxtLink :to="localePath('/fancentral')" class="hover:text-primary transition-colors">{{ t('nav.fan_central') }} →</NuxtLink></li>
-          <li><NuxtLink :to="localePath('/epk')" class="hover:text-primary transition-colors text-primary/90 font-medium">🎤 Presskit & Tech Rider →</NuxtLink></li>
+          <li><NuxtLink :to="localePath('/epk')" class="hover:text-primary transition-colors text-primary/90 font-medium">🎤 Presskit &amp; Tech Rider →</NuxtLink></li>
           <li>
             <a
               href="https://det-7e-gunget.myspreadshop.se"

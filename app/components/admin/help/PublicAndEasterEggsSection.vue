@@ -69,6 +69,14 @@
               </td>
             </tr>
             <tr class="hover:bg-base-100/50">
+              <td class="font-bold text-primary px-4 py-3">Nyheter</td>
+              <td class="font-mono text-secondary px-4 py-3">/news</td>
+              <td class="px-4 py-3">Bandets nyhetsarkiv med senaste nyheten framhävd överst och äldre uppdateringar i rutnät.</td>
+              <td class="px-4 py-3 text-right">
+                <NuxtLink to="/news" target="_blank" class="btn btn-ghost btn-xs text-primary underline">Öppna ↗</NuxtLink>
+              </td>
+            </tr>
+            <tr class="hover:bg-base-100/50">
               <td class="font-bold text-primary px-4 py-3">Spelningar</td>
               <td class="font-mono text-secondary px-4 py-3">/gigs</td>
               <td class="px-4 py-3">Kommande och tidigare spelningar, datum, spellokal, biljettlänkar samt 1-klicks export till Google Kalender och .ics.</td>

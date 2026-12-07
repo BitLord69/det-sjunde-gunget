@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { GalleryItem } from '~/types'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const localePath = useLocalePath()
 
 useSeoMeta({
@@ -48,34 +48,12 @@ const photos = computed(() => galleryItems.value?.filter((i) => i.category !== '
           <p class="text-xs text-base-content/70">{{ t('fan_central.desc') }}</p>
         </div>
       </div>
-      <NuxtLink :to="localePath('/fancentral')" class="btn btn-secondary btn-sm rounded-full font-bold">
-        {{ t('fan_central.open_fan_central') }} →
+      <NuxtLink :to="localePath('/fancentral')" class="group btn btn-secondary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5">
+        <span>{{ t('fan_central.open_fan_central') }}</span>
+        <SectionArrow />
       </NuxtLink>
     </div>
 
-    <!-- Lightbox Modal -->
-    <div
-      v-if="selectedImage"
-      class="fixed inset-0 z-50 bg-neutral/90 backdrop-blur-md flex items-center justify-center p-4"
-      @click="selectedImage = null"
-    >
-      <div class="max-w-4xl max-h-[90vh] flex flex-col items-center space-y-3" @click.stop>
-        <NuxtImg
-          :src="selectedImage.mediaUrl"
-          :alt="locale === 'en' && selectedImage.altTextEn ? selectedImage.altTextEn : selectedImage.altTextSv"
-          class="max-h-[75vh] w-auto object-contain rounded-xl shadow-2xl border border-primary/30"
-        />
-        <p class="text-sm font-bold text-primary text-center">
-          {{ locale === 'en' && selectedImage.captionEn ? selectedImage.captionEn : selectedImage.captionSv }}
-        </p>
-        <button
-          type="button"
-          class="btn btn-sm btn-circle btn-primary font-bold text-xs"
-          @click="selectedImage = null"
-        >
-          ✕
-        </button>
-      </div>
-    </div>
+    <PhotoLightboxModal v-model="selectedImage" :photos="photos" />
   </div>
 </template>

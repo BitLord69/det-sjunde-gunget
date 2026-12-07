@@ -1,7 +1,7 @@
 <script setup lang="ts">
 interface Props {
   modelValue: boolean
-  type: 'gig' | 'gallery' | 'song' | 'video'
+  type: 'gig' | 'gallery' | 'song' | 'video' | 'news'
   item: any
 }
 
@@ -50,12 +50,14 @@ watch(
           ? newItem.captionSv || ''
           : props.type === 'video'
             ? newItem.description || ''
-            : ''
+            : props.type === 'news'
+              ? newItem.notes || newItem.bodySv || ''
+              : ''
   },
   { immediate: true },
 )
 
-const { formatGigSocialPost, formatGallerySocialPost, formatSongSocialPost, formatVideoSocialPost } =
+const { formatGigSocialPost, formatGallerySocialPost, formatSongSocialPost, formatVideoSocialPost, formatNewsSocialPost } =
   useSocialSharePost()
 
 const previewText = computed(() => {
@@ -94,6 +96,14 @@ const previewText = computed(() => {
       title: props.item.title,
       url: props.item.url,
       notes: customNotes.value,
+      tags: selectedTags.value,
+    })
+  }
+
+  if (props.type === 'news') {
+    return formatNewsSocialPost({
+      title: props.item.title || props.item.titleSv || 'Nyheter',
+      notes: customNotes.value.trim() || props.item.notes || props.item.bodySv || '',
       tags: selectedTags.value,
     })
   }

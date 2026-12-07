@@ -1,0 +1,127 @@
+<script setup lang="ts">
+export interface LightboxPhoto {
+  id?: string
+  mediaUrl: string
+  altTextSv?: string | null
+  altTextEn?: string | null
+  captionSv?: string | null
+  captionEn?: string | null
+}
+
+const props = defineProps<{
+  modelValue: LightboxPhoto | null
+  photos?: LightboxPhoto[]
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: LightboxPhoto | null): void
+}>()
+
+const { t, locale } = useI18n()
+
+const photoList = computed(() => props.photos || [])
+const currentIndex = computed(() => {
+  if (!props.modelValue || photoList.value.length === 0) return -1
+  return photoList.value.findIndex((p) =>
+    (props.modelValue?.id && p.id === props.modelValue.id) || p.mediaUrl === props.modelValue?.mediaUrl,
+  )
+})
+const canNavigate = computed(() => photoList.value.length > 1 && currentIndex.value >= 0)
+
+const close = () => {
+  emit('update:modelValue', null)
+}
+
+const prev = () => {
+  if (!canNavigate.value) return
+  const nextIdx = (currentIndex.value - 1 + photoList.value.length) % photoList.value.length
+  emit('update:modelValue', photoList.value[nextIdx] || null)
+}
+
+const next = () => {
+  if (!canNavigate.value) return
+  const nextIdx = (currentIndex.value + 1) % photoList.value.length
+  emit('update:modelValue', photoList.value[nextIdx] || null)
+}
+
+const onKeydown = (e: KeyboardEvent) => {
+  if (!props.modelValue) return
+  if (e.key === 'Escape') close()
+  else if (e.key === 'ArrowLeft') prev()
+  else if (e.key === 'ArrowRight') next()
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="modelValue"
+      role="dialog"
+      aria-modal="true"
+      class="fixed inset-0 z-50 bg-neutral/90 backdrop-blur-md flex items-center justify-center p-4"
+      @click="close"
+    >
+      <div class="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center space-y-3" @click.stop>
+        <div class="relative flex items-center justify-center w-full">
+          <div v-if="canNavigate" class="absolute inset-y-0 left-1 sm:left-2 flex items-center pointer-events-none z-10">
+            <button
+              type="button"
+              class="btn btn-circle btn-sm sm:btn-md no-animation bg-neutral/85 hover:bg-primary hover:text-neutral border border-primary/40 text-primary shadow-xl cursor-pointer pointer-events-auto"
+              :aria-label="t('news.prev_photo')"
+              @click.stop="prev"
+            >
+              ‹
+            </button>
+          </div>
+
+          <NuxtImg
+            :src="modelValue.mediaUrl"
+            :alt="(locale === 'en' && modelValue.altTextEn ? modelValue.altTextEn : modelValue.altTextSv) || ''"
+            class="max-h-[75vh] max-w-full w-auto object-contain rounded-xl shadow-2xl border border-primary/30"
+          />
+
+          <div v-if="canNavigate" class="absolute inset-y-0 right-1 sm:right-2 flex items-center pointer-events-none z-10">
+            <button
+              type="button"
+              class="btn btn-circle btn-sm sm:btn-md no-animation bg-neutral/85 hover:bg-primary hover:text-neutral border border-primary/40 text-primary shadow-xl cursor-pointer pointer-events-auto"
+              :aria-label="t('news.next_photo')"
+              @click.stop="next"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-center gap-2">
+          <p
+            v-if="modelValue.captionSv || modelValue.captionEn"
+            class="text-sm font-bold text-primary text-center"
+          >
+            {{ locale === 'en' && modelValue.captionEn ? modelValue.captionEn : modelValue.captionSv }}
+          </p>
+          <div class="flex items-center gap-3">
+            <span v-if="canNavigate" class="text-xs font-mono text-neutral-content/75">
+              {{ currentIndex + 1 }} / {{ photoList.length }}
+            </span>
+            <button
+              type="button"
+              class="btn btn-sm btn-circle btn-primary no-animation font-bold text-xs cursor-pointer"
+              :aria-label="t('news.close')"
+              @click="close"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>

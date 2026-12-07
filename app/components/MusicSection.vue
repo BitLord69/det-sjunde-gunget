@@ -4,12 +4,13 @@ import type { Song } from '~/types'
 const { t } = useI18n()
 const localePath = useLocalePath()
 
-const { data: songsData, refresh: refreshSongs } = await useFetch<Song[]>('/api/songs', {
+const { data: songsData } = await useFetch<Song[]>('/api/songs', {
   default: () => [],
 })
 
-const { data: settingsData, refresh: refreshSettings } = await useFetch<{ newsletterEnabled: boolean; landingSongCount: number }>('/api/settings', {
-  default: () => ({ newsletterEnabled: false, landingSongCount: 4 }),
+const { data: settingsData } = await useFetch<{ newsletterEnabled: boolean; landingSongCount: number; landingMerchCount: number }>('/api/settings', {
+  key: 'public-site-settings',
+  default: () => ({ newsletterEnabled: false, landingSongCount: 4, landingMerchCount: 4 }),
 })
 
 const songFilter = ref<'all' | 'original' | 'cover'>('all')
@@ -34,10 +35,6 @@ const recomputeRandomizedSongs = () => {
 
 onMounted(() => {
   recomputeRandomizedSongs()
-  refreshSettings()
-  refreshSongs().then(() => {
-    recomputeRandomizedSongs()
-  })
 })
 
 const maxLandingSongs = computed(() => {
@@ -96,7 +93,7 @@ onUnmounted(() => {
 <template>
   <section id="music" class="mx-auto max-w-7xl px-6 lg:px-10 scroll-mt-24">
     <!-- Header -->
-    <div class="flex flex-col md:flex-row md:items-end justify-between mb-14 pb-4 border-b border-primary/20 gap-4">
+    <div class="flex flex-col md:flex-row md:items-end justify-between mb-6 pb-3 border-b border-primary/20 gap-4">
       <div>
         <span class="text-xs font-bold uppercase tracking-[0.25em] text-secondary">{{ t('music.section_tag') }}</span>
         <h2 class="text-3xl sm:text-5xl font-heading text-primary mt-1 text-gritty pb-2">
@@ -133,14 +130,15 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <NuxtLink :to="localePath('/music')" class="btn btn-outline btn-primary btn-sm rounded-full font-bold flex-shrink-0">
-          {{ t('music.all_music') }} →
+        <NuxtLink :to="localePath('/music')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0">
+          <span>{{ t('music.all_music') }}</span>
+          <SectionArrow />
         </NuxtLink>
       </div>
     </div>
 
     <!-- Authentic Square 7-Inch Vinyl Single Sleeves Showcase Grid (Strictly Single-Row on Desktop/Tablet) -->
-    <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-4 lg:gap-6 pt-12 w-full">
+    <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-4 lg:gap-6 w-full">
       <VinylSingleCard
         v-for="song in filteredSongs"
         :key="song.id"

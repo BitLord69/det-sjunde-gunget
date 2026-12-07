@@ -86,6 +86,37 @@
           </NuxtLink>
         </div>
 
+        <!-- Nyheter & Banduppdateringar -->
+        <div id="sec-admin-news" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/news</span>
+              <span class="text-xl">📰</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Nyheter &amp; Inlägg</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Publicera nyhetsinlägg till startsidans svepbara hero-karusell och /news.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>✨ Svepbar Hero:</strong> De 5 senaste publicerade inläggen visas direkt under logotypen (före Kommande gig).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>⏰ Utkast &amp; Schemaläggning:</strong> Spara opublicerade utkast eller välj framtida datum &amp; tid så att nyheten publiceras automatiskt vid släpp.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📱 Social delning:</strong> Korsposta nyheten direkt till Facebook &amp; Instagram.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/news" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Nyheter →
+          </NuxtLink>
+        </div>
+
         <!-- Setlist & Scenpapper -->
         <div id="sec-admin-setlist" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
           <div class="space-y-2.5">

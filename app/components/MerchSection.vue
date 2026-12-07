@@ -2,8 +2,9 @@
 const { locale } = useI18n()
 const { trackPublicEvent } = usePublicAnalytics()
 
-const { data: settingsData } = await useFetch<any>('/api/settings', {
-  default: () => ({ landingMerchCount: 4 }),
+const { data: settingsData } = await useFetch<{ newsletterEnabled: boolean; landingSongCount: number; landingMerchCount: number }>('/api/settings', {
+  key: 'public-site-settings',
+  default: () => ({ newsletterEnabled: false, landingSongCount: 4, landingMerchCount: 4 }),
 })
 
 const { data: products } = await useFetch<any[]>('/api/merch', {
@@ -22,7 +23,7 @@ const displayedProducts = computed(() => {
 <template>
   <section id="merch" class="mx-auto max-w-7xl px-6 lg:px-10 scroll-mt-24">
     <!-- Compact Section Header -->
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-8 pb-3 border-b border-primary/20 gap-4">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 pb-3 border-b border-primary/20 gap-4">
       <div>
         <span class="text-xs font-bold uppercase tracking-[0.25em] text-secondary">
           👕 {{ locale === 'en' ? 'Official Merch' : 'Officiell Band-Merch' }}
@@ -37,10 +38,10 @@ const displayedProducts = computed(() => {
           href="https://det-7e-gunget.myspreadshop.se"
           target="_blank"
           rel="noopener noreferrer"
-          class="btn btn-outline btn-primary btn-sm rounded-full font-bold flex items-center gap-1.5 hover:scale-105 transition-transform"
+          class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0"
         >
-          <span>{{ locale === 'en' ? 'Visit Spreadshop' : 'Besök hela butiken' }}</span>
-          <span>↗</span>
+          <span>{{ locale === 'en' ? 'Visit shop' : 'Besök butiken' }}</span>
+          <SectionArrow external />
         </a>
       </div>
     </div>
@@ -91,12 +92,12 @@ const displayedProducts = computed(() => {
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="btn btn-xs btn-primary font-bold rounded-full px-2.5 flex-shrink-0 text-[11px]"
+            class="group btn btn-xs btn-primary font-bold rounded-full px-3 flex-shrink-0 text-[11px] inline-flex items-center gap-1"
             :title="locale === 'en' ? 'Buy on Spreadshop' : 'Köp på Spreadshop'"
             @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
           >
             <span>{{ locale === 'en' ? 'Buy' : 'Köp' }}</span>
-            <span>↗</span>
+            <SectionArrow external />
           </a>
         </div>
       </div>

@@ -100,8 +100,9 @@ const filteredVideos = computed(() => {
             <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
               📅 {{ new Date(video.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { year: 'numeric', month: 'short', day: 'numeric' }) }}
             </span>
-            <span class="text-secondary font-bold group-hover:translate-x-1 transition-transform flex items-center gap-1">
-              {{ t('videos.play_video') }} →
+            <span class="text-secondary font-bold inline-flex items-center gap-1">
+              <span>{{ t('videos.play_video') }}</span>
+              <SectionArrow />
             </span>
           </div>
         </div>

@@ -83,21 +83,24 @@ useHead({
   script: [
     {
       type: 'application/ld+json',
-      innerHTML: computed(() => JSON.stringify(structuredData.value)),
+      innerHTML: computed(() => JSON.stringify(structuredData.value).replace(/</g, '\\u003c')),
     },
   ],
 })
 </script>
 
 <template>
-  <div class="space-y-10 sm:space-y-14">
+  <div class="space-y-8 sm:space-y-10">
     <!-- 1. HERO SECTION -->
     <HeroSection />
 
-    <!-- 2. GIG / SPELNINGAR SPOTLIGHT -->
+    <!-- 2. NYHETER HERO & SWIPEABLE CAROUSEL -->
+    <NewsSection />
+
+    <!-- 3. GIG / SPELNINGAR SPOTLIGHT -->
     <GigsSection :upcoming-gigs="upcomingGigs" :past-gigs="pastGigs" />
 
-    <!-- 3. JUKEBOX & MUSIK SEKTION -->
+    <!-- 4. JUKEBOX & MUSIK SEKTION -->
     <MusicSection />
 
     <!-- 4. BANDET (JANIS, BOSSE, MARCUS, JONAS) -->

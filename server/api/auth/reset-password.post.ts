@@ -1,6 +1,6 @@
 import { and, eq, gt } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { admins, verification } from '../../db/schema'
+import { admins, adminSessions, verification } from '../../db/schema'
 import { createAdminSession, generateSalt, hashPassword } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
@@ -87,6 +87,11 @@ export default defineEventHandler(async (event) => {
   await db
     .delete(verification)
     .where(eq(verification.id, verificationRecord.id))
+
+  // Revoke existing sessions for this admin before issuing a fresh session
+  await db
+    .delete(adminSessions)
+    .where(eq(adminSessions.userId, admin.id))
 
   // Create session to log user in immediately
   await createAdminSession(admin.id, event)

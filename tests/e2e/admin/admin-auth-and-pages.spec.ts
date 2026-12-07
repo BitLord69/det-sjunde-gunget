@@ -4,6 +4,7 @@ import { attachErrorWatchers, expectNoHorizontalOverflow } from '../helpers/ui-a
 const ADMIN_ROUTES = [
   '/admin/songs',
   '/admin/gigs',
+  '/admin/news',
   '/admin/band',
   '/admin/setlist',
   '/admin/gallery',

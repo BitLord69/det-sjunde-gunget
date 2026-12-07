@@ -129,10 +129,11 @@ useSeoMeta({
             <span class="text-[11px] text-base-content/60 font-medium">Scenplot, kanallista & pressfoton för arrangörer:</span>
             <NuxtLink
               :to="localePath('/epk')"
-              class="btn btn-xs sm:btn-sm btn-primary rounded-full font-bold gap-1 text-xs shadow self-start sm:self-auto"
+              class="group btn btn-xs sm:btn-sm btn-primary rounded-full font-bold px-4 inline-flex items-center gap-1.5 text-xs shadow self-start sm:self-auto"
             >
               <span>🎤</span>
-              <span>Presskit & Rider (EPK) →</span>
+              <span>Presskit &amp; Rider (EPK)</span>
+              <SectionArrow />
             </NuxtLink>
           </div>
         </div>

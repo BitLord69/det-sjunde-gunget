@@ -154,7 +154,15 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         </NuxtLink>
 
         <!-- Desktop Navigation to Dedicated Pages -->
-        <nav class="hidden items-center gap-7 text-sm font-semibold tracking-wide lg:flex font-sans">
+        <nav class="hidden items-center gap-5 xl:gap-7 text-sm font-semibold tracking-wide lg:flex font-sans">
+          <NuxtLink
+            class="transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary"
+            active-class="!text-primary !border-primary"
+            :to="localePath('/news')"
+            :title="t('nav.hints.news')"
+          >
+            {{ t('nav.news') }}
+          </NuxtLink>
           <NuxtLink
             class="transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary"
             active-class="!text-primary !border-primary"
@@ -216,40 +224,40 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             href="https://det-7e-gunget.myspreadshop.se"
             target="_blank"
             rel="noopener noreferrer"
-            class="transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary inline-flex items-center gap-1"
+            class="group transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary inline-flex items-center gap-1"
             :title="t('nav.hints.merch')"
           >
             <span>{{ t('nav.merch') }}</span>
-            <span class="text-xs text-base-content/60">↗</span>
+            <SectionArrow external />
           </a>
         </nav>
 
         <!-- Interactive Volume Knob, Booking CTA, and Hamburger Button -->
-        <div class="flex items-center gap-3 sm:gap-5">
-          <!-- Master Volume Knob -->
-          <div class="flex items-center gap-2 bg-base-200/90 dark:bg-neutral/90 px-2.5 py-1.5 rounded-full border border-primary/30 shadow-inner">
-            <div class="flex flex-col text-right">
-              <span class="text-[9px] font-mono uppercase tracking-widest text-secondary font-bold">{{ t('volume_knob.short_label') }}</span>
-              <span class="text-xs font-mono font-bold text-primary">{{ volume }}</span>
+        <div class="flex items-center gap-2.5 sm:gap-3.5">
+          <!-- Master Volume Knob (exact same h-8 height & px/text-xs weight as Boka oss) -->
+          <div class="inline-flex items-center gap-2 bg-base-200 dark:bg-neutral h-8 px-3.5 rounded-full border border-primary/50 shadow-sm box-border">
+            <div class="flex items-baseline gap-1">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-secondary font-bold leading-none">{{ t('volume_knob.short_label') }}</span>
+              <span class="text-xs font-mono font-bold text-primary leading-none">{{ volume }}</span>
             </div>
             <button
               type="button"
-              class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-base-300 via-base-200 to-base-300 dark:from-[#332b24] dark:via-[#1a1512] dark:to-[#0d0a08] border-2 border-primary/70 shadow flex items-center justify-center transition-transform hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
+              class="relative w-5 h-5 rounded-full bg-gradient-to-br from-base-300 via-base-200 to-base-300 dark:from-[#332b24] dark:via-[#1a1512] dark:to-[#0d0a08] border border-primary/80 shadow flex items-center justify-center transition-transform hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
               :title="t('common.volume_knob_hint')"
               @click="increaseVolume"
             >
               <!-- Notch indicator that rotates based on volume -->
               <div
-                class="absolute w-1 h-3 bg-primary rounded-full top-0.5 transition-transform duration-200"
+                class="absolute w-0.5 h-2.5 bg-primary rounded-full top-0.5 transition-transform duration-200"
                 :style="{ transform: `rotate(${(volume / 11) * 270 - 135}deg)`, transformOrigin: 'bottom center' }"
               />
-              <span class="text-[9px] font-extrabold text-primary/80 z-10">{{ volume === 11 ? '⚡' : '' }}</span>
+              <span class="text-[8px] font-extrabold text-primary/80 z-10">{{ volume === 11 ? '⚡' : '' }}</span>
             </button>
           </div>
 
           <!-- Book Us button (Desktop) -->
           <NuxtLink
-            class="btn btn-primary btn-sm rounded-full px-5 font-bold shadow-md shadow-primary/20 hover:scale-105 transition-transform hidden sm:inline-flex"
+            class="btn btn-primary btn-sm h-8 min-h-0 py-0 rounded-full px-4 text-xs font-bold shadow-sm hover:scale-105 transition-transform hidden sm:inline-flex items-center leading-none"
             :to="localePath('/contact')"
             :title="t('nav.hints.book')"
           >
@@ -283,6 +291,15 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           class="lg:hidden bg-base-100/95 border-b border-primary/20 px-6 py-6 space-y-4 shadow-2xl backdrop-blur-lg"
         >
           <nav class="flex flex-col space-y-3 font-semibold text-base">
+            <NuxtLink
+              :to="localePath('/news')"
+              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
+              :title="t('nav.hints.news')"
+              @click="isMobileMenuOpen = false"
+            >
+              <span>📰 {{ t('nav.news') }}</span>
+              <span class="text-xs text-base-content/40">›</span>
+            </NuxtLink>
             <NuxtLink
               :to="localePath('/gigs')"
               class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"

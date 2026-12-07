@@ -15,10 +15,11 @@ const props = defineProps<{
 const { t } = useI18n()
 const localePath = useLocalePath()
 
-const now = ref(Date.now())
+const now = ref(0)
 let timer: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
+  now.value = Date.now()
   timer = setInterval(() => {
     now.value = Date.now()
   }, 1000)

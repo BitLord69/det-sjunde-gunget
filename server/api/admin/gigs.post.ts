@@ -4,6 +4,7 @@ import { db } from '../../db/client'
 import { gigs, gigSetlistItems, songs } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
+import { isSafeAssetOrHttpUrl } from '../../utils/url-validation'
 
 interface SetlistItemInput {
   title?: string
@@ -24,6 +25,12 @@ export default defineEventHandler(async (event) => {
 
   if (!body.venue || !body.city || !body.date) {
     throw createError({ statusCode: 400, message: 'Venue, city and date are required' })
+  }
+  if (body.ticketUrl && typeof body.ticketUrl === 'string' && !isSafeAssetOrHttpUrl(body.ticketUrl, false)) {
+    throw createError({ statusCode: 400, message: 'Ogiltig biljett-URL (måste börja med http:// eller https://).' })
+  }
+  if (body.posterUrl && typeof body.posterUrl === 'string' && !isSafeAssetOrHttpUrl(body.posterUrl, true)) {
+    throw createError({ statusCode: 400, message: 'Ogiltig affisch-URL.' })
   }
 
   const id = body.id || `gig-${nanoid(8)}`

@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     const protocol = host.includes('localhost') ? 'http' : 'https'
     const token = await $fetch<{ access_token: string }>('https://oauth2.googleapis.com/token', {
       method: 'POST',
-      body: new URLSearchParams({ code: query.code, client_id: process.env.GOOGLE_CLIENT_ID || '', client_secret: process.env.GOOGLE_CLIENT_SECRET || '', redirect_uri: `${protocol}://${host}/api/auth/callback/google`, grant_type: 'authorization_code' }),
+      body: new URLSearchParams({ code: query.code, client_id: (process.env.GOOGLE_CLIENT_ID || '').trim(), client_secret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(), redirect_uri: `${protocol}://${host}/api/auth/callback/google`, grant_type: 'authorization_code' }),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     })
     const user = await $fetch<{ sub?: string; name?: string; email?: string; picture?: string }>('https://www.googleapis.com/oauth2/v3/userinfo', {

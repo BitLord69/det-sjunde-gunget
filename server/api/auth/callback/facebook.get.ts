@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
     const host = getRequestHeader(event, 'host') || 'localhost:3000'
     const protocol = host.includes('localhost') ? 'http' : 'https'
     const token = await $fetch<{ access_token: string }>('https://graph.facebook.com/v19.0/oauth/access_token', {
-      params: { client_id: process.env.FACEBOOK_CLIENT_ID || process.env.FACEBOOK_APP_ID || '', client_secret: process.env.FACEBOOK_CLIENT_SECRET || process.env.FACEBOOK_APP_SECRET || '', redirect_uri: `${protocol}://${host}/api/auth/callback/facebook`, code: query.code },
+      params: { client_id: (process.env.FACEBOOK_CLIENT_ID || process.env.FACEBOOK_APP_ID || '').trim(), client_secret: (process.env.FACEBOOK_CLIENT_SECRET || process.env.FACEBOOK_APP_SECRET || '').trim(), redirect_uri: `${protocol}://${host}/api/auth/callback/facebook`, code: query.code },
     })
     const user = await $fetch<{ id?: string; name?: string; email?: string; picture?: { data?: { url?: string } } }>('https://graph.facebook.com/me', {
       params: { fields: 'id,name,email,picture.type(large)', access_token: token.access_token },

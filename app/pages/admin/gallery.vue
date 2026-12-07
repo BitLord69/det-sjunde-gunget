@@ -728,7 +728,7 @@ const deleteGalleryItem = async (id: string) => {
             <div class="flex items-center gap-1.5 w-full sm:w-auto sm:max-w-[140px]">
               <select
                 :value="item.frameStyle || 'random'"
-                class="select select-bordered select-xs w-full bg-base-200 text-[11px] font-sans border-primary/40 focus:border-primary rounded-lg cursor-pointer font-bold"
+                class="select border select-xs w-full bg-base-200 text-[11px] font-sans border-primary/40 focus:border-primary rounded-lg cursor-pointer font-bold"
                 title="Ändra fastsättning / ramstil direkt"
                 @change="quickChangeFrameStyle(item, ($event.target as HTMLSelectElement).value)"
               >

@@ -36,8 +36,6 @@ export default defineEventHandler(async (event) => {
         updatedAt: now,
       })
       .where(eq(galleryItems.id, body.id))
-
-    return { success: true, id: body.id, updated: true }
   } else {
     await db.insert(galleryItems).values({
       id,
@@ -74,6 +72,7 @@ export default defineEventHandler(async (event) => {
   return {
     success: true,
     id: body.id || id,
+    updated: Boolean(body.id),
     social: socialResult,
   }
 })

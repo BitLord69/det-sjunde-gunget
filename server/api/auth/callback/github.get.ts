@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 
     const token = await $fetch<{ access_token: string }>('https://github.com/login/oauth/access_token', {
       method: 'POST',
-      body: { client_id: process.env.GITHUB_CLIENT_ID || '', client_secret: process.env.GITHUB_CLIENT_SECRET || '', code: query.code },
+      body: { client_id: (process.env.GITHUB_CLIENT_ID || '').trim(), client_secret: (process.env.GITHUB_CLIENT_SECRET || '').trim(), code: query.code },
       headers: { Accept: 'application/json' },
     })
     const user = await $fetch<{ id?: number; name?: string; login?: string; email?: string; avatar_url?: string }>('https://api.github.com/user', {

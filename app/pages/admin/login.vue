@@ -94,6 +94,12 @@ onMounted(() => {
       authError.value = 'Inloggning med GitHub misslyckades eller avbröts.'
     } else if (route.query.error === 'facebook_auth_failed') {
       authError.value = 'Inloggning med Facebook misslyckades eller avbröts.'
+    } else if (route.query.error === 'facebook_not_configured') {
+      authError.value = 'Facebook-inloggning saknar giltigt App ID (FACEBOOK_CLIENT_ID) i serverns miljövariabler.'
+    } else if (route.query.error === 'github_not_configured') {
+      authError.value = 'GitHub-inloggning saknar giltigt Client ID (GITHUB_CLIENT_ID) i serverns miljövariabler.'
+    } else if (route.query.error === 'google_not_configured') {
+      authError.value = 'Google-inloggning saknar giltigt Client ID (GOOGLE_CLIENT_ID) i serverns miljövariabler.'
     } else if (route.query.error === 'social_not_linked') {
       authError.value = 'Det sociala kontot är inte entydigt kopplat till en administratör. Logga in på annat sätt och koppla det i din profil, eller kontakta en administratör.'
     } else if (route.query.error === 'social_invalid_state') {

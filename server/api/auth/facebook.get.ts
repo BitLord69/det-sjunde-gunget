@@ -3,7 +3,10 @@ import { beginSocialAuth } from '../../utils/social-auth'
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const action = query.action === 'connect' ? 'connect' : 'login'
-  const clientId = process.env.FACEBOOK_CLIENT_ID || process.env.FACEBOOK_APP_ID || ''
+  const clientId = (process.env.FACEBOOK_CLIENT_ID || process.env.FACEBOOK_APP_ID || '').trim()
+  if (!clientId) {
+    return sendRedirect(event, action === 'connect' ? '/admin/profile?error=facebook_not_configured' : '/admin/login?error=facebook_not_configured')
+  }
 
   const host = getRequestHeader(event, 'host') || 'localhost:3000'
   const protocol = host.includes('localhost') ? 'http' : 'https'

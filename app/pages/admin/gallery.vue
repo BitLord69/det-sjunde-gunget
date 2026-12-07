@@ -12,6 +12,7 @@ const { showToast } = useAdminToast()
 
 const { data: galleryItems, refresh: refreshGallery } = await useFetch<any[]>('/api/gallery', {
   default: () => [],
+  deep: true,
   headers: { 'Cache-Control': 'no-cache' },
 })
 const { data: hashtagsData } = await useFetch<any[]>('/api/admin/hashtags', { default: () => [] })
@@ -134,7 +135,7 @@ const onBatchUploaded = async (count: number) => {
 const activeFilter = ref<'all' | 'epk' | 'band' | 'documents'>('all')
 
 // ---------------- EPK DOCUMENTS (PDF & PROMOTER ASSETS) ----------------
-const { data: epkDocs, refresh: refreshDocs } = await useFetch<any[]>('/api/admin/epk/documents')
+const { data: epkDocs, refresh: refreshDocs } = await useFetch<any[]>('/api/admin/epk/documents', { deep: true })
 const epkDocsManagerRef = ref<{ openAddDoc: (count?: number) => void } | null>(null)
 
 const openAddDoc = () => {
@@ -175,11 +176,13 @@ const toggleEpk = async (item: any) => {
       body: { id: item.id, resolution: resolutionToSend },
     })
     if (res.success) {
-      item.isEpk = res.isEpk
-      if (res.epkResolution) {
-        item.epkResolution = res.epkResolution
-      }
-      showToast(res.isEpk ? `✓ Bilden har lagts till i Presskit! (📐 ${item.epkResolution || 'EPK'})` : '✓ Bilden togs bort från Presskit.')
+      const nextResolution = res.epkResolution || item.epkResolution
+      galleryItems.value = (galleryItems.value || []).map((g: any) =>
+        g.id === item.id
+          ? { ...g, isEpk: res.isEpk, ...(nextResolution ? { epkResolution: nextResolution } : {}) }
+          : g
+      )
+      showToast(res.isEpk ? `✓ Bilden har lagts till i Presskit! (📐 ${nextResolution || 'EPK'})` : '✓ Bilden togs bort från Presskit.')
     }
   } catch (err: any) {
     showToast(`⚠️ Kunde inte uppdatera EPK-status: ${err.message}`)
@@ -193,7 +196,9 @@ const toggleBandPage = async (item: any) => {
       body: { id: item.id },
     })
     if (res.success) {
-      item.showOnBandPage = res.showOnBandPage
+      galleryItems.value = (galleryItems.value || []).map((g: any) =>
+        g.id === item.id ? { ...g, showOnBandPage: res.showOnBandPage } : g
+      )
       const { fetchBandPhotos } = useBandPhotos()
       await fetchBandPhotos(true)
       showToast(res.showOnBandPage ? '✓ Bilden är nu markerad för Bandsidan!' : '✓ Bilden togs bort från Bandsidan.')

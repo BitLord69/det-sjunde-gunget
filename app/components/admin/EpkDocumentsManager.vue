@@ -152,6 +152,7 @@ const toggleDocActive = async (doc: EpkDocument) => {
     })
     if (res.success) {
       doc.isActive = res.isActive
+      emit('refresh')
       emit('toast', res.isActive ? '✓ Dokumentet visas nu på /epk!' : '✓ Dokumentet doldes från /epk.')
     }
   } catch (err: unknown) {

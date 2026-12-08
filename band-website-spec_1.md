@@ -9,12 +9,13 @@ A full website for **Det 7:e Gunget** ("The Seventh Groove"), a four-piece blues
 - **Framework:** Nuxt 4 (Vue 3, Composition API)
 - **Package manager:** pnpm
 - **Styling:** Tailwind CSS + DaisyUI
+- **Icons:** `@nuxt/icon` + `@iconify-json/tabler` (Tabler Icons via unified `<Icon name="tabler:..." />` & shared `<SectionArrow>` / `<IconMapPin>`)
 - **Image optimization:** `@nuxt/image` — handles resizing/optimization for the photo galleries (relevant since one of the band members is a keen photographer, so real high-res photos are likely)
-- **Linting/formatting:** ESLint + Prettier
+- **Linting & Testing:** ESLint + Prettier, plus Playwright E2E UI test suites (`public` and `admin`) with `E2E_SKIP_EMAIL=1` dry-run protection for transactional emails
 - **Database:** Turso (libSQL/SQLite, edge-hosted)
 - **ORM:** Drizzle ORM (schema definitions + migrations for Turso)
 - **CMS:** Custom-built lightweight admin (Nuxt server routes + Drizzle + Turso + BetterAuth — see §5)
-- **Social Media Publishing:** Yes/No switch in admin CRUD to automatically cross-post announcements to Facebook and Instagram (planned for CMS Refinements §5)
+- **Social Media Publishing:** Yes/No switch in admin CRUD to automatically cross-post announcements to Facebook and Instagram, with automatic Sharp JPEG proxy (`/api/social/ig-image`) converting `.webp`/`.png` uploads to JPEG for Instagram API compatibility
 - **File/image storage:** Vercel Blob
 - **Email:** Brevo (transactional email for contact form + fan mailing list)
 - **Analytics:** Vercel Web Analytics (free within Hobby-tier limits, no cookie banner required — privacy-friendly by default)
@@ -24,8 +25,9 @@ A full website for **Det 7:e Gunget** ("The Seventh Groove"), a four-piece blues
 
 | Page | Purpose | Content Source |
 |---|---|---|
-| **Home** | First impression — band photo/video hero, tagline, upcoming gig teaser, latest news | CMS |
-| **About/Bio** | Band story, member bios/photos, humor allowed here | CMS |
+| **Home** | First impression — compact band photo/logo hero, swipeable News Hero carousel (latest 5 posts), upcoming gig spotlight (single unified card when empty), jukebox, band, gallery, fan central, merch, booking; all sections share unified `<SectionHeader>` spacing & Tabler CTAs | CMS |
+| **News (`/news`)** | Band news & updates — staggered single-post-per-row alternating left/right chronological timeline, pagination/infinite scroll (12 posts/page), hash deep-linking from home hero, Google Photos-style desktop timeline scrubber & two-tier mobile Year/Month pills, clickable lightbox | CMS |
+| **About/Bio** | Band story, scrollable/swipeable DaisyUI carousel band gallery with lightbox browsing, member bios/photos, humor allowed here | CMS |
 | **Music/Songs** | Embedded Spotify/Bandcamp/YouTube players for tracks (covers + originals) — no self-hosted audio, sidesteps mechanical licensing concerns for covers | CMS + external embeds |
 | **Gigs/Tour Dates** | List of upcoming (and optionally past) shows: date, venue, city, ticket link | CMS |
 | **Photos/Gallery** | Live shots, band photos, maybe fan-submitted | CMS |
@@ -57,7 +59,8 @@ All four band members need to add/edit content (gigs, photos, bio, news) **witho
 - **Data layer:** Turso (libSQL) holds tables for gigs, bio/members, gallery images, videos, news/posts, merch links
 - **ORM:** Drizzle ORM defines the schema (`drizzle-orm/libsql`), handles migrations (`drizzle-kit`), and gives type-safe queries throughout the server routes
 - **API layer:** Nuxt server routes (`server/api/*`) handle CRUD operations against Turso via Drizzle
-- **Admin UI:** A simple `/admin` section (Nuxt pages, DaisyUI forms/tables) behind authentication, where any of the 4 members can log in and add/edit/delete content
+- **Admin UI:** Custom `/admin` control room (Nuxt pages, DaisyUI forms/tables) behind authentication with a responsive Priority+ (`Mer ▾`) overflow navbar (no horizontal scrollbar), contextual help tooltips, and dirty-form navigation guards where any of the 4 members can log in and add/edit/delete content
+- **News Admin (`/admin/news`):** Full CRUD for news posts with Draft / Published / Scheduled (`⏰ Schemalagd` future `publishedAt`) states, 1-click SV → EN AI translation, direct Vercel Blob/local image upload + gallery picker, and social sharing (with premature auto-posting blocked for future scheduled posts)
 - **Social Media Cross-Posting Switch:** When creating or editing gigs, news posts, songs, or gallery items in the admin dashboard, provide a **Yes/No switch** ("Post automatically to Facebook & Instagram"). When enabled, the publish action prepares and dispatches the post to the band's connected Facebook Page and Instagram accounts.
 - **Auth:** BetterAuth (using its Drizzle adapter against the same Turso DB) — handles login/session for the 4 band members via **email/password**. Social login providers (Google, GitHub, Facebook) configured as well for admin convenience, and to lay groundwork for potential future fan-facing accounts. Fan login/accounts are **not** in scope for v1, but the schema and auth setup should not preclude adding it later.
 - **Image storage:** Vercel Blob holds actual photo/video files, referenced by URL in the DB
@@ -155,7 +158,7 @@ Primary language is **Swedish** (the band is Swedish, name is Swedish), with **E
 
 ## 12. Content Status
 
-- **Ready:** Bio text, photoshoot band images, setlist repertoire, lyrics & chords, Spreadshirt shop link, social links.
-- **Placeholder needed:** Production domain DNS setup.
+- **Ready:** Bio text, photoshoot band images, news hero & `/news` timeline, setlist repertoire, lyrics & chords, Spreadshirt shop link, social links, Playwright E2E UI test suites.
+- **Pending Config:** Facebook/GitHub OAuth Production env vars & Instagram Business Page linking in Meta/Vercel.
 
 

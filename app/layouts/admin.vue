@@ -1,9 +1,6 @@
 <script setup lang="ts">
 const { adminUser, logout } = useAdminAuth()
 const route = useRoute()
-const offlineStatus = useState<string>('adminOfflineStatus', () => 'Inte förberedd')
-const offlineProofStatus = useState<string>('adminOfflineProofStatus', () => '')
-const offlineWorkerReady = useState<boolean>('adminOfflineWorkerReady', () => false)
 
 const colorMode = useColorMode()
 const isDark = computed(() => colorMode.value === 'dark')
@@ -39,7 +36,6 @@ watch(() => route.path, () => {
 
 <template>
   <div class="min-h-screen bg-base-100 text-base-content flex flex-col font-sans transition-colors duration-300">
-    <div v-if="offlineProofStatus" role="alert" class="alert alert-warning rounded-none text-sm">{{ offlineProofStatus }}</div>
     <!-- Admin Top Header Bar -->
     <header class="sticky top-0 z-50 bg-neutral/95 backdrop-blur-md border-b border-primary/20 shadow-md">
       <div class="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
@@ -256,10 +252,6 @@ watch(() => route.path, () => {
         </div>
       </div>
     </header>
-
-    <div v-if="adminUser" class="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pt-2 text-xs text-base-content/70" role="status">
-      {{ offlineStatus }} · Offline-start: {{ offlineWorkerReady ? 'förberedd' : 'inte förberedd' }} · <a href="/admin/offline.html" class="link link-primary">Öppna separat läsläge</a>
-    </div>
 
     <!-- Admin Content Slot -->
     <main class="flex-grow">

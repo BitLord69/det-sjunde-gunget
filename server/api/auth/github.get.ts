@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   const redirectUri = `${protocol}://${host}/api/auth/callback/github`
 
-  const state = await beginSocialAuth(event, 'github', action, query.offlineChallenge)
+  const state = await beginSocialAuth(event, 'github', action)
   if (!state) return sendRedirect(event, '/admin/login?error=social_session_expired')
 
   const githubAuthUrl = new URL('https://github.com/login/oauth/authorize')

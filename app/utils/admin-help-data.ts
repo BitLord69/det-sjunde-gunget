@@ -179,10 +179,10 @@ export const ADMIN_HELP_TOPICS: Record<AdminHelpTopicKey, AdminHelpTopic> = {
     sectionLabel: 'Inställningar & Notiser',
   },
   'pwa-offline': {
-    title: 'Gunget Admin som App & Offline-läsläge',
-    summary: 'Installera Admin på hemskärmen för snabbstart och automatiskt förberett offline-läsläge i replokalen.',
+    title: 'Installera Gunget Admin som app',
+    summary: 'Installera Admin på hemskärmen eller skrivbordet för att öppna adminpanelen som en fristående app (kräver internetuppkoppling).',
     bullets: [
-      'Läsläget sparar låtar, texter, ackord, setlist, spelningar och sammanfattad statistik lokalt.',
+      'Välj Installera admin i adminhuvudet, mobilmenyn eller under Min profil.',
       'På iPhone/iPad: öppna i Safari → Dela → Lägg till på hemskärmen.',
     ],
     sectionId: 'sec-admin-pwa',

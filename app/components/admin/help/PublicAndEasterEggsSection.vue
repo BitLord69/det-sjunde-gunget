@@ -10,7 +10,7 @@
         <p>
           Webbplatsen för <strong>Det 7:e Gunget</strong> är skräddarsydd för ett 4-manna bluesrockband (alla 50+) med glimten i ögat. Tonen är varm, bluesig, humoristisk och modern – inte en dammig, stel kliché, utan full av energi och personlighet.
         </p>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+        <div class="grid grid-cols-1 gap-4 pt-2">
           <div class="bg-base-100 p-4 rounded-xl border border-primary/10 space-y-1">
             <span class="text-primary font-bold text-sm">👌 Enkelt för alla fyra</span>
             <p class="text-xs text-base-content/80">Alla i bandet har eget konto och kan lägga in spelningar, foton, ackord och låtidéer direkt i mobilen eller datorn utan att kunna koda.</p>
@@ -151,7 +151,7 @@
         <span class="text-xl">✨</span>
         <h2 class="font-heading text-xl sm:text-2xl text-primary font-bold">3. Interaktiva Funktioner & Påskägg</h2>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4">
         <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2">
             <span class="text-xl">🎶</span>

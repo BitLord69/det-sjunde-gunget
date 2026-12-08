@@ -1,5 +1,5 @@
 <template>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  <div class="grid grid-cols-1 gap-4">
         <!-- Spelningar -->
         <div id="sec-admin-gigs" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
           <div class="space-y-2.5">
@@ -30,7 +30,17 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>🎨 Vintage Affisch-studio & Officiell Konsertaffisch:</strong> Klicka på <em>Affisch</em>-knappen på valfritt gig (även tillgänglig för publiken på startsidan och i Biljettluckan) för att skapa autentiska konsertaffischer i 5 retrostilar – inklusive <strong>Retro Sunburst (Originalmall)</strong> med bandets klassiska runda vinyl-emblem, solstrålar, stadssiluett och hörnmikrofoner (samt 1-klicks nedladdning av den rena mallen helt utan text), utöver Sonet, Chess, Sun och Neon – i 3 format (Affisch 3:4, Story 9:16, Kvadrat). Via rullgardinsmenyn <strong>🔤 Affisch-typsnitt</strong> kan du välja mellan 7 rundade vintage- och roots-typsnitt med fullt Å/Ä/Ö-stöd (<em>Poetsen One</em> som standard, samt <em>Righteous</em>, <em>Calistoga</em>, <em>Caprasimo</em>, <em>Oleo Script Bold</em>, <em>Lemon</em> och <em>Rye</em>). Du kan även välja bandets officiella logotyp, motiv ur bandets 7 photoshoot-bilder, sajtens galleri, <strong>🤖 Gemini AI-konst</strong> (med 5 anpassade blues- och konsertmiljöer som rökig bluesklubb, scen & stärkare, svensk folkpark, svettig rockbar eller egen prompt, med valfri bandmedlemslikhet), ladda upp tidigare affisch/eget foto, eller köra ren vintage-typografi. Bilden kan stylas med vintage sepia, svartvitt, tematonad duotone eller naturlig färg. Som inloggad administratör kan du klicka på <strong>💾 Spara som officiell affisch</strong> – då sparas affischen direkt till giget i databasen och blir tillgänglig som klickbar affisch på biljetterna för alla fans. Dessutom finns knappen <strong>🚀 Publicera Story</strong> som sänder affischen till både Facebook Story och Instagram Story med 24 timmars livslängd.</span>
+                <div class="space-y-1.5 leading-relaxed">
+                  <p>
+                    <strong>🎨 Vintage Affisch-studio &amp; Officiell Konsertaffisch:</strong> Klicka på <em>Affisch</em>-knappen på valfritt gig (även tillgänglig för publiken på startsidan och i Biljettluckan) för att skapa affischer i 5 retrostilar – inklusive <strong>Retro Sunburst (Originalmall)</strong> med vinyl-emblem, solstrålar, stadssiluett och hörnmikrofoner (samt 1-klicks nedladdning utan text), utöver Sonet, Chess, Sun och Neon – i 3 format (Affisch 3:4, Story 9:16, Kvadrat).
+                  </p>
+                  <p>
+                    <strong>🔤 Typsnitt &amp; motiv:</strong> Välj mellan 7 rundade typsnitt med fullt Å/Ä/Ö-stöd (<em>Poetsen One</em> m.fl.) och komponera med bandets logotyp, 7 photoshoot-bilder, galleriet, <strong>🤖 Gemini AI-konst</strong> (5 bluesmiljöer eller egen prompt), eget foto eller ren vintage-typografi – med sepia, svartvitt, duotone eller naturlig färg.
+                  </p>
+                  <p>
+                    <strong>💾 Spara &amp; Story:</strong> Klicka <strong>Spara som officiell affisch</strong> så sparas den till giget och blir klickbar på publikens biljetter, eller använd <strong>🚀 Publicera Story</strong> för 24h Story på Facebook och Instagram.
+                  </p>
+                </div>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>

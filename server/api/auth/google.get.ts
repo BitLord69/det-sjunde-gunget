@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   const redirectUri = `${protocol}://${host}/api/auth/callback/google`
 
-  const state = await beginSocialAuth(event, 'google', action, query.offlineChallenge)
+  const state = await beginSocialAuth(event, 'google', action)
   if (!state) return sendRedirect(event, '/admin/login?error=social_session_expired')
 
   const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth')

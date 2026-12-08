@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { offlineStore } from '~/utils/admin-offline'
 
 definePageMeta({
   layout: false,
@@ -44,19 +43,9 @@ const handleLogin = async () => {
   }
 }
 
-const handleSocialAuth = async (provider: 'google' | 'github' | 'facebook') => {
+const handleSocialAuth = (provider: 'google' | 'github' | 'facebook') => {
   isSocialLoading.value = true
-  let challenge = ''
-  try {
-    const store = await offlineStore()
-    await store.clear(true)
-    const epoch = await store.epoch()
-    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce))
-    challenge = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
-    sessionStorage.setItem('admin-offline-login', JSON.stringify({ nonce, epoch }))
-  } catch { /* OAuth remains available if local storage or Web Crypto is unavailable. */ }
-  window.location.href = `/api/auth/${provider}${challenge ? `?offlineChallenge=${challenge}` : ''}`
+  window.location.href = `/api/auth/${provider}`
 }
 
 const handleForgotPassword = async () => {
@@ -84,9 +73,6 @@ const handleForgotPassword = async () => {
 onMounted(() => {
   if (route.query.serverLogoutFailed) {
     logoutWarning.value = 'Serverutloggningen kunde inte bekräftas. Sessionen kan fortfarande gälla. Försök igen online innan du loggar in på nytt. Vid misstänkt stulen cookie: kontakta en administratör för manuell återkallelse; lösenordsbyte återkallar inte befintliga sessioner.'
-  }
-  if (route.query.offlineClearFailed) {
-    authError.value = 'Den lokala offlinekopian kunde inte rensas. Rensa webbplatsens lagring i webbläsaren på denna enhet.'
   }
   if (route.query.error) {
     if (route.query.error === 'google_auth_failed') {

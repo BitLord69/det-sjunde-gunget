@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const protocol = host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'
   const redirectUri = `${protocol}://${host}/api/auth/callback/facebook`
 
-  const state = await beginSocialAuth(event, 'facebook', action, query.offlineChallenge)
+  const state = await beginSocialAuth(event, 'facebook', action)
   if (!state) return sendRedirect(event, '/admin/login?error=social_session_expired')
 
   const facebookAuthUrl = new URL('https://www.facebook.com/v19.0/dialog/oauth')

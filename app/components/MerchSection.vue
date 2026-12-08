@@ -39,24 +39,26 @@ const displayedProducts = computed(() => {
         class="stage-card rounded-xl overflow-hidden border border-primary/20 flex flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg"
       >
         <!-- Product Photo from Spreadshop CDN with Direct Deep Link -->
-        <a
-          :href="item.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="relative overflow-hidden aspect-square bg-[#1a1614] flex items-center justify-center p-2 block cursor-pointer"
-          @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
-        >
-          <NuxtImg
-            :src="item.image"
-            :alt="locale === 'en' ? item.typeEn : item.typeSv"
-            class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-            loading="lazy"
-          />
-          <!-- Price pill -->
-          <div class="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
-            {{ item.price }}
-          </div>
-        </a>
+        <Hover3DCard>
+          <a
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="relative overflow-hidden aspect-square bg-[#1a1614] flex items-center justify-center p-2 block cursor-pointer"
+            @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
+          >
+            <NuxtImg
+              :src="item.image"
+              :alt="locale === 'en' ? item.typeEn : item.typeSv"
+              class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+              loading="lazy"
+            />
+            <!-- Price pill -->
+            <div class="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
+              {{ item.price }}
+            </div>
+          </a>
+        </Hover3DCard>
 
         <!-- Product Info & Direct Shop Button -->
         <div class="p-2.5 sm:p-3 flex items-center justify-between gap-1.5 border-t border-primary/10 bg-base-200/40">

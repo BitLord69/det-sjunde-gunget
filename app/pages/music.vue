@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 useSeoMeta({
@@ -443,6 +443,19 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 </div>
                 <div class="text-xs text-base-content/60 truncate">
                   {{ currentSong?.isOriginal ? `Det 7:e Gunget (${t('music.original_track')})` : `${t('music.cover_of')} ${currentSong?.originalArtist}` }}
+                </div>
+                <div
+                  v-if="currentSong?.lyricsBy || currentSong?.musicBy"
+                  class="text-[11px] text-base-content/70 truncate"
+                >
+                  <template v-if="currentSong.lyricsBy && currentSong.musicBy && currentSong.lyricsBy.trim() === currentSong.musicBy.trim()">
+                    ✍️ {{ locale === 'en' ? 'Lyrics & music' : 'Text & musik' }}: {{ currentSong.lyricsBy }}
+                  </template>
+                  <template v-else>
+                    <template v-if="currentSong.lyricsBy">✍️ {{ locale === 'en' ? 'Lyrics' : 'Text' }}: {{ currentSong.lyricsBy }}</template>
+                    <template v-if="currentSong.lyricsBy && currentSong.musicBy"> · </template>
+                    <template v-if="currentSong.musicBy">🎼 {{ locale === 'en' ? 'Music' : 'Musik' }}: {{ currentSong.musicBy }}</template>
+                  </template>
                 </div>
                 <!-- Shortcut to embed player if no direct audio file uploaded -->
                 <div v-if="!currentSong?.audioUrl && currentSong?.embedUrl" class="pt-2">

@@ -105,6 +105,8 @@ const songForm = reactive({
   title: '',
   isOriginal: false,
   originalArtist: '',
+  lyricsBy: '',
+  musicBy: '',
   embedProvider: 'spotify',
   embedUrl: '',
   audioUrl: '',
@@ -125,6 +127,8 @@ const openAddSong = () => {
   songForm.title = ''
   songForm.isOriginal = true
   songForm.originalArtist = ''
+  songForm.lyricsBy = ''
+  songForm.musicBy = ''
   songForm.embedProvider = 'spotify'
   songForm.embedUrl = ''
   songForm.audioUrl = ''
@@ -153,6 +157,8 @@ const openEditSong = (s: Song) => {
   songForm.title = s.title
   songForm.isOriginal = !!s.isOriginal
   songForm.originalArtist = s.originalArtist || ''
+  songForm.lyricsBy = s.lyricsBy || ''
+  songForm.musicBy = s.musicBy || ''
   songForm.embedProvider = s.embedProvider || 'spotify'
   songForm.embedUrl = s.embedUrl || ''
   songForm.audioUrl = s.audioUrl || ''
@@ -185,6 +191,8 @@ const saveSong = async () => {
       title: songForm.title,
       isOriginal: songForm.isOriginal,
       originalArtist: songForm.isOriginal ? null : songForm.originalArtist,
+      lyricsBy: songForm.lyricsBy,
+      musicBy: songForm.musicBy,
       embedProvider: songForm.embedProvider,
       embedUrl: songForm.embedUrl,
       audioUrl: songForm.audioUrl,
@@ -525,9 +533,17 @@ const sortedSongs = computed(() => {
               <option :value="false">Klassiker (cover)</option>
             </select>
           </div>
-          <div v-if="!songForm.isOriginal">
+          <div v-if="!songForm.isOriginal" class="sm:col-span-2">
             <label class="block text-xs font-bold text-secondary mb-1">Originalartist</label>
             <input v-model="songForm.originalArtist" type="text" placeholder="T.ex. Muddy Waters" class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-secondary mb-1">✍️ Textförfattare</label>
+            <input v-model="songForm.lyricsBy" type="text" placeholder="T.ex. Marcus Sjöberg" class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-secondary mb-1">🎼 Musikförfattare</label>
+            <input v-model="songForm.musicBy" type="text" placeholder="T.ex. Marcus Sjöberg" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
 
           <!-- Audio File Uploader & Direct Audio URL -->

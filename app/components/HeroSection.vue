@@ -57,10 +57,12 @@ const handleLogoClick = () => {
 
         <!-- CTAs navigating to dedicated pages -->
         <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2">
-          <NuxtLink :to="localePath('/gigs')" class="group btn btn-primary rounded-full px-7 text-sm font-bold shadow-lg shadow-primary/25 hover:scale-105 transition-transform inline-flex items-center gap-2">
-            <span>{{ t('hero.cta_gigs') }}</span>
-            <SectionArrow />
-          </NuxtLink>
+          <div class="aura aura-lg text-primary rounded-full inline-block">
+            <NuxtLink :to="localePath('/gigs')" class="group btn btn-primary rounded-full px-7 text-sm font-bold shadow-lg shadow-primary/25 hover:scale-105 transition-transform inline-flex items-center gap-2">
+              <span>{{ t('hero.cta_gigs') }}</span>
+              <SectionArrow />
+            </NuxtLink>
+          </div>
           <NuxtLink :to="localePath('/music')" class="btn btn-outline btn-secondary rounded-full px-8 text-sm font-bold hover:scale-105 transition-transform">
             {{ t('hero.cta_music') }}
           </NuxtLink>

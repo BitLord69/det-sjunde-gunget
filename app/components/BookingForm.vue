@@ -316,14 +316,16 @@ const resetForm = () => {
         </p>
       </div>
 
-      <button
-        type="submit"
-        class="btn btn-primary w-full font-bold shadow-lg shadow-primary/20 text-base cursor-pointer"
-        :class="formLoading ? 'loading' : ''"
-        :disabled="formLoading"
-      >
-        <span>{{ formLoading ? t('contact.submitting') : t('contact.send_button') }}</span>
-      </button>
+      <div class="aura aura-lg text-primary rounded-lg w-full">
+        <button
+          type="submit"
+          class="btn btn-primary w-full font-bold shadow-lg shadow-primary/20 text-base cursor-pointer"
+          :class="formLoading ? 'loading' : ''"
+          :disabled="formLoading"
+        >
+          <span>{{ formLoading ? t('contact.submitting') : t('contact.send_button') }}</span>
+        </button>
+      </div>
     </form>
 
     <div v-else class="text-center py-10 space-y-4">

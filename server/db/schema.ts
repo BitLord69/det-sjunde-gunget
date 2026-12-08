@@ -142,6 +142,8 @@ export const songs = sqliteTable('songs', {
   title: text('title').notNull(),
   isOriginal: integer('is_original', { mode: 'boolean' }).notNull().default(false),
   originalArtist: text('original_artist'),
+  lyricsBy: text('lyrics_by'),
+  musicBy: text('music_by'),
   embedProvider: text('embed_provider', {
     enum: ['spotify', 'bandcamp', 'youtube'],
   }).notNull(),

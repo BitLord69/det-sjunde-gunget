@@ -23,20 +23,24 @@ const photos = computed(() => galleryItems.value?.filter((i) => i.category !== '
 
     <!-- Gallery Grid -->
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-      <FramedPhoto
+      <Hover3DCard
         v-for="item in photos"
         :key="item.id"
-        :media-url="item.mediaUrl"
-        :alt-text-sv="item.altTextSv"
-        :alt-text-en="item.altTextEn"
-        :caption-sv="item.captionSv"
-        :caption-en="item.captionEn"
-        :frame-style="item.frameStyle || undefined"
-        :rotation="item.rotation ?? undefined"
-        :pin-color="'random'"
-        :clickable="true"
+        class="cursor-pointer"
         @click="selectedImage = item"
-      />
+      >
+        <FramedPhoto
+          :media-url="item.mediaUrl"
+          :alt-text-sv="item.altTextSv"
+          :alt-text-en="item.altTextEn"
+          :caption-sv="item.captionSv"
+          :caption-en="item.captionEn"
+          :frame-style="item.frameStyle || undefined"
+          :rotation="item.rotation ?? undefined"
+          :pin-color="'random'"
+          :clickable="true"
+        />
+      </Hover3DCard>
     </div>
 
     <!-- Fan Central Callout -->

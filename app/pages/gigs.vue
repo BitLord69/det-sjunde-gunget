@@ -366,9 +366,11 @@ const formatGigDate = (dateVal: number | string | Date) => {
             {{ t('contact.desc') }}
           </p>
         </div>
-        <NuxtLink :to="localePath('/contact')" class="btn btn-primary rounded-full px-8 font-bold shadow-lg shadow-primary/20 flex-shrink-0">
-          {{ t('contact.send_button') }}
-        </NuxtLink>
+        <div class="aura aura-lg text-primary rounded-full inline-block flex-shrink-0">
+          <NuxtLink :to="localePath('/contact')" class="btn btn-primary rounded-full px-8 font-bold shadow-lg shadow-primary/20">
+            {{ t('contact.send_button') }}
+          </NuxtLink>
+        </div>
       </div>
 
       <!-- Vintage Gig Poster Modal -->

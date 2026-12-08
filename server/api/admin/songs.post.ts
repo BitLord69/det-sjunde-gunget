@@ -1,12 +1,24 @@
 import { eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
-import { db } from '../../db/client'
+import { db, tursoClient } from '../../db/client'
 import { songs } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
 
+let ensuredSongCredits = false
+async function ensureSongCreditColumns() {
+  if (ensuredSongCredits) return
+  for (const col of ['lyrics_by', 'music_by']) {
+    try {
+      await tursoClient.execute(`ALTER TABLE songs ADD COLUMN ${col} TEXT`)
+    } catch { /* Column already exists */ }
+  }
+  ensuredSongCredits = true
+}
+
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
+  await ensureSongCreditColumns()
   const body = await readBody(event)
 
   if (!body.title || (!body.embedUrl && !body.audioUrl)) {
@@ -25,6 +37,8 @@ export default defineEventHandler(async (event) => {
         title: body.title,
         isOriginal: Boolean(body.isOriginal),
         originalArtist: body.originalArtist || null,
+        lyricsBy: typeof body.lyricsBy === 'string' && body.lyricsBy.trim() ? body.lyricsBy.trim() : null,
+        musicBy: typeof body.musicBy === 'string' && body.musicBy.trim() ? body.musicBy.trim() : null,
         embedProvider,
         embedUrl,
         audioUrl: body.audioUrl || null,
@@ -42,6 +56,8 @@ export default defineEventHandler(async (event) => {
       title: body.title,
       isOriginal: Boolean(body.isOriginal),
       originalArtist: body.originalArtist || null,
+      lyricsBy: typeof body.lyricsBy === 'string' && body.lyricsBy.trim() ? body.lyricsBy.trim() : null,
+      musicBy: typeof body.musicBy === 'string' && body.musicBy.trim() ? body.musicBy.trim() : null,
       embedProvider: body.embedProvider || 'spotify',
       embedUrl: body.embedUrl,
       audioUrl: body.audioUrl || null,

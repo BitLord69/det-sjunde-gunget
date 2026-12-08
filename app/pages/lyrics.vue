@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const route = useRoute()
 
@@ -16,6 +16,8 @@ interface Song {
   title: string
   isOriginal: boolean
   originalArtist: string | null
+  lyricsBy?: string | null
+  musicBy?: string | null
   embedProvider: string
   embedUrl: string
   audioUrl: string | null
@@ -428,7 +430,15 @@ v-if="block.label" class="text-[11px] font-mono font-black uppercase tracking-wi
           <!-- Sheet Footer Band Stamp -->
           <div class="pt-6 border-t-2 border-dashed border-[#8c765c]/40 flex flex-col sm:flex-row items-center justify-between text-xs font-mono text-[#735e47] gap-3">
             <div class="flex items-center gap-2">
-              <span v-if="activeSong.isOriginal">✍️ {{ t('lyrics.lyrics_and_music') }}</span>
+              <span v-if="activeSong.lyricsBy && activeSong.musicBy && activeSong.lyricsBy.trim() === activeSong.musicBy.trim()">
+                ✍️ {{ locale === 'en' ? 'Lyrics and music' : 'Text och musik' }}: {{ activeSong.lyricsBy }}
+              </span>
+              <span v-else-if="activeSong.lyricsBy || activeSong.musicBy">
+                <template v-if="activeSong.lyricsBy">✍️ {{ locale === 'en' ? 'Lyrics' : 'Text' }}: {{ activeSong.lyricsBy }}</template>
+                <template v-if="activeSong.lyricsBy && activeSong.musicBy"> · </template>
+                <template v-if="activeSong.musicBy">🎼 {{ locale === 'en' ? 'Music' : 'Musik' }}: {{ activeSong.musicBy }}</template>
+              </span>
+              <span v-else-if="activeSong.isOriginal">✍️ {{ t('lyrics.lyrics_and_music') }}</span>
             </div>
             <div class="font-bold text-[#801b1c]">
               {{ t('lyrics.volume_stamp') }}

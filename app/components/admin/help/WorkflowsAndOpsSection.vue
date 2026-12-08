@@ -9,7 +9,7 @@
 
       <div class="space-y-4">
         <!-- Scenario A -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-a" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario A</span>
             <h3 class="font-heading text-base">"Vi har bokat ett nytt gig – hur lägger jag upp det?"</h3>
@@ -23,7 +23,7 @@
         </div>
 
         <!-- Scenario B -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-b" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario B</span>
             <h3 class="font-heading text-base">"Inför spelningen – hur fixar vi spellista & scenpapper?"</h3>
@@ -37,7 +37,7 @@
         </div>
 
         <!-- Scenario C -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-c" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario C</span>
             <h3 class="font-heading text-base">"Vi hittade på ett fett riff i replokalen!"</h3>
@@ -51,7 +51,7 @@
         </div>
 
         <!-- Scenario D -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-d" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario D</span>
             <h3 class="font-heading text-base">"Jag vill byta lösenord, uppdatera min e-post eller logga in med Google/GitHub/Facebook!"</h3>
@@ -66,7 +66,7 @@
         </div>
 
         <!-- Scenario E -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-e" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario E</span>
             <h3 class="font-heading text-base">"Ett fan har skickat in en bild – hur granskar jag eller spärrar olämpligt innehåll?"</h3>
@@ -81,7 +81,7 @@
         </div>
 
         <!-- Scenario F -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-f" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario F</span>
             <h3 class="font-heading text-base">"En arrangör eller festival ber om presskit, scenplot eller teknisk rider!"</h3>
@@ -97,7 +97,7 @@
         </div>
 
         <!-- Scenario G -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-g" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario G</span>
             <h3 class="font-heading text-base">"Hur skapar vi ett snyggt vinylsingelomslag till en låt i Cover Studio?"</h3>
@@ -113,7 +113,7 @@
         </div>
 
         <!-- Scenario H -->
-        <div class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
+        <div id="sec-scenario-h" class="bg-base-200/60 p-5 rounded-2xl border border-primary/20 space-y-2">
           <div class="flex items-center gap-2 font-bold text-primary">
             <span class="badge badge-primary badge-sm">Scenario H</span>
             <h3 class="font-heading text-base">"Hur synkar vi låttexten till musiken (LRC/karaoke) i Jukeboxen?"</h3>

@@ -30,11 +30,20 @@ const tocItems: TocItem[] = [
   { id: 'sec-admin-analytics', label: 'Statistik & Radar', sub: true },
   { id: 'sec-admin-settings', label: 'Inställningar & Notiser', sub: true },
   { id: 'sec-arbetsfloden', label: '5. Arbetsflöden (Scenarion)' },
+  { id: 'sec-scenario-a', label: 'A. Boka nytt gig', sub: true },
+  { id: 'sec-scenario-b', label: 'B. Spellista & scenpapper', sub: true },
+  { id: 'sec-scenario-c', label: 'C. Riff i replokalen', sub: true },
+  { id: 'sec-scenario-d', label: 'D. Lösenord & social login', sub: true },
+  { id: 'sec-scenario-e', label: 'E. Granska fan-bilder', sub: true },
+  { id: 'sec-scenario-f', label: 'F. Presskit & rider', sub: true },
+  { id: 'sec-scenario-g', label: 'G. Cover Studio', sub: true },
+  { id: 'sec-scenario-h', label: 'H. Textsynk (LRC)', sub: true },
   { id: 'sec-drift', label: '6. Teknisk Drift' },
 ]
 
 const activeSectionId = ref<string>('sec-filosofi')
 const isMobileTocOpen = ref(false)
+const { scrollToElement } = useSmoothScroll()
 let scrollRaf = 0
 
 const activeTocItem = computed(() =>
@@ -91,11 +100,7 @@ const scrollTo = (id: string) => {
   if (import.meta.client) {
     activeSectionId.value = id
     isMobileTocOpen.value = false
-    const el = document.getElementById(id)
-    if (el) {
-      const top = el.getBoundingClientRect().top + window.scrollY - 84
-      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-    }
+    scrollToElement(id, 84)
   }
 }
 </script>
@@ -166,7 +171,7 @@ const scrollTo = (id: string) => {
             type="button"
             class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors"
             :class="[
-              item.sub ? 'pl-6' : 'font-semibold',
+              item.sub ? 'ml-3.5 pl-3 w-[calc(100%-0.875rem)]' : 'font-semibold',
               activeSectionId === item.id
                 ? 'bg-primary/15 text-primary font-bold border-l-2 border-primary'
                 : 'text-base-content/80 hover:bg-base-100/70 hover:text-primary',
@@ -196,7 +201,7 @@ const scrollTo = (id: string) => {
               type="button"
               class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs leading-snug transition-colors"
               :class="[
-                item.sub ? 'pl-5 text-[11px]' : 'font-semibold',
+                item.sub ? 'ml-3.5 pl-3 w-[calc(100%-0.875rem)] text-[11px]' : 'font-semibold',
                 activeSectionId === item.id
                   ? 'bg-primary/15 text-primary font-bold border-l-2 border-primary'
                   : 'text-base-content/75 hover:bg-base-100/70 hover:text-primary',

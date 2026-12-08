@@ -71,7 +71,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>✨ Text & Ackord:</strong> Sökbar låtbank med automatisk engelsk AI-översättning via snabbknapp.</span>
+                <span><strong>✨ Text, Ackord &amp; Författare:</strong> Sökbar låtbank med fält för <strong>Textförfattare</strong> &amp; <strong>Musikförfattare</strong> (visas i Sångboken och Jukeboxen) samt automatisk engelsk AI-översättning via snabbknapp.</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>

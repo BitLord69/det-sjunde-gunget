@@ -37,7 +37,7 @@ const startInstall = async () => {
 
     <dialog ref="guide" class="modal" aria-label="Installera admin som app">
       <div class="modal-box space-y-4">
-        <h2 class="font-heading text-lg font-bold text-primary">Installera admin som app</h2>
+        <h3 class="font-heading text-lg font-bold text-primary">Installera admin som app</h3>
         <template v-if="state.isAppleMobile">
           <p class="text-sm">Öppna den här adminsidan i Safari på din iPhone eller iPad.</p>
           <ol class="list-decimal list-inside text-sm space-y-2">

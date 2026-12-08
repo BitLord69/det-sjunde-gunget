@@ -260,7 +260,15 @@ const publishStatsToDiscord = async () => {
     </div>
 
     <p v-if="status === 'error'" class="alert alert-error" role="alert">Statistiken kunde inte hämtas. Försök igen online.</p>
-    <p v-else-if="isLoading" class="text-sm text-base-content/70" role="status">Hämtar statistik …</p>
+    <div v-else-if="isLoading" class="space-y-4" role="status" aria-label="Hämtar statistik …">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+        <div v-for="n in 5" :key="n" class="skeleton h-28 rounded-2xl" />
+      </div>
+      <div class="grid lg:grid-cols-2 gap-4">
+        <div class="skeleton h-64 rounded-2xl" />
+        <div class="skeleton h-64 rounded-2xl" />
+      </div>
+    </div>
     <template v-else-if="analytics">
     <!-- Row 1: Top KPI Cards (VU-Meter Style) -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">

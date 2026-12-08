@@ -1,3 +1,5 @@
+import tailwindcss from '@tailwindcss/vite'
+
 // Nuxt configuration for Det 7:e Gunget
 export default defineNuxtConfig({
   future: {
@@ -37,8 +39,10 @@ export default defineNuxtConfig({
       ],
     },
   },
+  vite: {
+    plugins: [tailwindcss()],
+  },
   modules: [
-    '@nuxtjs/tailwindcss',
     '@nuxt/image',
     '@nuxt/fonts',
     '@nuxt/icon',

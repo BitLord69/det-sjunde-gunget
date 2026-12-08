@@ -206,13 +206,15 @@ const formatGigTime = (dateVal: number | string | Date) => {
 
         <!-- Actions Right -->
         <div class="flex items-center gap-3 flex-shrink-0">
-          <NuxtLink
-            :to="localePath('/gigs')"
-            class="btn btn-primary rounded-full px-6 font-bold shadow-lg shadow-primary/25 hover:scale-105 transition-all text-xs sm:text-sm"
-          >
-            <span>🎫</span>
-            <span>{{ t('gigs.countdown_get_tickets') }}</span>
-          </NuxtLink>
+          <div class="aura aura-lg text-primary rounded-full inline-block">
+            <NuxtLink
+              :to="localePath('/gigs')"
+              class="btn btn-primary rounded-full px-6 font-bold shadow-lg shadow-primary/25 hover:scale-105 transition-all text-xs sm:text-sm"
+            >
+              <span>🎫</span>
+              <span>{{ t('gigs.countdown_get_tickets') }}</span>
+            </NuxtLink>
+          </div>
         </div>
       </div>
     </div>

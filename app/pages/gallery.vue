@@ -27,6 +27,7 @@ const photos = computed(() => galleryItems.value?.filter((i) => i.category !== '
         v-for="item in photos"
         :key="item.id"
         class="cursor-pointer"
+        inner-class="p-3"
         @click="selectedImage = item"
       >
         <FramedPhoto

@@ -108,7 +108,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>📱 Social delning:</strong> Korsposta nyheten direkt till Facebook &amp; Instagram.</span>
+                <span><strong>📱 Social delning &amp; AI-översättning:</strong> Ladda upp omslagsbild direkt, översätt SV → EN med ett klick och korsposta till Facebook &amp; Instagram.</span>
               </li>
             </ul>
           </div>

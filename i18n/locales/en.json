@@ -637,6 +637,8 @@
     "load_error": "Could not load news right now. Please reload the page and try again.",
     "prev_photo": "Previous photo",
     "next_photo": "Next photo",
-    "close": "Close"
+    "close": "Close",
+    "load_more": "Load more news",
+    "timeline_jump": "Jump to"
   }
 }

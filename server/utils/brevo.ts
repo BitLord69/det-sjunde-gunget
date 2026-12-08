@@ -18,6 +18,11 @@ interface AddSubscriberParams {
 }
 
 export async function sendTransactionalEmail(params: SendEmailParams) {
+  if (process.env.E2E_SKIP_EMAIL === '1' && process.env.NODE_ENV !== 'production') {
+    console.log('[Brevo] E2E_SKIP_EMAIL=1: skipping real email dispatch.')
+    return { success: true, skipped: true }
+  }
+
   const apiKey = process.env.BREVO_API_KEY
   const senderEmail = process.env.BREVO_CONTACT_EMAIL || 'info@det7egunget.se'
 

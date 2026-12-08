@@ -58,6 +58,10 @@ export default defineConfig({
         webServer: {
           command: `node ./node_modules/nuxt/bin/nuxt.mjs dev --host 127.0.0.1 --port ${PORT}`,
           url: `http://127.0.0.1:${PORT}/api/band`,
+          env: {
+            ...process.env,
+            E2E_SKIP_EMAIL: '1',
+          },
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
           stdout: 'pipe',

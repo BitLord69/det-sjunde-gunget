@@ -176,15 +176,19 @@ export default defineEventHandler(async (event) => {
     </div>
   `
 
-  try {
-    await sendTransactionalEmail({
-      to: bandRecipients,
-      replyTo: { email, name },
-      subject: `🎸 Ny bokningsförfrågan från ${name} (${eventType || 'Spelning'})`,
-      htmlContent: bandNotificationHtml,
-    })
-  } catch (emailErr) {
-    console.error('[Contact] Failed to send band notification email:', emailErr)
+  const skipEmail = process.env.NODE_ENV !== 'production' && getRequestHeader(event, 'x-e2e-dry-run') === '1'
+
+  if (!skipEmail) {
+    try {
+      await sendTransactionalEmail({
+        to: bandRecipients,
+        replyTo: { email, name },
+        subject: `🎸 Ny bokningsförfrågan från ${name} (${eventType || 'Spelning'})`,
+        htmlContent: bandNotificationHtml,
+      })
+    } catch (emailErr) {
+      console.error('[Contact] Failed to send band notification email:', emailErr)
+    }
   }
 
   // 3. Send confirmation email to the sender
@@ -214,12 +218,14 @@ export default defineEventHandler(async (event) => {
     </div>
   `
 
-  await sendTransactionalEmail({
-    to: [{ email, name }],
-    replyTo: { email: bandEmail, name: 'Det 7:e Gunget' },
-    subject: `Tack för din bokningsförfrågan till Det 7:e Gunget!`,
-    htmlContent: confirmationHtml,
-  })
+  if (!skipEmail) {
+    await sendTransactionalEmail({
+      to: [{ email, name }],
+      replyTo: { email: bandEmail, name: 'Det 7:e Gunget' },
+      subject: `Tack för din bokningsförfrågan till Det 7:e Gunget!`,
+      htmlContent: confirmationHtml,
+    })
+  }
 
   return {
     success: true,

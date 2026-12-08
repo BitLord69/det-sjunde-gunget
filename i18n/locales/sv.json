@@ -637,6 +637,8 @@
     "load_error": "Kunde inte hämta nyheter just nu. Ladda om sidan och försök igen.",
     "prev_photo": "Föregående bild",
     "next_photo": "Nästa bild",
-    "close": "Stäng"
+    "close": "Stäng",
+    "load_more": "Visa fler nyheter",
+    "timeline_jump": "Hoppa till"
   }
 }

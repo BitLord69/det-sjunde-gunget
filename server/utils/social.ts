@@ -5,6 +5,23 @@ import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
 import { resolveSafePublicImage } from './url-validation'
 
+function toInstagramJpegUrl(rawUrl: string): string {
+  const pathPart = (rawUrl.split('?')[0] || '').toLowerCase()
+  const isJpeg = pathPart.endsWith('.jpg') || pathPart.endsWith('.jpeg')
+
+  if (rawUrl.startsWith('https://')) {
+    return isJpeg ? rawUrl : `https://sjundegunget.se/api/social/ig-image?src=${encodeURIComponent(rawUrl)}`
+  }
+
+  if (rawUrl.startsWith('/')) {
+    return isJpeg
+      ? `https://sjundegunget.se${rawUrl}`
+      : `https://sjundegunget.se/api/social/ig-image?src=${encodeURIComponent(rawUrl)}`
+  }
+
+  return `https://sjundegunget.se/api/social/ig-image?src=${encodeURIComponent(`/${rawUrl}`)}`
+}
+
 export interface SocialPostParams {
   type: 'gig' | 'song' | 'news' | 'gallery' | 'video'
   title: string
@@ -362,7 +379,7 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            image_url: publicImageUrl,
+            image_url: toInstagramJpegUrl(params.imageUrl),
             media_type: 'STORIES',
             access_token: fbToken,
           }),
@@ -469,7 +486,7 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            image_url: params.imageUrl.startsWith('http') ? params.imageUrl : `https://sjundegunget.se${params.imageUrl}`,
+            image_url: toInstagramJpegUrl(params.imageUrl),
             caption: instagramText,
             access_token: fbToken,
           }),
@@ -486,8 +503,12 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
             }),
           })
           const publishData = await publishRes.json()
-          result.instagram = { success: true, id: publishData.id }
-          console.log('[Social] Successfully posted to Instagram:', publishData.id)
+          if (publishRes.ok && publishData.id) {
+            result.instagram = { success: true, id: publishData.id }
+            console.log('[Social] Successfully posted to Instagram:', publishData.id)
+          } else {
+            result.instagram = { success: false, error: publishData.error?.message || 'IG Publish Error' }
+          }
         } else {
           result.instagram = { success: false, error: containerData.error?.message || 'IG Container Error' }
         }

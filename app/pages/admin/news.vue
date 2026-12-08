@@ -25,6 +25,24 @@ useSeoMeta({
 })
 
 const { showToast } = useAdminToast()
+const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
+const { translateField, isFieldTranslating } = useTranslation()
+
+const uploadCoverImage = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    const url = await uploadAdminFile(file)
+    form.coverImageUrl = url
+    showToast('✓ Omslagsbild uppladdad!')
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Uppladdning misslyckades'
+    showToast(`⚠️ ${msg}`)
+  } finally {
+    input.value = ''
+  }
+}
 
 const { data: newsList, refresh: refreshNews } = await useFetch<NewsPost[]>('/api/admin/news', {
   default: () => [],
@@ -271,7 +289,17 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           >
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">Rubrik (Engelska)</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold uppercase tracking-wider text-secondary">Rubrik (Engelska)</label>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs text-[11px] text-primary"
+              :disabled="isFieldTranslating('newsTitleEn')"
+              @click="translateField(form.titleSv, (val) => form.titleEn = val, 'newsTitleEn')"
+            >
+              {{ isFieldTranslating('newsTitleEn') ? '⏳ Översätter...' : '✨ Översätt (Sv → En)' }}
+            </button>
+          </div>
           <input
             v-model="form.titleEn"
             type="text"
@@ -292,7 +320,17 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           />
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">Brödtext (Engelska)</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold uppercase tracking-wider text-secondary">Brödtext (Engelska)</label>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs text-[11px] text-primary"
+              :disabled="isFieldTranslating('newsBodyEn')"
+              @click="translateField(form.bodySv, (val) => form.bodyEn = val, 'newsBodyEn')"
+            >
+              {{ isFieldTranslating('newsBodyEn') ? '⏳ Översätter...' : '✨ Översätt (Sv → En)' }}
+            </button>
+          </div>
           <textarea
             v-model="form.bodyEn"
             rows="5"
@@ -302,10 +340,16 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
         </div>
       </div>
 
-      <!-- Cover image URL or quick gallery pick -->
+      <!-- Cover image URL, direct upload, or quick gallery pick -->
       <div class="grid md:grid-cols-2 gap-4 items-end">
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">Omslagsbild (URL)</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold uppercase tracking-wider text-secondary">Omslagsbild (URL eller ladda upp)</label>
+            <label class="btn btn-outline btn-primary btn-xs rounded-lg cursor-pointer">
+              <span>{{ isUploading ? `⏳ ${uploadProgress}%` : '📁 Ladda upp bild' }}</span>
+              <input type="file" accept="image/*" class="hidden" :disabled="isUploading" @change="uploadCoverImage">
+            </label>
+          </div>
           <input
             v-model="form.coverImageUrl"
             type="text"

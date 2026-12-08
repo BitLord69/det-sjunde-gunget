@@ -19,28 +19,26 @@ const {
   onPointerDown,
   onPointerUp,
 } = useCarousel(posts)
+const firstLinePreview = computed(() => {
+  if (!currentPost.value) return ''
+  const lines = getNewsBody(currentPost.value, locale.value)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (lines.length === 0) return ''
+  return lines.length > 1 ? `${lines[0]}...` : lines[0]!
+})
 </script>
 
 <template>
   <section id="news" class="mx-auto max-w-7xl px-6 lg:px-10 scroll-mt-24">
-    <!-- Section Header -->
-    <div class="flex flex-col md:flex-row md:items-end justify-between mb-6 pb-3 border-b border-primary/20 gap-3">
-      <div>
-        <span class="text-xs font-bold uppercase tracking-[0.25em] text-secondary">{{ t('news.section_tag') }}</span>
-        <h2 class="text-3xl sm:text-4xl font-heading text-primary mt-1 text-gritty pb-1">
-          {{ t('news.subtitle') }}
-        </h2>
-      </div>
-      <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-        <p class="text-sm text-base-content/70 max-w-md">
-          {{ t('news.desc') }}
-        </p>
-        <NuxtLink :to="localePath('/news')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0">
-          <span>{{ t('news.all_news') }}</span>
-          <SectionArrow />
-        </NuxtLink>
-      </div>
-    </div>
+    <SectionHeader
+      :tag="t('news.section_tag')"
+      :title="t('news.subtitle')"
+      :description="t('news.desc')"
+      :cta-label="t('news.all_news')"
+      :cta-to="localePath('/news')"
+    />
 
     <!-- Fetch Error State -->
     <div v-if="newsError" class="stage-card p-6 rounded-2xl text-center max-w-xl mx-auto border border-error/30 text-sm text-error">
@@ -60,25 +58,21 @@ const {
       @keydown.left.prevent="prevSlide"
       @keydown.right.prevent="nextSlide"
     >
-      <div class="grid lg:grid-cols-[1.05fr_1fr] items-stretch min-h-[300px] sm:min-h-[340px]">
-        <!-- Image Side (when coverImageUrl exists) or Vintage Emblem Placeholder -->
-        <div class="relative bg-base-300/70 aspect-[16/10] lg:aspect-auto lg:min-h-full overflow-hidden flex items-center justify-center border-b lg:border-b-0 lg:border-r border-primary/20">
+      <div
+        class="grid items-stretch lg:h-[220px]"
+        :class="currentPost.coverImageUrl ? 'lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]' : ''"
+      >
+        <!-- Compact Image Side (only rendered when coverImageUrl exists) -->
+        <div
+          v-if="currentPost.coverImageUrl"
+          class="relative bg-base-300/70 h-[180px] sm:h-[200px] lg:h-full overflow-hidden flex items-center justify-center border-b lg:border-b-0 lg:border-r border-primary/20"
+        >
           <NuxtImg
-            v-if="currentPost.coverImageUrl"
             :src="currentPost.coverImageUrl"
             :alt="getNewsTitle(currentPost, locale)"
-            sizes="xs:100vw sm:640px lg:660px"
-            class="w-full h-full max-h-[380px] lg:max-h-none object-cover pointer-events-none"
+            sizes="xs:100vw sm:480px lg:360px"
+            class="w-full h-full object-cover pointer-events-none"
           />
-          <div
-            v-else
-            class="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-base-200 via-base-300/80 to-primary/10"
-          >
-            <span class="text-5xl mb-3 drop-shadow">📰</span>
-            <span class="text-xs font-mono uppercase tracking-[0.25em] text-primary/80 font-bold">
-              Det 7:e Gunget
-            </span>
-          </div>
 
           <!-- Top-left Counter Badge -->
           <div
@@ -90,28 +84,38 @@ const {
         </div>
 
         <!-- Text Content Side -->
-        <div class="p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-              <span class="badge badge-primary badge-sm font-bold uppercase tracking-wider">
-                {{ t('news.latest_badge') }}
-              </span>
-              <span v-if="currentPost.publishedAt" class="text-base-content/65">
-                📅 {{ formatNewsDate(currentPost.publishedAt, locale, 'short') }}
+        <div class="p-5 sm:p-6 flex flex-col justify-between gap-3 h-full">
+          <div class="space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-primary badge-sm font-bold uppercase tracking-wider">
+                  {{ t('news.latest_badge') }}
+                </span>
+                <span v-if="currentPost.publishedAt" class="text-base-content/65">
+                  📅 {{ formatNewsDate(currentPost.publishedAt, locale, 'short') }}
+                </span>
+              </div>
+              <span
+                v-if="!currentPost.coverImageUrl && posts.length > 1"
+                class="text-[11px] font-mono text-base-content/60"
+              >
+                {{ activeIndex + 1 }} / {{ posts.length }}
               </span>
             </div>
 
-            <h3 class="text-2xl sm:text-3xl font-heading font-bold text-primary leading-tight">
-              {{ getNewsTitle(currentPost, locale) }}
-            </h3>
+            <NuxtLink :to="localePath(`/news#post-${currentPost.id}`)" class="block group/title">
+              <h3 class="text-xl sm:text-2xl lg:text-3xl font-heading font-bold text-primary leading-tight truncate group-hover/title:underline">
+                {{ getNewsTitle(currentPost, locale) }}
+              </h3>
+            </NuxtLink>
 
-            <p class="text-sm sm:text-base text-base-content/80 leading-relaxed whitespace-pre-line line-clamp-5">
-              {{ getNewsBody(currentPost, locale) }}
+            <p class="text-sm sm:text-base text-base-content/80 leading-relaxed line-clamp-1">
+              {{ firstLinePreview }}
             </p>
           </div>
 
           <!-- Footer Controls: CTA + Swipe Prev/Next + Dots -->
-          <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-primary/15">
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-primary/15">
             <NuxtLink
               :to="localePath(`/news#post-${currentPost.id}`)"
               class="group btn btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shadow-md shadow-primary/20"

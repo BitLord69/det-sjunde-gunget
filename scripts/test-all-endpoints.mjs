@@ -63,7 +63,7 @@ async function ensureServer() {
   console.log(`ℹ Ingen aktiv server svarade. Startar temporär server på ${BASE_URL} för testkörning...`)
   const isWindows = process.platform === 'win32'
   spawnedServerProcess = spawn('node', ['./node_modules/nuxt/bin/nuxt.mjs', 'dev', '--port', '3005'], {
-    env: { ...process.env, PORT: '3005' },
+    env: { ...process.env, PORT: '3005', E2E_SKIP_EMAIL: '1' },
     stdio: 'ignore',
     shell: isWindows,
   })
@@ -631,7 +631,7 @@ async function run() {
   try {
     const contactRes = await fetch(`${BASE_URL}/api/contact`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-e2e-dry-run': '1' },
       body: JSON.stringify({
         name: 'Testbokare Festival',
         email: 'bokning@festivaltest.se',

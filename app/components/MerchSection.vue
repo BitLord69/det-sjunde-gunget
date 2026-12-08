@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MerchProduct } from '~/types'
 const { locale } = useI18n()
 const { trackPublicEvent } = usePublicAnalytics()
 
@@ -7,7 +8,7 @@ const { data: settingsData } = await useFetch<{ newsletterEnabled: boolean; land
   default: () => ({ newsletterEnabled: false, landingSongCount: 4, landingMerchCount: 4 }),
 })
 
-const { data: products } = await useFetch<any[]>('/api/merch', {
+const { data: products } = await useFetch<MerchProduct[]>('/api/merch', {
   default: () => [],
 })
 
@@ -22,29 +23,13 @@ const displayedProducts = computed(() => {
 
 <template>
   <section id="merch" class="mx-auto max-w-7xl px-6 lg:px-10 scroll-mt-24">
-    <!-- Compact Section Header -->
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 pb-3 border-b border-primary/20 gap-4">
-      <div>
-        <span class="text-xs font-bold uppercase tracking-[0.25em] text-secondary">
-          👕 {{ locale === 'en' ? 'Official Merch' : 'Officiell Band-Merch' }}
-        </span>
-        <h2 class="text-2xl sm:text-4xl font-heading text-primary mt-1 text-gritty">
-          {{ locale === 'en' ? 'Geared for the Blues' : 'Kittad för bluesen' }}
-        </h2>
-      </div>
-
-      <div>
-        <a
-          href="https://det-7e-gunget.myspreadshop.se"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0"
-        >
-          <span>{{ locale === 'en' ? 'Visit shop' : 'Besök butiken' }}</span>
-          <SectionArrow external />
-        </a>
-      </div>
-    </div>
+    <SectionHeader
+      :tag="locale === 'en' ? '👕 Official Merch' : '👕 Officiell Band-Merch'"
+      :title="locale === 'en' ? 'Geared for the Blues' : 'Kittad för bluesen'"
+      :cta-label="locale === 'en' ? 'Visit shop' : 'Besök butiken'"
+      cta-href="https://det-7e-gunget.myspreadshop.se"
+      external
+    />
 
     <!-- Dynamic Single-Row Grid of Products (Always exactly 1 row on desktop/tablet) -->
     <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-3.5 lg:gap-4 w-full overflow-hidden">

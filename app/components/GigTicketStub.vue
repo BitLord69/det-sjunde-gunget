@@ -288,8 +288,8 @@ const exportGigSetlistAsTxt = () => {
             <button
               v-if="gig.posterUrl"
               type="button"
-              class="btn btn-warning btn-sm rounded-full text-xs font-bold border border-warning/30 hover:bg-warning/20 flex items-center gap-1.5 cursor-pointer text-stone-900 shadow-sm"
-              title="Visa officiell affisch"
+              class="tooltip tooltip-top btn btn-warning btn-sm rounded-full text-xs font-bold border border-warning/30 hover:bg-warning/20 flex items-center gap-1.5 cursor-pointer text-stone-900 shadow-sm"
+              data-tip="Visa officiell affisch"
               @click="showOfficialPosterModal = true; trackPublicEvent('gig_poster_view', { targetId: gig.id, targetLabel: `${gig.venue}, ${gig.city}` })"
             >
               <span>🖼️</span>
@@ -299,9 +299,9 @@ const exportGigSetlistAsTxt = () => {
             <!-- Vintage Poster Button -->
             <button
               type="button"
-              class="btn btn-ghost btn-sm rounded-full text-xs font-bold border border-primary/20 hover:bg-primary/10 flex items-center gap-1 cursor-pointer"
+              class="tooltip tooltip-top btn btn-ghost btn-sm rounded-full text-xs font-bold border border-primary/20 hover:bg-primary/10 flex items-center gap-1 cursor-pointer"
               :class="isTorn ? 'text-primary' : 'text-stone-700'"
-              :title="t('gigs.poster_btn') || 'Affisch'"
+              :data-tip="t('gigs.poster_btn') || 'Affisch'"
               @click="emit('openPoster', gig); trackPublicEvent('gig_poster_view', { targetId: gig.id, targetLabel: `${gig.venue}, ${gig.city}` })"
             >
               <span>🎨</span>
@@ -381,8 +381,8 @@ const exportGigSetlistAsTxt = () => {
                 <span class="text-[10px] font-mono text-[#735e47] font-bold">{{ t('gigs.total_songs', { count: parseGigSetlist(gig.setlist).length }) }}</span>
                 <button
                   type="button"
-                  class="btn btn-xs rounded-full bg-[#ede0c8] hover:bg-primary hover:text-neutral text-[#735e47] border border-[#a8957e]/40 font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                  :title="t('gigs.download_setlist_txt')"
+                  class="tooltip tooltip-left btn btn-xs rounded-full bg-[#ede0c8] hover:bg-primary hover:text-neutral text-[#735e47] border border-[#a8957e]/40 font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  :data-tip="t('gigs.download_setlist_txt')"
                   @click="exportGigSetlistAsTxt"
                 >
                   <span>📄</span>

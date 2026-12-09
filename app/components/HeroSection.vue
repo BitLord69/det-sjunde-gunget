@@ -74,9 +74,10 @@ const handleLogoClick = () => {
         <div class="absolute -inset-4 rounded-full bg-gradient-to-tr from-secondary/20 to-primary/20 blur-2xl opacity-60 pointer-events-none" />
         
         <div
-          class="relative group cursor-pointer select-none transition-transform duration-300 active:scale-95"
+          class="tooltip tooltip-bottom relative group cursor-pointer select-none transition-transform duration-300 active:scale-95"
           :class="isPlayingHarp ? 'scale-105 animate-[pulse_0.4s_ease-in-out_infinite]' : 'hover:scale-102'"
-          :title="t('hero.harp_tooltip')"
+          :data-tip="t('hero.harp_tooltip')"
+          :aria-label="t('hero.harp_tooltip')"
           @click="handleLogoClick"
         >
           <div class="absolute inset-4 rounded-full bg-[#181310] -z-10 shadow-2xl dark:hidden" />

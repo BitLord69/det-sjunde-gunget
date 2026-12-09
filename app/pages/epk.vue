@@ -652,8 +652,8 @@ const exportTechRiderAsTxt = () => {
         <a
           href="/api/epk/zip"
           download="Det-7e-Gunget-Komplett-Presskit.zip"
-          class="btn btn-warning rounded-full gap-2 font-bold text-warning-content shadow-lg hover:scale-105 transition-transform text-xs sm:text-sm px-6"
-          :title="locale === 'en' ? 'Download full press kit bundle (photos, logos, documents) as ZIP' : 'Ladda ner alla pressfoton, logotyper och dokument i en samlad ZIP-fil'"
+          class="tooltip tooltip-top btn btn-warning rounded-full gap-2 font-bold text-warning-content shadow-lg hover:scale-105 transition-transform text-xs sm:text-sm px-6"
+          :data-tip="locale === 'en' ? 'Download full press kit bundle (photos, logos, documents) as ZIP' : 'Ladda ner alla pressfoton, logotyper och dokument i en samlad ZIP-fil'"
         >
           <span class="text-base sm:text-lg">📦</span>
           <span>{{ locale === 'en' ? 'Full Press Kit (.zip)' : 'Komplett Presskit (.zip)' }}</span>
@@ -661,8 +661,8 @@ const exportTechRiderAsTxt = () => {
 
         <button
           type="button"
-          class="btn btn-outline btn-primary rounded-full gap-2 font-bold shadow text-xs sm:text-sm hover:scale-105 transition-transform px-5"
-          :title="t('epk.export_txt_btn')"
+          class="tooltip tooltip-top btn btn-outline btn-primary rounded-full gap-2 font-bold shadow text-xs sm:text-sm hover:scale-105 transition-transform px-5"
+          :data-tip="t('epk.export_txt_btn')"
           @click="exportTechRiderAsTxt"
         >
           <span class="text-base sm:text-lg">💾</span>
@@ -671,8 +671,8 @@ const exportTechRiderAsTxt = () => {
 
         <button
           type="button"
-          class="btn btn-primary rounded-full gap-2 font-bold shadow-lg text-xs sm:text-sm hover:scale-105 transition-transform px-5"
-          :title="t('epk.export_print_btn')"
+          class="tooltip tooltip-top btn btn-primary rounded-full gap-2 font-bold shadow-lg text-xs sm:text-sm hover:scale-105 transition-transform px-5"
+          :data-tip="t('epk.export_print_btn')"
           @click="printPage"
         >
           <span class="text-base sm:text-lg">🖨️</span>

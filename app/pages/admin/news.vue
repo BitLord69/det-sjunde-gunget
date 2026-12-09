@@ -44,6 +44,39 @@ const uploadCoverImage = async (event: Event) => {
   }
 }
 
+const isGeneratingAi = ref(false)
+const includeBandInAi = ref(false)
+const aiCustomHint = ref('')
+
+const generateNewsAiImage = async () => {
+  if (isGeneratingAi.value) return
+  if (!form.titleSv.trim() && !form.bodySv.trim() && !aiCustomHint.value.trim()) {
+    showToast('⚠️ Skriv åtminstone en rubrik eller text först så AI:n vet vad bilden ska föreställa!')
+    return
+  }
+  isGeneratingAi.value = true
+  try {
+    const res = await $fetch<{ success: boolean; imageUrl: string }>('/api/admin/news/generate-image-ai', {
+      method: 'POST',
+      body: {
+        title: form.titleSv,
+        body: form.bodySv,
+        includeBand: includeBandInAi.value,
+        customHint: aiCustomHint.value,
+      },
+    })
+    if (res.imageUrl) {
+      form.coverImageUrl = res.imageUrl
+      showToast('✨ Nyhetsbild genererad och sparad!')
+    }
+  } catch (err: unknown) {
+    const errObj = err as { data?: { message?: string }; message?: string } | null
+    showToast(`⚠️ ${errObj?.data?.message || errObj?.message || 'Kunde inte generera AI-bild'}`)
+  } finally {
+    isGeneratingAi.value = false
+  }
+}
+
 const { data: newsList, refresh: refreshNews } = await useFetch<NewsPost[]>('/api/admin/news', {
   default: () => [],
 })
@@ -373,6 +406,57 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
               {{ gal.captionSv || gal.mediaUrl }}
             </option>
           </select>
+        </div>
+      </div>
+
+      <!-- AI News Image Generator + Preview -->
+      <div class="p-3.5 rounded-xl bg-base-100/70 border border-primary/20 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="space-y-0.5">
+            <span class="text-xs font-bold text-primary flex items-center gap-1.5">
+              <span>🤖</span>
+              <span>AI-bildgenerator utifrån nyhetstexten</span>
+            </span>
+            <p class="text-[11px] text-base-content/65">
+              Skapar automatiskt en 70-tals blues/rock-bild anpassad efter din rubrik och text.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary btn-xs sm:btn-sm rounded-full font-bold gap-1.5 cursor-pointer flex-shrink-0"
+            :disabled="isGeneratingAi"
+            @click="generateNewsAiImage"
+          >
+            <span v-if="isGeneratingAi" class="loading loading-spinner loading-xs" />
+            <span v-else>✨</span>
+            <span>{{ isGeneratingAi ? 'Genererar bild...' : 'Skapa AI-bild' }}</span>
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label class="flex items-center gap-2 cursor-pointer text-xs text-base-content/85 flex-shrink-0">
+            <input v-model="includeBandInAi" type="checkbox" class="checkbox checkbox-primary checkbox-xs">
+            <span>🎸 Inkludera bandet (4 medlemmar)</span>
+          </label>
+          <input
+            v-model="aiCustomHint"
+            type="text"
+            placeholder="Valfri extra ledtråd (t.ex. 'regnig kväll utanför skivbutik')..."
+            class="input input-bordered input-xs w-full bg-base-200/70"
+          >
+        </div>
+
+        <div v-if="isGeneratingAi" class="skeleton h-36 w-full rounded-xl" />
+        <div v-else-if="form.coverImageUrl" class="relative h-36 rounded-xl overflow-hidden border border-primary/25 bg-base-300/60">
+          <img :src="form.coverImageUrl" alt="Förhandsvisning av omslagsbild" class="w-full h-full object-cover">
+          <button
+            type="button"
+            class="btn btn-circle btn-xs bg-neutral/80 text-neutral-content border-0 absolute top-2 right-2 cursor-pointer"
+            title="Rensa bild"
+            @click="form.coverImageUrl = ''"
+          >
+            ✕
+          </button>
         </div>
       </div>
 

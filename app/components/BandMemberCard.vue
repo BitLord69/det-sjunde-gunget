@@ -5,14 +5,18 @@ interface BandMember {
   id: string
   name: string
   role: string
+  roleEn?: string | null
   photoUrl?: string | null
   bioSv?: string | null
   bioEn?: string | null
   gearSv?: string | null
   gearEn?: string | null
   favoriteChord?: string | null
+  favoriteChordEn?: string | null
   weaknessSv?: string | null
+  weaknessEn?: string | null
   coffeeConsumption?: string | null
+  coffeeConsumptionEn?: string | null
 }
 
 interface Props {
@@ -34,13 +38,13 @@ defineProps<Props>()
           loading="lazy"
         />
         <div class="text-center font-heading text-xs font-bold text-neutral mt-2">
-          {{ member.name }} • {{ member.role }}
+          {{ member.name }} • {{ locale === 'en' && member.roleEn ? member.roleEn : member.role }}
         </div>
       </div>
 
       <h3 class="font-heading text-2xl text-primary font-bold">{{ member.name }}</h3>
       <span class="text-xs font-bold uppercase tracking-wider text-secondary block mb-3 font-sans">
-        {{ member.role }}
+        {{ locale === 'en' && member.roleEn ? member.roleEn : member.role }}
       </span>
       <p class="text-xs text-base-content/80 leading-relaxed mb-6 font-normal">
         {{ locale === 'en' && member.bioEn ? member.bioEn : member.bioSv }}
@@ -53,17 +57,17 @@ defineProps<Props>()
         <span class="font-bold text-secondary">🎸 {{ locale === 'en' ? 'Gear:' : 'Vapen:' }}</span>
         <span class="text-base-content/75">{{ locale === 'en' && member.gearEn ? member.gearEn : member.gearSv }}</span>
       </div>
-      <div v-if="member.favoriteChord" class="flex flex-col">
+      <div v-if="member.favoriteChord || member.favoriteChordEn" class="flex flex-col">
         <span class="font-bold text-secondary">🎵 {{ locale === 'en' ? 'Favorite chord:' : 'Favoritackord:' }}</span>
-        <span class="text-base-content/75">{{ member.favoriteChord }}</span>
+        <span class="text-base-content/75">{{ locale === 'en' && member.favoriteChordEn ? member.favoriteChordEn : member.favoriteChord }}</span>
       </div>
-      <div v-if="member.weaknessSv" class="flex flex-col">
+      <div v-if="member.weaknessSv || member.weaknessEn" class="flex flex-col">
         <span class="font-bold text-secondary">⚠️ {{ locale === 'en' ? 'Weakness:' : 'Svaghet:' }}</span>
-        <span class="text-base-content/75">{{ member.weaknessSv }}</span>
+        <span class="text-base-content/75">{{ locale === 'en' && member.weaknessEn ? member.weaknessEn : member.weaknessSv }}</span>
       </div>
-      <div v-if="member.coffeeConsumption" class="flex flex-col">
+      <div v-if="member.coffeeConsumption || member.coffeeConsumptionEn" class="flex flex-col">
         <span class="font-bold text-secondary">☕ {{ locale === 'en' ? 'Coffee consumption:' : 'Kaffestats:' }}</span>
-        <span class="text-base-content/75">{{ member.coffeeConsumption }}</span>
+        <span class="text-base-content/75">{{ locale === 'en' && member.coffeeConsumptionEn ? member.coffeeConsumptionEn : member.coffeeConsumption }}</span>
       </div>
     </div>
   </div>

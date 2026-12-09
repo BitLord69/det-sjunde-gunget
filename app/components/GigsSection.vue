@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 interface Gig {
@@ -8,6 +8,7 @@ interface Gig {
   venue: string
   city: string
   ticketUrl?: string | null
+  posterUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed' | string | null
   notesSv?: string | null
   notesEn?: string | null
@@ -71,29 +72,72 @@ const openPoster = (gig: Gig) => {
     </template>
 
     <!-- Cohesive Empty State (when no upcoming gigs are booked) -->
-    <div v-else class="stage-card p-6 sm:p-8 rounded-2xl border border-primary/20 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-      <div class="flex items-start gap-4">
-        <span class="text-3xl sm:text-4xl flex-shrink-0 mt-0.5">🎸</span>
-        <div class="space-y-1.5">
-          <h3 class="text-xl sm:text-2xl font-heading text-primary font-bold">{{ t('gigs.new_dates_soon') }}</h3>
-          <p class="text-sm text-base-content/75 max-w-2xl">
-            {{ t('gigs.no_upcoming') }}
-          </p>
-          <p v-if="pastGigs.length > 0" class="text-xs font-mono text-secondary pt-1">
-            📜 {{ t('gigs.latest_played', { venue: pastGigs[0]?.venue, city: pastGigs[0]?.city }) }}
-          </p>
+    <div v-else class="space-y-4">
+      <div class="stage-card p-6 sm:p-8 rounded-2xl border border-primary/20 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div class="flex items-start gap-4">
+          <span class="text-3xl sm:text-4xl flex-shrink-0 mt-0.5">🎸</span>
+          <div class="space-y-1.5">
+            <h3 class="text-xl sm:text-2xl font-heading text-primary font-bold">{{ t('gigs.new_dates_soon') }}</h3>
+            <p class="text-sm text-base-content/75 max-w-2xl">
+              {{ t('gigs.no_upcoming') }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 flex-shrink-0">
+          <NuxtLink v-if="pastGigs.length > 0" :to="localePath('/gigs')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5">
+            <span>{{ t('gigs.archive_title') }}</span>
+            <SectionArrow />
+          </NuxtLink>
+          <a href="#contact" class="group btn btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shadow-md shadow-primary/20">
+            <span>{{ t('gigs.book_for_event') }}</span>
+            <SectionArrow />
+          </a>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3 flex-shrink-0">
-        <NuxtLink v-if="pastGigs.length > 0" :to="localePath('/gigs')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5">
-          <span>{{ t('gigs.archive_title') }}</span>
+      <!-- Visual Latest Show Spotlight Card -->
+      <div
+        v-if="pastGigs[0]"
+        class="stage-card p-5 sm:p-6 rounded-2xl border border-secondary/25 bg-base-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5"
+      >
+        <div class="flex items-center gap-4 min-w-0">
+          <button
+            v-if="pastGigs[0].posterUrl"
+            type="button"
+            class="tooltip tooltip-top w-16 h-20 rounded-xl overflow-hidden border border-primary/30 shadow-md flex-shrink-0 hover:scale-105 transition-transform cursor-pointer"
+            :data-tip="locale === 'en' ? 'Open gig poster' : 'Öppna konsertaffisch'"
+            :aria-label="locale === 'en' ? 'Open gig poster' : 'Öppna konsertaffisch'"
+            @click="openPoster(pastGigs[0])"
+          >
+            <NuxtImg :src="pastGigs[0].posterUrl" :alt="pastGigs[0].venue" class="w-full h-full object-cover" loading="lazy" />
+          </button>
+          <div
+            v-else
+            class="w-16 h-16 rounded-xl bg-base-300/90 border border-primary/20 flex flex-col items-center justify-center flex-shrink-0 font-mono text-primary"
+          >
+            <span class="text-lg font-black leading-none">{{ new Date(pastGigs[0].date).getDate() }}</span>
+            <span class="text-[10px] uppercase tracking-wider opacity-80">{{ new Date(pastGigs[0].date).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { month: 'short' }) }}</span>
+          </div>
+          <div class="min-w-0 space-y-1">
+            <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider">
+              📜 {{ locale === 'en' ? 'Latest show' : 'Senaste spelningen' }}
+            </span>
+            <h4 class="font-heading text-lg sm:text-xl text-primary font-bold truncate">
+              {{ pastGigs[0].venue }} · {{ pastGigs[0].city }}
+            </h4>
+            <p v-if="pastGigs[0].notesSv || pastGigs[0].notesEn" class="text-xs text-base-content/75 line-clamp-2">
+              {{ locale === 'en' && pastGigs[0].notesEn ? pastGigs[0].notesEn : pastGigs[0].notesSv }}
+            </p>
+          </div>
+        </div>
+        <NuxtLink
+          :to="localePath('/gigs')"
+          class="group btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 flex-shrink-0 inline-flex items-center gap-1.5"
+        >
+          <span>{{ locale === 'en' ? 'See previous gigs' : 'Se tidigare spelningar' }}</span>
           <SectionArrow />
         </NuxtLink>
-        <a href="#contact" class="group btn btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shadow-md shadow-primary/20">
-          <span>{{ t('gigs.book_for_event') }}</span>
-          <SectionArrow />
-        </a>
       </div>
     </div>
 

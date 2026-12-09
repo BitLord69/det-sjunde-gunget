@@ -63,7 +63,7 @@ async function ensureServer() {
   console.log(`ℹ Ingen aktiv server svarade. Startar temporär server på ${BASE_URL} för testkörning...`)
   const isWindows = process.platform === 'win32'
   spawnedServerProcess = spawn('node', ['./node_modules/nuxt/bin/nuxt.mjs', 'dev', '--port', '3005'], {
-    env: { ...process.env, PORT: '3005', E2E_SKIP_EMAIL: '1' },
+    env: { ...process.env, PORT: '3005', E2E_SKIP_EMAIL: '1', E2E_SKIP_DISCORD: '1' },
     stdio: 'ignore',
     shell: isWindows,
   })

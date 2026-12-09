@@ -61,6 +61,7 @@ export default defineConfig({
           env: {
             ...process.env,
             E2E_SKIP_EMAIL: '1',
+            E2E_SKIP_DISCORD: '1',
           },
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

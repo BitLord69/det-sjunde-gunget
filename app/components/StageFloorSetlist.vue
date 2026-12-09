@@ -113,8 +113,8 @@ const printSetlist = () => {
       <div class="flex items-center justify-center sm:justify-end gap-2 flex-wrap no-print">
         <button
           type="button"
-          class="btn btn-outline btn-primary btn-sm rounded-full font-mono text-xs font-bold flex items-center gap-1.5 shadow-sm hover:scale-105 transition-transform cursor-pointer"
-          title="Ladda ner setlistan som ren textfil för import eller redigering"
+          class="tooltip tooltip-top btn btn-outline btn-primary btn-sm rounded-full font-mono text-xs font-bold flex items-center gap-1.5 shadow-sm hover:scale-105 transition-transform cursor-pointer"
+          data-tip="Ladda ner setlistan som ren textfil"
           @click="exportSetlistAsTxt"
         >
           <span>📄</span>
@@ -123,8 +123,8 @@ const printSetlist = () => {
 
         <button
           type="button"
-          class="btn btn-secondary btn-sm rounded-full font-mono text-xs font-bold flex items-center gap-1.5 shadow-sm hover:scale-105 transition-transform cursor-pointer"
-          title="Skriv ut eller spara som PDF för scengolvet"
+          class="tooltip tooltip-top btn btn-secondary btn-sm rounded-full font-mono text-xs font-bold flex items-center gap-1.5 shadow-sm hover:scale-105 transition-transform cursor-pointer"
+          data-tip="Skriv ut eller spara som PDF för scengolvet"
           @click="printSetlist"
         >
           <span>🖨️</span>
@@ -194,7 +194,7 @@ const printSetlist = () => {
               <span class="text-xs sm:text-sm font-mono font-black uppercase tracking-wider text-[#912426]">
                 ▶ {{ setName }}
               </span>
-              <span class="text-[10px] font-mono text-[#7d6852]">({{ tracks.length }} låtar)</span>
+              <span class="text-[10px] font-mono text-[#7d6852]">({{ tracks.length }} {{ tracks.length === 1 ? 'låt' : 'låtar' }})</span>
             </div>
 
             <!-- Song List in Set -->
@@ -214,8 +214,8 @@ const printSetlist = () => {
                   <NuxtLink
                     v-if="track.isOriginal"
                     :to="localePath('/lyrics')"
-                    class="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-[#ebd1be] hover:bg-primary hover:text-neutral text-[#801b1c] border border-[#a8484a]/40 flex-shrink-0 transition-colors no-print"
-                    title="Se låttext & ackord i låttextboken"
+                    class="tooltip tooltip-top text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-[#ebd1be] hover:bg-primary hover:text-neutral text-[#801b1c] border border-[#a8484a]/40 flex-shrink-0 transition-colors no-print"
+                    data-tip="Se låttext & ackord i låttextboken"
                   >
                     📜 Egen text
                   </NuxtLink>

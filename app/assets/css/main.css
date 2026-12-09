@@ -65,6 +65,28 @@
   --aura-radius: 9999px;
 }
 
+/* Compact, crisp DaisyUI tooltips with subtle gold border and visible directional tail */
+.tooltip {
+  --tt-bg: var(--color-base-300);
+  --tt-off: calc(100% + 0.35rem);
+  --tt-tail: calc(100% + var(--tt-overlap) + 0.1rem);
+}
+
+.tooltip[data-tip]::before,
+.tooltip > .tooltip-content {
+  color: var(--color-base-content);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid color-mix(in oklch, var(--color-primary) 45%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.tooltip::after {
+  background-color: color-mix(in oklch, var(--color-primary) 55%, var(--color-base-300));
+  z-index: 3;
+}
+
 :root {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-heading: 'Castoro', Georgia, serif;

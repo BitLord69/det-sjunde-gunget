@@ -41,14 +41,18 @@ const memberForm = reactive({
   id: '',
   name: '',
   role: '',
+  roleEn: '',
   bioSv: '',
   bioEn: '',
   photoUrl: '',
   gearSv: '',
   gearEn: '',
   favoriteChord: '',
+  favoriteChordEn: '',
   weaknessSv: '',
+  weaknessEn: '',
   coffeeConsumption: '',
+  coffeeConsumptionEn: '',
 })
 
 const openEditMember = (m: any) => {
@@ -59,14 +63,18 @@ const openEditMember = (m: any) => {
   memberForm.id = m.id
   memberForm.name = m.name
   memberForm.role = m.role
+  memberForm.roleEn = m.roleEn || ''
   memberForm.bioSv = m.bioSv || ''
   memberForm.bioEn = m.bioEn || ''
   memberForm.photoUrl = m.photoUrl || ''
   memberForm.gearSv = m.gearSv || ''
   memberForm.gearEn = m.gearEn || ''
   memberForm.favoriteChord = m.favoriteChord || ''
+  memberForm.favoriteChordEn = m.favoriteChordEn || ''
   memberForm.weaknessSv = m.weaknessSv || ''
+  memberForm.weaknessEn = m.weaknessEn || ''
   memberForm.coffeeConsumption = m.coffeeConsumption || ''
+  memberForm.coffeeConsumptionEn = m.coffeeConsumptionEn || ''
   editingMember.value = m.id
   nextTick(() => {
     if (import.meta.client) {
@@ -151,9 +159,27 @@ const saveMember = async () => {
             <label class="block text-xs font-bold text-secondary mb-1">Namn *</label>
             <input v-model="memberForm.name" type="text" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
+          <div class="hidden sm:block" />
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Roll / instrument *</label>
+            <label class="block text-xs font-bold text-secondary mb-1">Roll / instrument (Svenska) *</label>
             <input v-model="memberForm.role" type="text" class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-secondary">Role / instrument (English)</label>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                :disabled="isFieldTranslating('roleEn') || !memberForm.role"
+                title="Översätt roll från svenska"
+                @click="translateField(memberForm.role, (res) => memberForm.roleEn = res, 'roleEn')"
+              >
+                <span v-if="isFieldTranslating('roleEn')" class="loading loading-spinner loading-xs" />
+                <span v-else>✨</span>
+                <span>Översätt från svenska</span>
+              </button>
+            </div>
+            <input v-model="memberForm.roleEn" type="text" placeholder="E.g. Vocals & harmonica" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
 
           <!-- Bilingual Bios -->
@@ -204,16 +230,67 @@ const saveMember = async () => {
 
           <!-- Fun Band Lore -->
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Favoritackord</label>
+            <label class="block text-xs font-bold text-secondary mb-1">Favoritackord (Svenska)</label>
             <input v-model="memberForm.favoriteChord" type="text" placeholder="T.ex. E7#9 (Hendrix-ackordet)" class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
           </div>
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Svaghet</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-secondary">Favorite chord (English)</label>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                :disabled="isFieldTranslating('favoriteChordEn') || !memberForm.favoriteChord"
+                title="Översätt favoritackord från svenska"
+                @click="translateField(memberForm.favoriteChord, (res) => memberForm.favoriteChordEn = res, 'favoriteChordEn')"
+              >
+                <span v-if="isFieldTranslating('favoriteChordEn')" class="loading loading-spinner loading-xs" />
+                <span v-else>✨</span>
+                <span>Översätt från svenska</span>
+              </button>
+            </div>
+            <input v-model="memberForm.favoriteChordEn" type="text" placeholder="E.g. Not fussy, as long as it sounds good :)" class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-secondary mb-1">Svaghet (Svenska)</label>
             <input v-model="memberForm.weaknessSv" type="text" placeholder="T.ex. Skånska kanelbullar..." class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-bold text-secondary mb-1">Kaffekonsumtion per rep</label>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-secondary">Weakness (English)</label>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                :disabled="isFieldTranslating('weaknessEn') || !memberForm.weaknessSv"
+                title="Översätt svaghet från svenska"
+                @click="translateField(memberForm.weaknessSv, (res) => memberForm.weaknessEn = res, 'weaknessEn')"
+              >
+                <span v-if="isFieldTranslating('weaknessEn')" class="loading loading-spinner loading-xs" />
+                <span v-else>✨</span>
+                <span>Översätt från svenska</span>
+              </button>
+            </div>
+            <input v-model="memberForm.weaknessEn" type="text" placeholder="E.g. Always drops a stick during fast shuffles..." class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-secondary mb-1">Kaffekonsumtion per rep (Svenska)</label>
             <input v-model="memberForm.coffeeConsumption" type="text" placeholder="T.ex. 6 koppar bryggkaffe" class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-secondary">Coffee consumption (English)</label>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                :disabled="isFieldTranslating('coffeeConsumptionEn') || !memberForm.coffeeConsumption"
+                title="Översätt kaffekonsumtion från svenska"
+                @click="translateField(memberForm.coffeeConsumption, (res) => memberForm.coffeeConsumptionEn = res, 'coffeeConsumptionEn')"
+              >
+                <span v-if="isFieldTranslating('coffeeConsumptionEn')" class="loading loading-spinner loading-xs" />
+                <span v-else>✨</span>
+                <span>Översätt från svenska</span>
+              </button>
+            </div>
+            <input v-model="memberForm.coffeeConsumptionEn" type="text" placeholder="E.g. A whole pot during soundcheck" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
         </div>
 

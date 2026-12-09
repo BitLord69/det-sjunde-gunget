@@ -138,19 +138,18 @@ Primary language is **Swedish** (the band is Swedish, name is Swedish), with **E
 
 ## 11. Future Considerations & Ideas Backlog
 
+- **CMS Content Translation Pass:** Fill in the English fields in `/admin/band` (now with full `_en` fields for role, favorite chord, weakness, coffee consumption, gear & bio), `/admin/videos`, and `/admin/gallery`.
 - **Fan Song Request Box ("Request a Song for the Next Gig")**: (Planned for later phase) Public feature on `/music` or `/gigs` where fans can request or vote on songs from the repertoire ahead of upcoming gigs. Displays a "Fan Favorite Request!" indicator in admin when constructing the setlist.
-- **Fan Photo Submission (Fan Central)**: A fan submission form to upload concert or electric fan photos directly into an admin review/approval queue (on hold for band discussion regarding moderation workload).
 - **Fan Community / Guestbook ("Guestbook / Blues Log")**: Lightweight guestbook where fans can leave messages or gig reviews with moderation support.
 - **Interactive Retro Blues Soundboard ("Stompbox / Groove-o-Meter")**: Interactive vintage blues stompbox pedal (styled after a road-worn *Blues Driver* / *Tube Screamer* metal box with patina, chrome footswitch, and glowing jewel LED).
   - **Audio & Features:** Triggers short harmonica bends/licks, slide guitar riffs, classic rehearsal oneliners (*"One, two... wait, what key are we in again?"*) and crowd cheers via the Web Audio API. Interactive knobs (*"Mojo"*, *"Old-timer Factor 0–100"*, *"Reverb/Basement"*) to modulate tone and drive in real time.
   - **Placement & Layout:** Can be implemented either as a fully visible interactive widget on *Fan Central* or in the site footer, or as an interactive discovery easter egg sliding into view when visitors click a subtle guitar jack cable or vintage amplifier graphic.
 - **Interactive Sweden Gig Tour Map ("Sweden Tour Map")**: Visual map with pins for past/upcoming gigs, venue info, and mileage counter.
 - **Spotify / Apple Music Setlist Playlist Sync**: 1-click link to listen to the band's live setlist directly on streaming platforms.
-- **Native Mobile Admin App (iOS & Android via Capacitor / PWA)**: Packaging the Nuxt 4 `/admin` suite into a native mobile app for band members.
-  - **Key Features:** Lock-screen push notifications for incoming booking inquiries (APNs & FCM), Face ID / Touch ID biometric authentication, native background audio capture for Riff & Idea Bank, haptic feedback, and home-screen app icon.
+- **Native Mobile Admin App (iOS & Android via Capacitor)**: Packaging the Nuxt 4 `/admin` suite (which already ships an installable online PWA) into a native mobile app for band members.
+  - **Key Features:** Lock-screen push notifications for incoming booking inquiries (APNs & FCM), Face ID / Touch ID biometric authentication, native background audio capture for Riff & Idea Bank, and haptic feedback.
   - **Licensing & Costs:** Capacitor is 100% free and open-source (MIT license).
   - **Deployment Paths:**
-    - *PWA:* 100% free ($0), installable immediately via "Add to Home Screen" on iOS & Android.
     - *Android:* Free ($0) via direct `.apk` sideloading, or $25 one-time fee on Google Play.
     - *iOS:* Requires an Apple Developer account ($99/year) for internal distribution via TestFlight or App Store (built via Xcode on macOS).
 - **Fan accounts/login**: not needed now, but auth is being set up (BetterAuth + social providers) in a way that supports adding fan-facing accounts later without a rework
@@ -158,7 +157,7 @@ Primary language is **Swedish** (the band is Swedish, name is Swedish), with **E
 
 ## 12. Content Status
 
-- **Ready:** Bio text, photoshoot band images, news hero & `/news` timeline, setlist repertoire, lyrics & chords, Spreadshirt shop link, social links, Playwright E2E UI test suites.
+- **Ready:** Bio text, photoshoot band images, news hero & `/news` timeline, Fan Central (`/fancentral`), setlist repertoire, lyrics & chords, Spreadshirt shop link, social links, Playwright E2E UI test suites.
 - **Pending Config:** Facebook/GitHub OAuth Production env vars & Instagram Business Page linking in Meta/Vercel.
 
 

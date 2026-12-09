@@ -118,7 +118,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>🔗 Automatiska länkar &amp; delning:</strong> Webbadresser (<code>https://...</code>) och <code>[länktext](url)</code> i brödtexten blir klickbara hyperlänkar på <code>/news</code>. Ladda upp bild direkt, AI-översätt SV → EN och korsposta till Facebook &amp; Instagram.</span>
+                <span><strong>🔗 Automatiska länkar, AI-bild &amp; delning:</strong> Webbadresser (<code>https://...</code>) och <code>[länktext](url)</code> i brödtexten blir klickbara hyperlänkar på <code>/news</code>. Ladda upp bild, skapa en <strong>🤖 AI-bild utifrån texten</strong> (med valfri bandlikhet), AI-översätt SV → EN och korsposta till Facebook &amp; Instagram.</span>
               </li>
             </ul>
           </div>

@@ -21,7 +21,7 @@ const emit = defineEmits<{
   (e: 'select', songId: string): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 </script>
 
@@ -39,7 +39,7 @@ const localePath = useLocalePath()
       </div>
 
       <!-- Filter Tabs -->
-      <div class="flex items-center gap-1.5 bg-base-200/90 dark:bg-neutral p-1 rounded-full border border-primary/20 text-xs font-bold">
+      <div class="flex flex-wrap items-center justify-center gap-1.5 bg-base-200/90 dark:bg-neutral p-1 rounded-2xl sm:rounded-full border border-primary/20 text-xs font-bold">
         <button
           type="button"
           class="px-3.5 py-1 rounded-full transition-colors cursor-pointer"
@@ -54,7 +54,7 @@ const localePath = useLocalePath()
           :class="songFilter === 'original' ? 'bg-primary text-neutral font-bold shadow' : 'text-base-content/70 hover:text-primary'"
           @click="emit('update:songFilter', 'original')"
         >
-          {{ t('music.side_a') }}
+          {{ locale === 'en' ? 'Originals' : 'Våra egna' }}
         </button>
         <button
           type="button"
@@ -62,7 +62,7 @@ const localePath = useLocalePath()
           :class="songFilter === 'cover' ? 'bg-primary text-neutral font-bold shadow' : 'text-base-content/70 hover:text-primary'"
           @click="emit('update:songFilter', 'cover')"
         >
-          {{ t('music.side_b') }}
+          {{ locale === 'en' ? 'Songs we love' : 'Låtar vi älskar' }}
         </button>
       </div>
     </div>
@@ -92,7 +92,7 @@ const localePath = useLocalePath()
             <span>DET 7<span class="lowercase">:e</span> GUNGET</span>
             <span class="opacity-70">★</span>
           </span>
-          <span class="opacity-90 font-mono tracking-wider">SIDE {{ song.side }} • 45 RPM</span>
+          <span class="opacity-90 font-mono tracking-wider">{{ song.isOriginal ? (locale === 'en' ? 'ORIGINAL' : 'EGEN LÅT') : (locale === 'en' ? 'SONG WE LOVE' : 'LÅT VI ÄLSKAR') }} • 45 RPM</span>
         </div>
 
         <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
@@ -108,7 +108,7 @@ const localePath = useLocalePath()
               {{ song.title }}
             </div>
             <div class="text-[11px] font-mono font-semibold text-[#665243] truncate mt-0.5">
-              {{ song.isOriginal ? t('music.original_composition') : `${t('music.original_by')} ${song.originalArtist}` }}
+              {{ song.isOriginal ? t('music.original_composition') : (song.originalArtist ? `${t('music.original_by')} ${song.originalArtist}` : t('music.side_b')) }}
             </div>
           </div>
 
@@ -116,8 +116,8 @@ const localePath = useLocalePath()
             <NuxtLink
               v-if="song.isOriginal || song.lyrics"
               :to="localePath('/lyrics#' + song.id)"
-              class="px-2 py-1 rounded font-mono text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1"
-              title="Läs låttext & ackord"
+              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1"
+              data-tip="Läs låttext & ackord"
               @click.stop
             >
               <span>📜</span> Text

@@ -105,8 +105,8 @@ const formatGigDate = (dateVal: number | string | Date) => {
         <button
           v-if="gig.posterUrl"
           type="button"
-          class="btn btn-warning btn-xs rounded-full font-mono text-[11px] font-bold border border-warning/30 hover:bg-warning/20 flex items-center gap-1 cursor-pointer text-stone-900 shadow-xs"
-          title="Visa officiell affisch"
+          class="tooltip tooltip-top btn btn-warning btn-xs rounded-full font-mono text-[11px] font-bold border border-warning/30 hover:bg-warning/20 flex items-center gap-1 cursor-pointer text-stone-900 shadow-xs"
+          data-tip="Visa officiell affisch"
           @click="showOfficialPosterModal = true"
         >
           <span>🖼️</span>
@@ -116,8 +116,8 @@ const formatGigDate = (dateVal: number | string | Date) => {
         <!-- Vintage Poster Button (Generator) -->
         <button
           type="button"
-          class="btn btn-ghost btn-xs rounded-full font-mono text-[11px] font-bold border border-primary/20 hover:bg-primary/20 flex items-center gap-1 cursor-pointer"
-          :title="gig.posterUrl ? 'Skapa egen affisch' : (t('gigs.poster_btn') || 'Affisch')"
+          class="tooltip tooltip-top btn btn-ghost btn-xs rounded-full font-mono text-[11px] font-bold border border-primary/20 hover:bg-primary/20 flex items-center gap-1 cursor-pointer"
+          :data-tip="gig.posterUrl ? 'Skapa egen affisch' : (t('gigs.poster_btn') || 'Affisch')"
           @click="emit('openPoster', gig)"
         >
           <span>🎨</span>
@@ -130,8 +130,8 @@ const formatGigDate = (dateVal: number | string | Date) => {
             tabindex="0"
             role="button"
             type="button"
-            class="btn btn-ghost btn-xs rounded-full font-mono text-[11px] font-bold border border-primary/20 hover:bg-primary/20 flex items-center gap-1 cursor-pointer"
-            :title="t('gigs.calendar_save')"
+            class="tooltip tooltip-top btn btn-ghost btn-xs rounded-full font-mono text-[11px] font-bold border border-primary/20 hover:bg-primary/20 flex items-center gap-1 cursor-pointer"
+            :data-tip="t('gigs.calendar_save')"
           >
             <span>📅</span>
             <span class="hidden sm:inline">{{ t('gigs.save_date') }}</span>

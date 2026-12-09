@@ -257,12 +257,38 @@ const formatGigDate = (dateVal: number | string | Date) => {
             </div>
 
             <!-- No Upcoming Gigs -->
-            <div v-else class="text-center py-16 space-y-4">
-              <span class="text-5xl">🎸</span>
-              <h2 class="text-xl font-heading text-primary">{{ t('gigs.no_confirmed') }}</h2>
-              <p class="text-sm text-base-content/70 max-w-md mx-auto">
-                {{ t('gigs.no_upcoming') }}
-              </p>
+            <div v-else class="py-10 space-y-6">
+              <div class="text-center space-y-4">
+                <span class="text-5xl">🎸</span>
+                <h2 class="text-xl font-heading text-primary">{{ t('gigs.no_confirmed') }}</h2>
+                <p class="text-sm text-base-content/70 max-w-md mx-auto">
+                  {{ t('gigs.no_upcoming') }}
+                </p>
+              </div>
+
+              <div
+                v-if="pastGigs[0]"
+                class="max-w-xl mx-auto p-5 rounded-2xl border border-secondary/30 bg-base-200/75 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
+                <div class="space-y-1 min-w-0">
+                  <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider">
+                    📜 {{ locale === 'en' ? 'Latest show' : 'Senaste spelningen' }}
+                  </span>
+                  <h3 class="font-heading text-lg text-primary font-bold truncate">
+                    {{ pastGigs[0].venue }} · {{ pastGigs[0].city }}
+                  </h3>
+                  <p class="text-xs font-mono text-base-content/65">
+                    {{ formatGigDate(pastGigs[0].date).day }} {{ formatGigDate(pastGigs[0].date).month }} {{ formatGigDate(pastGigs[0].date).year }}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-secondary btn-sm rounded-full font-bold flex-shrink-0 cursor-pointer"
+                  @click="currentTab = 'past'"
+                >
+                  {{ locale === 'en' ? 'See archive →' : 'Visa arkiv →' }}
+                </button>
+              </div>
             </div>
           </div>
 

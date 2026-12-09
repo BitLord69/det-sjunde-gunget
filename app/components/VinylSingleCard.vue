@@ -168,8 +168,10 @@ const getSongCover = (song: Song) => {
             isPlaying
               ? 'bg-primary text-neutral border-white ring-4 ring-primary/60 scale-105'
               : 'bg-black/70 hover:bg-primary text-amber-200 hover:text-neutral border-primary/60 hover:scale-110 opacity-90 group-hover:opacity-100',
+            'tooltip tooltip-top',
           ]"
-          :title="isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')"
+          :data-tip="isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')"
+          :aria-label="isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')"
           @click.stop="$emit('togglePlay', song)"
         >
           <span class="drop-shadow-md">{{ isPlaying ? '⏸' : '▶' }}</span>
@@ -189,8 +191,8 @@ const getSongCover = (song: Song) => {
     <div class="relative z-10 pt-2.5 px-1 flex items-center justify-between text-xs font-mono">
       <NuxtLink
         :to="localePath({ path: '/music', query: { song: song.id } })"
-        class="text-primary hover:text-amber-300 font-bold flex items-center gap-1 transition-colors text-[11px]"
-        :title="locale === 'en' ? 'Listen in the Jukebox with lyrics' : 'Lyssna i Jukeboxen med låttext'"
+        class="tooltip tooltip-right text-primary hover:text-amber-300 font-bold flex items-center gap-1 transition-colors text-[11px]"
+        :data-tip="locale === 'en' ? 'Listen in the Jukebox with lyrics' : 'Lyssna i Jukeboxen med låttext'"
       >
         <span>📻 Jukebox</span>
       </NuxtLink>

@@ -189,7 +189,7 @@ export async function generateAiStudioImage(
 
 export interface PersistStudioImageOptions {
   imageBuffer: Buffer
-  folder: 'posters' | 'records'
+  folder: 'posters' | 'records' | 'news'
   filePrefix: string
   slugSource: string
   maxSlugLength?: number

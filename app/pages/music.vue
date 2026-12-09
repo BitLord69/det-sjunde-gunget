@@ -37,15 +37,10 @@ const groupedSetlist = computed(() => {
 const songFilter = ref<'all' | 'original' | 'cover'>('all')
 const playerDisplayMode = ref<'vinyl' | 'embed'>('vinyl')
 
-// Assign classic Jukebox record pair codes:
-// A1 (left), A2 (right)
-// B1 (left), B2 (right)
-// C1 (left), C2 (right)
-// D1 (left), D2 (right)...
+// Assign classic 45 RPM Jukebox single pair codes (2 sides per single: A1/A2, B1/B2, C1/C2...)
+// Originals sorted first, followed by "Songs we love"
 const songsWithCodes = computed(() => {
   const list = [...(songsData.value || [])]
-
-  // Sort originals first, then covers (with sortOrder)
   const sorted = list.sort((a: any, b: any) => {
     if (a.isOriginal !== b.isOriginal) {
       return a.isOriginal ? -1 : 1
@@ -54,8 +49,8 @@ const songsWithCodes = computed(() => {
   })
 
   return sorted.map((song: any, index: number) => {
-    const letter = String.fromCharCode(65 + Math.floor(index / 2)) // A, B, C, D, E, F...
-    const num = (index % 2) + 1 // 1 on left, 2 on right
+    const letter = String.fromCharCode(65 + Math.floor(index / 2)) // A, B, C, D...
+    const num = (index % 2) + 1 // 1 = Side A, 2 = Side B of that 45 RPM single
     const code = `${letter}${num}`
     const side = num === 1 ? 'A' : 'B'
     return {
@@ -385,9 +380,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             <div class="flex items-center gap-1.5 bg-base-300/90 dark:bg-black/75 p-1 rounded-full border border-primary/40 shadow-inner mx-auto sm:mx-0">
               <button
                 type="button"
-                class="px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                class="tooltip tooltip-bottom px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                 :class="playerDisplayMode === 'vinyl' ? 'bg-primary text-neutral shadow-md shadow-primary/30 font-black' : 'text-base-content/75 hover:text-primary hover:bg-base-200'"
-                :title="t('music.mode_vinyl_tooltip')"
+                :data-tip="t('music.mode_vinyl_tooltip')"
                 @click="playerDisplayMode = 'vinyl'"
               >
                 <!-- Authentic Black Vinyl LP Icon -->
@@ -402,9 +397,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               </button>
               <button
                 type="button"
-                class="px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                class="tooltip tooltip-bottom px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                 :class="playerDisplayMode === 'embed' ? 'bg-primary text-neutral shadow-md shadow-primary/30 font-black' : 'text-base-content/75 hover:text-primary hover:bg-base-200'"
-                :title="t('music.mode_embed_tooltip')"
+                :data-tip="t('music.mode_embed_tooltip')"
                 @click="playerDisplayMode = 'embed'"
               >
                 <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
@@ -442,7 +437,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   {{ currentSong ? currentSong.title : t('music.select_track') }}
                 </div>
                 <div class="text-xs text-base-content/60 truncate">
-                  {{ currentSong?.isOriginal ? `Det 7:e Gunget (${t('music.original_track')})` : `${t('music.cover_of')} ${currentSong?.originalArtist}` }}
+                  {{ currentSong ? (currentSong.isOriginal ? `Det 7:e Gunget (${t('music.original_track')})` : (currentSong.originalArtist ? `${t('music.cover_of')} ${currentSong.originalArtist}` : 'Cover')) : '' }}
                 </div>
                 <div
                   v-if="currentSong?.lyricsBy || currentSong?.musicBy"
@@ -491,8 +486,8 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 </button>
                 <NuxtLink
                   :to="localePath('/lyrics#' + currentSong.id)"
-                  class="text-[11px] font-mono text-primary hover:underline ml-1"
-                  :title="t('music.open_lyrics_book_title')"
+                  class="tooltip tooltip-top text-[11px] font-mono text-primary hover:underline ml-1"
+                  :data-tip="t('music.open_lyrics_book_title')"
                 >
                   {{ t('music.book_link') }} ↗
                 </NuxtLink>
@@ -604,8 +599,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <div class="flex items-center gap-1 flex-shrink-0">
                   <button
                     type="button"
-                    class="btn btn-circle btn-xs btn-ghost text-secondary hover:bg-base-300 cursor-pointer"
-                    :title="isMuted ? t('music.sound_on') : t('music.sound_off')"
+                    class="tooltip tooltip-top btn btn-circle btn-xs btn-ghost text-secondary hover:bg-base-300 cursor-pointer"
+                    :data-tip="isMuted ? t('music.sound_on') : t('music.sound_off')"
+                    :aria-label="isMuted ? t('music.sound_on') : t('music.sound_off')"
                     @click="toggleMute"
                   >
                     <span>{{ isMuted ? '🔇' : volume > 0.5 ? '🔊' : '🔉' }}</span>
@@ -625,8 +621,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <div class="flex items-center gap-2 sm:gap-3 mx-auto">
                   <button
                     type="button"
-                    class="btn btn-circle btn-sm btn-ghost border border-primary/40 text-primary hover:bg-primary/20 cursor-pointer"
-                    :title="t('music.prev_song')"
+                    class="tooltip tooltip-top btn btn-circle btn-sm btn-ghost border border-primary/40 text-primary hover:bg-primary/20 cursor-pointer"
+                    :data-tip="t('music.prev_song')"
+                    :aria-label="t('music.prev_song')"
                     @click="prevTrack"
                   >
                     ⏮
@@ -634,8 +631,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
 
                   <button
                     type="button"
-                    class="btn btn-circle btn-primary font-bold text-xl shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
-                    :title="isAudioPlaying ? t('music.pause') : t('music.play')"
+                    class="tooltip tooltip-top btn btn-circle btn-primary font-bold text-xl shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                    :data-tip="isAudioPlaying ? t('music.pause') : t('music.play')"
+                    :aria-label="isAudioPlaying ? t('music.pause') : t('music.play')"
                     @click="togglePlay()"
                   >
                     {{ isAudioPlaying ? '⏸' : '▶' }}
@@ -643,8 +641,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
 
                   <button
                     type="button"
-                    class="btn btn-circle btn-sm btn-ghost border border-primary/40 text-primary hover:bg-primary/20 cursor-pointer"
-                    :title="t('music.next_song')"
+                    class="tooltip tooltip-top btn btn-circle btn-sm btn-ghost border border-primary/40 text-primary hover:bg-primary/20 cursor-pointer"
+                    :data-tip="t('music.next_song')"
+                    :aria-label="t('music.next_song')"
                     @click="nextTrack"
                   >
                     ⏭
@@ -653,13 +652,14 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   <!-- Auto-Repeat Toggle Button with Tabler SVG Icons -->
                   <button
                     type="button"
-                    class="btn btn-circle btn-sm transition-all cursor-pointer"
+                    class="tooltip tooltip-top btn btn-circle btn-sm transition-all cursor-pointer"
                     :class="
                       isRepeatEnabled
                         ? 'btn-primary font-bold text-neutral shadow-lg shadow-primary/30 ring-2 ring-primary/60 scale-105'
                         : 'btn-ghost border border-primary/40 text-primary/70 hover:text-primary hover:bg-primary/20'
                     "
-                    :title="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
+                    :data-tip="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
+                    :aria-label="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
                     @click="toggleRepeat"
                   >
                     <!-- Tabler Repeat Icon (When Active) -->
@@ -706,8 +706,8 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     :href="currentSong.embedUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="btn btn-xs btn-outline btn-secondary rounded-full font-bold px-2.5 py-0.5"
-                    :title="`${t('music.open_in')} ${currentSong.embedProvider}`"
+                    class="tooltip tooltip-left btn btn-xs btn-outline btn-secondary rounded-full font-bold px-2.5 py-0.5"
+                    :data-tip="`${t('music.open_in')} ${currentSong.embedProvider}`"
                   >
                     <span>{{ currentSong.embedProvider }} ↗</span>
                   </a>
@@ -760,7 +760,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 v-for="song in songsWithCodes"
                 :key="song.id"
                 type="button"
-                class="px-3.5 py-2 rounded-xl font-mono font-bold text-xs sm:text-sm border-2 transition-all shadow active:scale-90 cursor-pointer"
+                class="min-w-[3rem] min-h-[2.75rem] px-3.5 py-2 rounded-xl font-mono font-bold text-xs sm:text-sm border-2 transition-all shadow active:scale-90 cursor-pointer"
                 :class="
                   activeSongId === song.id
                     ? 'bg-primary text-neutral border-primary ring-2 ring-primary/50 shadow-primary/40 font-black'

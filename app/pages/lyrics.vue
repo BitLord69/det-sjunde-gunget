@@ -297,7 +297,7 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
                 <div class="text-[10px] sm:text-xs font-mono font-black uppercase tracking-widest text-[#801b1c] flex items-center gap-2">
                   <span>★ DET 7<span class="lowercase">:e</span> GUNGET ★</span>
                   <span v-if="activeSong.isOriginal" class="bg-[#ecd5c3] px-2 py-0.5 rounded text-[#731a1b] font-bold">{{ t('lyrics.original_composition') }}</span>
-                  <span v-else class="text-[#634e3b]">{{ t('lyrics.cover_of', { artist: activeSong.originalArtist }) }}</span>
+                  <span v-else class="text-[#634e3b]">{{ activeSong.originalArtist ? t('lyrics.cover_of', { artist: activeSong.originalArtist }) : 'Cover' }}</span>
                 </div>
 
                 <h2 class="font-heading font-black text-3xl sm:text-4xl lg:text-5xl text-[#1a1209] tracking-tight uppercase mt-1">
@@ -310,13 +310,13 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
                 <!-- Spela här / Pausa button -->
                 <button
                   type="button"
-                  class="btn btn-sm rounded-full font-bold shadow px-4 text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  class="tooltip tooltip-top btn btn-sm rounded-full font-bold shadow px-4 text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                   :class="
                     isPlayingActiveSong
                       ? 'bg-[#1b432a] hover:bg-[#143320] text-[#faf6ed] border-none ring-2 ring-emerald-500/50'
                       : 'bg-[#2b2118] hover:bg-[#1a130e] text-[#faf6ed] border-none'
                   "
-                  :title="isPlayingActiveSong ? t('lyrics.pause_here') : t('lyrics.play_here')"
+                  :data-tip="isPlayingActiveSong ? t('lyrics.pause_here') : t('lyrics.play_here')"
                   @click="togglePlayActiveSong"
                 >
                   <span class="text-sm">{{ isPlayingActiveSong ? '⏸' : '▶' }}</span>
@@ -326,8 +326,8 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
                 <!-- Spela i Jukeboxen button -->
                 <NuxtLink
                   :to="localePath({ path: '/music', query: { song: activeSong.id } })"
-                  class="btn btn-sm bg-[#912426] hover:bg-[#731a1b] text-[#faf6ed] border-none rounded-full font-bold shadow px-4 text-xs flex items-center gap-1.5"
-                  :title="t('lyrics.play_jukebox')"
+                  class="tooltip tooltip-top btn btn-sm bg-[#912426] hover:bg-[#731a1b] text-[#faf6ed] border-none rounded-full font-bold shadow px-4 text-xs flex items-center gap-1.5"
+                  :data-tip="t('lyrics.play_jukebox')"
                 >
                   <span>📻</span>
                   <span>{{ t('lyrics.play_jukebox') }}</span>

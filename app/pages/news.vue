@@ -128,6 +128,8 @@ const isRightAligned = (postId: string) => {
   return idx >= 0 && idx % 2 === 1
 }
 
+const { scrollToElement } = useSmoothScroll()
+
 const loadMore = () => {
   if (!hasMore.value) return
   visibleLimit.value = Math.min(allPosts.value.length, visibleLimit.value + PAGE_SIZE)
@@ -143,10 +145,7 @@ const scrollToMonth = async (groupKey: string) => {
     await nextTick()
   }
   activeMonthKey.value = groupKey
-  const el = document.getElementById(`month-${groupKey}`)
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
+  scrollToElement(`month-${groupKey}`, 96)
 }
 
 const scrubAtPointer = (clientY: number) => {

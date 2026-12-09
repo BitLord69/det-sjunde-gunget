@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const showMoreDetails = ref(false)
 
 interface Props {
   compact?: boolean
@@ -120,27 +121,25 @@ const resetForm = () => {
         <span>{{ formError }}</span>
       </div>
 
-      <!-- Namn -->
-      <div>
-        <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-          {{ t('contact.name_label') }}
-        </label>
-        <input
-          v-model="form.name"
-          type="text"
-          required
-          :placeholder="t('contact.name_placeholder')"
-          class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-          :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.name }"
-          @input="clearFieldError('name')"
-        >
-        <p v-if="fieldErrors.name" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-          <span>⚠️</span> {{ fieldErrors.name }}
-        </p>
-      </div>
-
-      <!-- E-post & Telefon -->
+      <!-- Namn & E-post -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+            {{ t('contact.name_label') }}
+          </label>
+          <input
+            v-model="form.name"
+            type="text"
+            required
+            :placeholder="t('contact.name_placeholder')"
+            class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.name }"
+            @input="clearFieldError('name')"
+          >
+          <p v-if="fieldErrors.name" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+            <span>⚠️</span> {{ fieldErrors.name }}
+          </p>
+        </div>
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
             {{ t('contact.email_label') }}
@@ -156,22 +155,6 @@ const resetForm = () => {
           >
           <p v-if="fieldErrors.email" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
             <span>⚠️</span> {{ fieldErrors.email }}
-          </p>
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-            {{ t('contact.phone_label') }}
-          </label>
-          <input
-            v-model="form.phone"
-            type="tel"
-            :placeholder="t('contact.phone_placeholder')"
-            class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.phone }"
-            @input="clearFieldError('phone')"
-          >
-          <p v-if="fieldErrors.phone" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-            <span>⚠️</span> {{ fieldErrors.phone }}
           </p>
         </div>
       </div>
@@ -202,98 +185,21 @@ const resetForm = () => {
         </div>
       </div>
 
-      <!-- Adresssektion: Lokal / Ställe & Gatuadress -->
-      <div class="pt-2 border-t border-primary/20 space-y-3">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-          <IconMapPin class="w-4 h-4 text-primary" /> {{ t('contact.address_section_title') }}
-        </span>
-
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-            {{ t('contact.venue_label') }}
-          </label>
-          <input
-            v-model="form.venue"
-            type="text"
-            :placeholder="t('contact.venue_placeholder')"
-            class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.venue }"
-            @input="clearFieldError('venue')"
-          >
-          <p v-if="fieldErrors.venue" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-            <span>⚠️</span> {{ fieldErrors.venue }}
-          </p>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-            {{ t('contact.street_address_label') }}
-          </label>
-          <input
-            v-model="form.streetAddress"
-            type="text"
-            :placeholder="t('contact.street_address_placeholder')"
-            class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.streetAddress }"
-            @input="clearFieldError('streetAddress')"
-          >
-          <p v-if="fieldErrors.streetAddress" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-            <span>⚠️</span> {{ fieldErrors.streetAddress }}
-          </p>
-        </div>
-
-        <!-- Postnummer & Ort -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-              {{ t('contact.postal_code_label') }}
-            </label>
-            <input
-              v-model="form.postalCode"
-              type="text"
-              :placeholder="t('contact.postal_code_placeholder')"
-              class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-              :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.postalCode }"
-              @input="clearFieldError('postalCode')"
-            >
-            <p v-if="fieldErrors.postalCode" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-              <span>⚠️</span> {{ fieldErrors.postalCode }}
-            </p>
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-              {{ t('contact.city_label') }}
-            </label>
-            <input
-              v-model="form.city"
-              type="text"
-              :placeholder="t('contact.city_placeholder')"
-              class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-              :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.city }"
-              @input="clearFieldError('city')"
-            >
-            <p v-if="fieldErrors.city" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-              <span>⚠️</span> {{ fieldErrors.city }}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Webbadress / URL -->
+      <!-- Stad / Ort -->
       <div>
         <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
-          {{ t('contact.website_label') }}
+          {{ t('contact.city_label') }}
         </label>
         <input
-          v-model="form.website"
+          v-model="form.city"
           type="text"
-          :placeholder="t('contact.website_placeholder')"
+          :placeholder="t('contact.city_placeholder')"
           class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-          :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.website }"
-          @input="clearFieldError('website')"
+          :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.city }"
+          @input="clearFieldError('city')"
         >
-        <p v-if="fieldErrors.website" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-          <span>⚠️</span> {{ fieldErrors.website }}
+        <p v-if="fieldErrors.city" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+          <span>⚠️</span> {{ fieldErrors.city }}
         </p>
       </div>
 
@@ -314,6 +220,112 @@ const resetForm = () => {
         <p v-if="fieldErrors.message" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
           <span>⚠️</span> {{ fieldErrors.message }}
         </p>
+      </div>
+
+      <!-- Valfritt Accordion med extra uppgifter -->
+      <div
+        class="collapse collapse-arrow bg-base-200/60 dark:bg-black/40 border border-primary/25 rounded-xl"
+        :class="{ 'collapse-open': showMoreDetails || fieldErrors.phone || fieldErrors.venue || fieldErrors.streetAddress || fieldErrors.postalCode || fieldErrors.website }"
+      >
+        <input v-model="showMoreDetails" type="checkbox" aria-label="Visa fler detaljer">
+        <div class="collapse-title text-xs font-bold text-primary flex items-center gap-2 py-3 min-h-0">
+          <IconMapPin class="w-4 h-4 text-primary flex-shrink-0" />
+          <span>
+            {{
+              locale === 'en'
+                ? 'Optional details (phone, venue, address, website)'
+                : 'Valfria uppgifter (telefon, spelställe, adress, webbplats)'
+            }}
+          </span>
+        </div>
+        <div class="collapse-content space-y-3 pt-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+                {{ t('contact.phone_label') }}
+              </label>
+              <input
+                v-model="form.phone"
+                type="tel"
+                :placeholder="t('contact.phone_placeholder')"
+                class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.phone }"
+                @input="clearFieldError('phone')"
+              >
+              <p v-if="fieldErrors.phone" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span>⚠️</span> {{ fieldErrors.phone }}
+              </p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+                {{ t('contact.venue_label') }}
+              </label>
+              <input
+                v-model="form.venue"
+                type="text"
+                :placeholder="t('contact.venue_placeholder')"
+                class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.venue }"
+                @input="clearFieldError('venue')"
+              >
+              <p v-if="fieldErrors.venue" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span>⚠️</span> {{ fieldErrors.venue }}
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+                {{ t('contact.street_address_label') }}
+              </label>
+              <input
+                v-model="form.streetAddress"
+                type="text"
+                :placeholder="t('contact.street_address_placeholder')"
+                class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.streetAddress }"
+                @input="clearFieldError('streetAddress')"
+              >
+              <p v-if="fieldErrors.streetAddress" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span>⚠️</span> {{ fieldErrors.streetAddress }}
+              </p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+                {{ t('contact.postal_code_label') }}
+              </label>
+              <input
+                v-model="form.postalCode"
+                type="text"
+                :placeholder="t('contact.postal_code_placeholder')"
+                class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.postalCode }"
+                @input="clearFieldError('postalCode')"
+              >
+              <p v-if="fieldErrors.postalCode" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span>⚠️</span> {{ fieldErrors.postalCode }}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+              {{ t('contact.website_label') }}
+            </label>
+            <input
+              v-model="form.website"
+              type="text"
+              :placeholder="t('contact.website_placeholder')"
+              class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
+              :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.website }"
+              @input="clearFieldError('website')"
+            >
+            <p v-if="fieldErrors.website" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+              <span>⚠️</span> {{ fieldErrors.website }}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div class="aura aura-lg text-primary rounded-lg w-full">

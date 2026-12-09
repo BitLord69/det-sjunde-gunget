@@ -35,6 +35,11 @@ export async function sendDiscordWebhook(
   webhookUrl: string,
   options: DiscordNotificationOptions,
 ): Promise<{ success: boolean; error?: string }> {
+  if ((process.env.E2E_SKIP_DISCORD === '1' || process.env.E2E_SKIP_EMAIL === '1') && process.env.NODE_ENV !== 'production') {
+    console.log('[Discord] E2E skip active: skipping real Discord webhook dispatch.')
+    return { success: true }
+  }
+
   if (!webhookUrl || !webhookUrl.startsWith('https://discord.com/api/webhooks/')) {
     return { success: false, error: 'Ogiltig Discord Webhook URL' }
   }

@@ -83,6 +83,25 @@ const openEditMember = (m: any) => {
   })
 }
 
+const translateAllMissing = async () => {
+  const pairs: Array<{ source: string; target: () => string; set: (v: string) => void; key: string }> = [
+    { source: memberForm.role, target: () => memberForm.roleEn, set: v => { memberForm.roleEn = v }, key: 'roleEn' },
+    { source: memberForm.bioSv, target: () => memberForm.bioEn, set: v => { memberForm.bioEn = v }, key: 'bioEn' },
+    { source: memberForm.gearSv, target: () => memberForm.gearEn, set: v => { memberForm.gearEn = v }, key: 'gearEn' },
+    { source: memberForm.favoriteChord, target: () => memberForm.favoriteChordEn, set: v => { memberForm.favoriteChordEn = v }, key: 'favoriteChordEn' },
+    { source: memberForm.weaknessSv, target: () => memberForm.weaknessEn, set: v => { memberForm.weaknessEn = v }, key: 'weaknessEn' },
+    { source: memberForm.coffeeConsumption, target: () => memberForm.coffeeConsumptionEn, set: v => { memberForm.coffeeConsumptionEn = v }, key: 'coffeeConsumptionEn' },
+  ]
+  const missing = pairs.filter(p => p.source.trim() && !p.target().trim())
+  if (!missing.length) {
+    showToast('✓ Alla engelska fält är redan ifyllda!')
+    return
+  }
+  for (const item of missing) {
+    await translateField(item.source, item.set, item.key)
+  }
+}
+
 const saveMember = async () => {
   try {
     await $fetch('/api/admin/band', {
@@ -155,28 +174,45 @@ const saveMember = async () => {
             </div>
           </div>
 
-          <div>
+          <div class="sm:col-span-2 max-w-md">
             <label class="block text-xs font-bold text-secondary mb-1">Namn *</label>
             <input v-model="memberForm.name" type="text" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
-          <div class="hidden sm:block" />
+
+          <!-- Column Headers: Svenska | English -->
+          <div class="hidden sm:flex items-center justify-between pt-2 border-t border-primary/15">
+            <span class="text-xs font-mono font-bold uppercase tracking-wider text-primary">🇸🇪 Svenska</span>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-primary/15">
+            <span class="text-xs font-mono font-bold uppercase tracking-wider text-primary">🇬🇧 English</span>
+            <button
+              type="button"
+              class="btn btn-outline btn-primary btn-xs rounded-full font-bold gap-1 cursor-pointer"
+              @click="translateAllMissing"
+            >
+              <span>✨</span>
+              <span>Översätt alla tomma</span>
+            </button>
+          </div>
+
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Roll / instrument (Svenska) *</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Roll / instrument *</label>
+            </div>
             <input v-model="memberForm.role" type="text" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Role / instrument (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Role / instrument</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('roleEn') || !memberForm.role"
-                title="Översätt roll från svenska"
                 @click="translateField(memberForm.role, (res) => memberForm.roleEn = res, 'roleEn')"
               >
                 <span v-if="isFieldTranslating('roleEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <input v-model="memberForm.roleEn" type="text" placeholder="E.g. Vocals & harmonica" class="input input-bordered w-full bg-base-200 input-sm" >
@@ -184,22 +220,23 @@ const saveMember = async () => {
 
           <!-- Bilingual Bios -->
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Biografi (svenska)</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Biografi</label>
+            </div>
             <textarea v-model="memberForm.bioSv" rows="3" class="textarea textarea-bordered w-full bg-base-200 text-sm" />
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Biography (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Biography</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('bioEn') || !memberForm.bioSv"
-                title="Översätt biografi från svenska"
                 @click="translateField(memberForm.bioSv, (res) => memberForm.bioEn = res, 'bioEn')"
               >
                 <span v-if="isFieldTranslating('bioEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <textarea v-model="memberForm.bioEn" rows="3" placeholder="English presentation..." class="textarea textarea-bordered w-full bg-base-200 text-sm" />
@@ -207,22 +244,23 @@ const saveMember = async () => {
 
           <!-- Bilingual Gear -->
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Vapen / utrustning (svenska)</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Vapen / utrustning</label>
+            </div>
             <input v-model="memberForm.gearSv" type="text" placeholder="T.ex. Hohner Marine Band..." class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Gear / instruments (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Gear / instruments</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('gearEn') || !memberForm.gearSv"
-                title="Översätt utrustning från svenska"
                 @click="translateField(memberForm.gearSv, (res) => memberForm.gearEn = res, 'gearEn')"
               >
                 <span v-if="isFieldTranslating('gearEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <input v-model="memberForm.gearEn" type="text" placeholder="E.g. Fender Stratocaster 1968..." class="input input-bordered w-full bg-base-200 input-sm" >
@@ -230,64 +268,67 @@ const saveMember = async () => {
 
           <!-- Fun Band Lore -->
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Favoritackord (Svenska)</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Favoritackord</label>
+            </div>
             <input v-model="memberForm.favoriteChord" type="text" placeholder="T.ex. E7#9 (Hendrix-ackordet)" class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Favorite chord (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Favorite chord</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('favoriteChordEn') || !memberForm.favoriteChord"
-                title="Översätt favoritackord från svenska"
                 @click="translateField(memberForm.favoriteChord, (res) => memberForm.favoriteChordEn = res, 'favoriteChordEn')"
               >
                 <span v-if="isFieldTranslating('favoriteChordEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <input v-model="memberForm.favoriteChordEn" type="text" placeholder="E.g. Not fussy, as long as it sounds good :)" class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
           </div>
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Svaghet (Svenska)</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Svaghet</label>
+            </div>
             <input v-model="memberForm.weaknessSv" type="text" placeholder="T.ex. Skånska kanelbullar..." class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Weakness (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Weakness</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('weaknessEn') || !memberForm.weaknessSv"
-                title="Översätt svaghet från svenska"
                 @click="translateField(memberForm.weaknessSv, (res) => memberForm.weaknessEn = res, 'weaknessEn')"
               >
                 <span v-if="isFieldTranslating('weaknessEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <input v-model="memberForm.weaknessEn" type="text" placeholder="E.g. Always drops a stick during fast shuffles..." class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
           <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Kaffekonsumtion per rep (Svenska)</label>
+            <div class="h-7 flex items-center mb-1">
+              <label class="block text-xs font-bold text-secondary">Kaffekonsumtion per rep</label>
+            </div>
             <input v-model="memberForm.coffeeConsumption" type="text" placeholder="T.ex. 6 koppar bryggkaffe" class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
           <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-secondary">Coffee consumption (English)</label>
+            <div class="h-7 flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-bold text-secondary">Coffee consumption</label>
               <button
                 type="button"
-                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 p-1 h-auto text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 :disabled="isFieldTranslating('coffeeConsumptionEn') || !memberForm.coffeeConsumption"
-                title="Översätt kaffekonsumtion från svenska"
                 @click="translateField(memberForm.coffeeConsumption, (res) => memberForm.coffeeConsumptionEn = res, 'coffeeConsumptionEn')"
               >
                 <span v-if="isFieldTranslating('coffeeConsumptionEn')" class="loading loading-spinner loading-xs" />
                 <span v-else>✨</span>
-                <span>Översätt från svenska</span>
+                <span>Översätt</span>
               </button>
             </div>
             <input v-model="memberForm.coffeeConsumptionEn" type="text" placeholder="E.g. A whole pot during soundcheck" class="input input-bordered w-full bg-base-200 input-sm" >

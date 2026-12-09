@@ -109,11 +109,12 @@ export default defineEventHandler(async (event) => {
     ? recipientEmails.map((email) => ({ email, name: 'Det 7:e Gunget' }))
     : [{ email: bandEmail, name: 'Det 7:e Gunget' }]
 
+  const skipExternal = process.env.NODE_ENV !== 'production' && getRequestHeader(event, 'x-e2e-dry-run') === '1'
   const discordWebhookUrl = settingsMap.discord_webhook_url || process.env.DISCORD_WEBHOOK_URL || ''
   const discordNotifyBookings = settingsMap.discord_notify_bookings !== 'false'
 
-  // 2. Dispatch Discord Webhook Alert (if configured)
-  if (discordWebhookUrl && discordNotifyBookings) {
+  // 2. Dispatch Discord Webhook Alert (if configured and not an E2E dry-run)
+  if (!skipExternal && discordWebhookUrl && discordNotifyBookings) {
     try {
       await sendDiscordBookingAlert(
         discordWebhookUrl,
@@ -176,9 +177,7 @@ export default defineEventHandler(async (event) => {
     </div>
   `
 
-  const skipEmail = process.env.NODE_ENV !== 'production' && getRequestHeader(event, 'x-e2e-dry-run') === '1'
-
-  if (!skipEmail) {
+  if (!skipExternal) {
     try {
       await sendTransactionalEmail({
         to: bandRecipients,
@@ -218,7 +217,7 @@ export default defineEventHandler(async (event) => {
     </div>
   `
 
-  if (!skipEmail) {
+  if (!skipExternal) {
     await sendTransactionalEmail({
       to: [{ email, name }],
       replyTo: { email: bandEmail, name: 'Det 7:e Gunget' },

@@ -1,8 +1,10 @@
 import { asc, desc, eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { videos } from '../db/schema'
+import { ensureVideoTranslationColumns } from '../utils/videoColumns'
 
 export default defineEventHandler(async (event) => {
+  await ensureVideoTranslationColumns()
   const isAdminOrNoCache = getCookie(event, 'gunget_session') || getHeader(event, 'cache-control')?.includes('no-cache')
   if (isAdminOrNoCache) {
     setHeader(event, 'Cache-Control', 'no-store, no-cache, must-revalidate')

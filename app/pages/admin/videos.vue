@@ -11,6 +11,7 @@ useSeoMeta({
 })
 
 const { showToast } = useAdminToast()
+const { translateField, isFieldTranslating } = useTranslation()
 
 // Fetch videos and settings
 const { data: videosList, refresh: refreshVideos, pending: isLoadingVideos } = await useFetch<VideoItem[]>('/api/admin/videos', {
@@ -61,6 +62,7 @@ const form = reactive({
   youtubeId: '',
   title: '',
   description: '',
+  descriptionEn: '',
   thumbnailUrl: '',
   publishedAt: '',
   isActive: true,
@@ -71,12 +73,13 @@ const form = reactive({
 const isFormDirty = computed(() => {
   if (!isModalOpen.value) return false
   if (!editingVideo.value) {
-    return Boolean(form.url.trim() || form.title.trim() || form.description.trim())
+    return Boolean(form.url.trim() || form.title.trim() || form.description.trim() || form.descriptionEn.trim())
   }
   const orig = editingVideo.value
   return (
     form.title !== orig.title ||
     form.description !== (orig.description || '') ||
+    form.descriptionEn !== (orig.descriptionEn || '') ||
     form.url !== orig.url ||
     form.isActive !== orig.isActive ||
     form.sortOrder !== orig.sortOrder
@@ -90,6 +93,7 @@ const openAddModal = () => {
   form.youtubeId = ''
   form.title = ''
   form.description = ''
+  form.descriptionEn = ''
   form.thumbnailUrl = ''
   form.publishedAt = new Date().toISOString()
   form.isActive = true
@@ -105,6 +109,7 @@ const openEditModal = (video: VideoItem) => {
   form.youtubeId = video.youtubeId
   form.title = video.title
   form.description = video.description || ''
+  form.descriptionEn = video.descriptionEn || ''
   form.thumbnailUrl = video.thumbnailUrl || ''
   form.publishedAt = video.publishedAt ? new Date(video.publishedAt).toISOString() : new Date().toISOString()
   form.isActive = Boolean(video.isActive)
@@ -147,7 +152,13 @@ const toggleActive = async (video: VideoItem) => {
       body: {
         id: video.id,
         title: video.title,
+        description: video.description,
+        descriptionEn: video.descriptionEn,
         url: video.url,
+        youtubeId: video.youtubeId,
+        thumbnailUrl: video.thumbnailUrl,
+        publishedAt: video.publishedAt,
+        sortOrder: video.sortOrder,
         isActive: !video.isActive,
       },
     })
@@ -214,6 +225,7 @@ const filteredVideos = computed(() => {
     (v) =>
       v.title.toLowerCase().includes(query) ||
       (v.description && v.description.toLowerCase().includes(query)) ||
+      (v.descriptionEn && v.descriptionEn.toLowerCase().includes(query)) ||
       v.youtubeId.toLowerCase().includes(query),
   )
 })
@@ -455,7 +467,7 @@ const filteredVideos = computed(() => {
       class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       @click.self="closeModal"
     >
-      <div class="stage-card p-6 sm:p-8 rounded-3xl border border-primary/40 shadow-2xl max-w-lg w-full bg-base-100 space-y-5 my-8">
+      <div class="stage-card p-6 sm:p-8 rounded-3xl border border-primary/40 shadow-2xl max-w-2xl w-full bg-base-100 space-y-5 my-8">
         <div class="flex items-center justify-between border-b border-primary/20 pb-3">
           <h2 class="font-heading text-lg text-primary font-bold flex items-center gap-2">
             <span>{{ editingVideo ? '✏️ Redigera YouTube-video' : '➕ Lägg till YouTube-video' }}</span>
@@ -522,17 +534,44 @@ const filteredVideos = computed(() => {
             >
           </div>
 
-          <!-- Description -->
-          <div class="space-y-1">
-            <label class="block font-bold text-secondary">
-              Beskrivning / Notering (valfritt)
-            </label>
-            <textarea
-              v-model="form.description"
-              rows="3"
-              placeholder="Kort beskrivning eller text som visas i galleriet..."
-              class="textarea textarea-bordered text-xs w-full bg-base-200"
-            />
+          <!-- Description (SV & EN) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <div class="h-7 flex items-center mb-1">
+                <label class="block font-bold text-secondary">
+                  Beskrivning (Svenska, valfritt)
+                </label>
+              </div>
+              <textarea
+                v-model="form.description"
+                rows="3"
+                placeholder="Kort beskrivning som visas på videokortet..."
+                class="textarea textarea-bordered text-xs w-full bg-base-200"
+              />
+            </div>
+            <div>
+              <div class="h-7 flex items-center justify-between gap-2 mb-1">
+                <label class="block font-bold text-secondary">
+                  Description (English)
+                </label>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs text-primary hover:bg-primary/20 px-2 h-6 min-h-0 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  :disabled="isFieldTranslating('descriptionEn') || !form.description.trim()"
+                  @click="translateField(form.description, (res) => form.descriptionEn = res, 'descriptionEn')"
+                >
+                  <span v-if="isFieldTranslating('descriptionEn')" class="loading loading-spinner loading-xs" />
+                  <span v-else>✨</span>
+                  <span>Översätt</span>
+                </button>
+              </div>
+              <textarea
+                v-model="form.descriptionEn"
+                rows="3"
+                placeholder="Short English description shown on /en/videos..."
+                class="textarea textarea-bordered text-xs w-full bg-base-200"
+              />
+            </div>
           </div>
 
           <!-- Sort Order & Visibility Grid -->

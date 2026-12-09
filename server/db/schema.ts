@@ -368,6 +368,7 @@ export const videos = sqliteTable('videos', {
   youtubeId: text('youtube_id').notNull().unique(),
   title: text('title').notNull(),
   description: text('description'),
+  descriptionEn: text('description_en'),
   url: text('url').notNull(),
   thumbnailUrl: text('thumbnail_url'),
   publishedAt: integer('published_at', { mode: 'timestamp_ms' }),

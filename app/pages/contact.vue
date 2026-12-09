@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { contactEmail } = useSiteSettings()
 
@@ -133,13 +133,15 @@ useSeoMeta({
           </ul>
 
           <div class="pt-3 border-t border-primary/15 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <span class="text-[11px] text-base-content/60 font-medium">Scenplot, kanallista & pressfoton för arrangörer:</span>
+            <span class="text-[11px] text-base-content/60 font-medium">
+              {{ locale === 'en' ? 'Stage plot, input list & press photos for promoters:' : 'Scenplot, kanallista & pressfoton för arrangörer:' }}
+            </span>
             <NuxtLink
               :to="localePath('/epk')"
               class="group btn btn-xs sm:btn-sm btn-primary rounded-full font-bold px-4 inline-flex items-center gap-1.5 text-xs shadow self-start sm:self-auto"
             >
               <span>🎤</span>
-              <span>Presskit &amp; Rider (EPK)</span>
+              <span>{{ locale === 'en' ? 'Press Kit & Rider (EPK)' : 'Presskit & Rider (EPK)' }}</span>
               <SectionArrow />
             </NuxtLink>
           </div>

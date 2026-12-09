@@ -254,7 +254,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>🔗 Enkel länkning:</strong> Klistra in en YouTube-länk med automatisk hämtning av titel och miniatyr.</span>
+                <span><strong>🔗 Enkel länkning &amp; översättning:</strong> Klistra in en YouTube-länk med automatisk hämtning av titel och miniatyr, samt stöd för både svensk och engelsk beskrivning med AI-översättning.</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>

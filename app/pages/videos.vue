@@ -26,6 +26,9 @@ const closePlayer = () => {
   selectedVideo.value = null
 }
 
+const getVideoDescription = (video: VideoItem) =>
+  locale.value === 'en' && video.descriptionEn ? video.descriptionEn : video.description
+
 const searchQuery = ref('')
 const filteredVideos = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -33,7 +36,8 @@ const filteredVideos = computed(() => {
   return (videosList.value || []).filter(
     (v) =>
       v.title.toLowerCase().includes(query) ||
-      (v.description && v.description.toLowerCase().includes(query)),
+      (v.description && v.description.toLowerCase().includes(query)) ||
+      (v.descriptionEn && v.descriptionEn.toLowerCase().includes(query)),
   )
 })
 </script>
@@ -49,7 +53,7 @@ const filteredVideos = computed(() => {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="Sök bland videoklipp..."
+          :placeholder="locale === 'en' ? 'Search videos...' : 'Sök bland videoklipp...'"
           class="input input-bordered input-sm w-full bg-base-200/90 pl-9 text-xs rounded-full"
         >
         <span class="absolute left-3 top-2 text-xs opacity-50">🔍</span>
@@ -91,8 +95,8 @@ const filteredVideos = computed(() => {
             <h3 class="font-heading text-lg font-bold text-primary group-hover:text-secondary transition-colors line-clamp-2 leading-snug">
               {{ video.title }}
             </h3>
-            <p v-if="video.description" class="text-xs text-base-content/75 line-clamp-3 mt-2 leading-relaxed">
-              {{ video.description }}
+            <p v-if="getVideoDescription(video)" class="text-xs text-base-content/75 line-clamp-3 mt-2 leading-relaxed">
+              {{ getVideoDescription(video) }}
             </p>
           </div>
 
@@ -117,7 +121,9 @@ const filteredVideos = computed(() => {
       <span class="text-5xl block">🎬</span>
       <h3 class="font-heading text-xl font-bold text-primary">{{ t('videos.empty') }}</h3>
       <p class="text-xs sm:text-sm text-base-content/70">
-        Under tiden kan du kolla in hela vårt videobibliotek direkt på YouTube!
+        {{ locale === 'en'
+          ? 'In the meantime, check out our full video library directly on YouTube!'
+          : 'Under tiden kan du kolla in hela vårt videobibliotek direkt på YouTube!' }}
       </p>
       <div class="pt-2">
         <a
@@ -142,10 +148,15 @@ const filteredVideos = computed(() => {
             {{ t('videos.channel_sub_badge') }}
           </span>
           <h2 class="font-heading text-lg sm:text-xl text-primary font-bold">
-            Det 7:e Gunget på YouTube
+            {{ locale === 'en' ? 'Det 7:e Gunget on YouTube' : 'Det 7:e Gunget på YouTube' }}
           </h2>
           <p class="text-xs text-base-content/70">
-            Följ kanalen <code>@det7egunget</code> för de senaste klippen, låtutkasten och liveframträdandena.
+            <template v-if="locale === 'en'">
+              Follow <code>@det7egunget</code> for the latest clips, song demos, and live performances.
+            </template>
+            <template v-else>
+              Följ kanalen <code>@det7egunget</code> för de senaste klippen, låtutkasten och liveframträdandena.
+            </template>
           </p>
         </div>
       </div>
@@ -200,8 +211,8 @@ const filteredVideos = computed(() => {
 
         <!-- Description & Links -->
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 text-xs text-base-content/80">
-          <p v-if="selectedVideo.description" class="leading-relaxed text-xs sm:text-sm text-base-content/80 max-w-2xl whitespace-pre-line">
-            {{ selectedVideo.description }}
+          <p v-if="getVideoDescription(selectedVideo)" class="leading-relaxed text-xs sm:text-sm text-base-content/80 max-w-2xl whitespace-pre-line">
+            {{ getVideoDescription(selectedVideo) }}
           </p>
           <div class="flex items-center gap-3 flex-shrink-0 self-end sm:self-center">
             <a

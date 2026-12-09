@@ -118,7 +118,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>📱 Social delning &amp; AI-översättning:</strong> Ladda upp omslagsbild direkt, översätt SV → EN med ett klick och korsposta till Facebook &amp; Instagram.</span>
+                <span><strong>🔗 Automatiska länkar &amp; delning:</strong> Webbadresser (<code>https://...</code>) och <code>[länktext](url)</code> i brödtexten blir klickbara hyperlänkar på <code>/news</code>. Ladda upp bild direkt, AI-översätt SV → EN och korsposta till Facebook &amp; Instagram.</span>
               </li>
             </ul>
           </div>

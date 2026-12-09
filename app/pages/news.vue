@@ -366,8 +366,17 @@ onBeforeUnmount(() => {
                   {{ getNewsTitle(post, locale) }}
                 </h3>
 
-                <p class="text-sm text-base-content/85 leading-relaxed whitespace-pre-line flex-1">
-                  {{ getNewsBody(post, locale) }}
+                <p class="text-sm text-base-content/85 leading-relaxed whitespace-pre-line flex-1 break-words">
+                  <template v-for="(seg, sIdx) in parseNewsBodySegments(getNewsBody(post, locale))" :key="sIdx">
+                    <a
+                      v-if="seg.type === 'link'"
+                      :href="seg.href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="link link-primary underline decoration-primary/60 hover:decoration-primary font-medium break-all"
+                    >{{ seg.label }}</a>
+                    <template v-else>{{ seg.text }}</template>
+                  </template>
                 </p>
               </div>
             </article>

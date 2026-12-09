@@ -1,26 +1,21 @@
 ---
 name: swedish-recap
-description: Generates clean, well-formatted Swedish session recaps, outstanding task lists, and idea reviews inside raw copyable markdown codeblocks. Trigger whenever the user asks for a recap, summary, sammanfattning, genomgång, or status update.
+description: Generates clean, Discord-ready Swedish session recaps for bandmates. Trigger whenever the user asks for a recap, summary, sammanfattning, genomgång, or status update.
 ---
 
 # Swedish Recap & Summary Skill
 
 ## Instructions
-When the user asks for a recap, summary, sammanfattning, status update, or review of ideas:
+When the user asks for a recap, summary, sammanfattning, or status update:
 
-1. **Language:** Always write the response in **Swedish**.
-2. **Discord-friendly Length (Default):** Keep recaps concise, non-technical (aimed at band members), and **strictly under 1,900 characters** so they paste cleanly into Discord as formatted Markdown without turning into a `message.txt` file (unless the user explicitly asks for a full detailed/technical recap).
-3. **Format:** Output the entire recap within a single fenced codeblock with the language identifier `markdown`:
-   ````markdown
-   # 🎸 Sessionssammanfattning — Det 7:e Gunget
-
-   ## 1. Genomfört arbete
-   ...
-
-   ## 2. Kvarstående uppgifter (To-Do)
-   ...
-
-   ## 3. Nya idéer (Kräver godkännande innan dokumentation)
-   ...
-   ````
-4. **Idea Handling:** Never automatically write new ideas into `band-website-spec_1.md` until the user has explicitly OK'd them in the conversation.
+1. **Language & Tone:** Always write in **Swedish**, keeping the tone casual, upbeat, and concise — written for bandmates rather than developers (no git/terminal command boilerplate or `file:///` links).
+2. **Discord-ready Length:** Keep the entire response **strictly under 1,900 characters** so Discord does not convert it into a `message.txt` attachment.
+3. **Strict Discord Markdown Rules:**
+   - Use ONLY Discord-supported Markdown: `#` and `##` headings, `**bold**`, `*italics*`, `-` bullet lists, and numbered lists.
+   - NEVER use Markdown tables (`| --- |`), horizontal rules (`---`), or code blocks around the whole post (unless the user explicitly asks for a raw codeblock).
+   - Wrap any URLs in `<...>` (e.g. `<https://sjundegunget.se/gallery>`) so Discord doesn't generate huge link embeds.
+4. **Structure (3 short sections):**
+   - `# 🎸 Det 7:e Gunget — Nytt på sajten` + a 1–2 sentence TL;DR of what changed.
+   - `## Vad som är nytt / fixat` (3–5 short bullet points highlighting visible improvements).
+   - `## Värt att testa` (1–2 quick things for the band to click around and test).
+5. **Idea Handling:** Never automatically write new ideas into `band-website-spec_1.md` until the user has explicitly OK'd them in the conversation.

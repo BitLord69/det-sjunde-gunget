@@ -62,6 +62,7 @@ export const ADMIN_HELP_TOPICS: Record<AdminHelpTopicKey, AdminHelpTopic> = {
     bullets: [
       'Fyll i det svenska fältet först och klicka på knappen så fylls det engelska fältet i.',
       'Du kan fritt justera översättningen manuellt innan du sparar.',
+      'Texten skickas externt till Google Gemini (eller MyMemory som reserv för korta texter). Om översättningen misslyckas lämnas befintlig text orörd.',
     ],
     sectionId: 'sec-admin',
     sectionLabel: 'Admin-kontrollrummet',

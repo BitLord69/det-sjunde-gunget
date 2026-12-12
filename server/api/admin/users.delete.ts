@@ -25,19 +25,20 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Guard: Cannot delete if only 1 admin remains
-  const allAdmins = await db.select().from(admins)
-  if (allAdmins.length <= 1) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Bad Request',
-      message: 'Det måste finnas minst en administratör kvar i systemet',
-    })
-  }
+  // Atomically guard against removing the final administrator and clean up sessions
+  await db.transaction(async (tx) => {
+    const allAdmins = await tx.select({ id: admins.id }).from(admins)
+    if (allAdmins.length <= 1) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Bad Request',
+        message: 'Det måste finnas minst en administratör kvar i systemet',
+      })
+    }
 
-  // Clean up sessions and remove admin
-  await db.delete(adminSessions).where(eq(adminSessions.userId, idToDelete))
-  await db.delete(admins).where(eq(admins.id, idToDelete))
+    await tx.delete(adminSessions).where(eq(adminSessions.userId, idToDelete))
+    await tx.delete(admins).where(eq(admins.id, idToDelete))
+  })
 
   return {
     success: true,

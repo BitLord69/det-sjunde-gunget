@@ -118,9 +118,14 @@ const songForm = reactive({
   postToSocials: false,
 })
 
+const { isDirty: isSongDirty, markClean: markSongClean } = useFormDirty(
+  () => songForm,
+  computed(() => editingSong.value !== null),
+)
+
 const openAddSong = () => {
-  if (editingSong.value !== null) {
-    const ok = confirm('⚠️ Du har redan ett öppet låtformulär med eventuellt osparade ändringar.\n\nVill du avbryta och skapa en ny låt istället?')
+  if (isSongDirty.value) {
+    const ok = confirm('⚠️ Du har osparade ändringar i låtformuläret.\n\nVill du avbryta och skapa en ny låt istället?')
     if (!ok) return
   }
   songForm.id = ''
@@ -140,6 +145,7 @@ const openAddSong = () => {
   songForm.chords = ''
   songForm.postToSocials = false
   selectedSongTags.value = availableSongTags.value.map((t) => t.tag)
+  markSongClean()
   editingSong.value = 'new'
   nextTick(() => {
     if (import.meta.client) {
@@ -149,8 +155,8 @@ const openAddSong = () => {
 }
 
 const openEditSong = (s: Song) => {
-  if (editingSong.value !== null && editingSong.value !== s.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet låtformulär med eventuellt osparade ändringar.\n\nVill du avbryta och redigera denna låt istället?')
+  if (isSongDirty.value && editingSong.value !== s.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i låtformuläret.\n\nVill du avbryta och redigera denna låt istället?')
     if (!ok) return
   }
   songForm.id = s.id
@@ -170,6 +176,7 @@ const openEditSong = (s: Song) => {
   songForm.chords = s.chords || ''
   songForm.postToSocials = false
   selectedSongTags.value = availableSongTags.value.map((t) => t.tag)
+  markSongClean()
   editingSong.value = s.id
   nextTick(() => {
     if (import.meta.client) {
@@ -476,7 +483,7 @@ const sortedSongs = computed(() => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="editingSong !== null" @discard="editingSong = null" />
+    <AdminNavBar :dirty="isSongDirty" @discard="editingSong = null" />
 
     <!-- SONGS & JUKEBOX -->
     <div class="space-y-6">
@@ -497,7 +504,7 @@ const sortedSongs = computed(() => {
             <h3 class="font-heading text-xl text-primary font-bold">
               {{ editingSong === 'new' ? 'Lägg till ny låt' : 'Redigera låt' }}
             </h3>
-            <span class="badge badge-warning badge-sm font-bold animate-pulse">
+            <span v-if="isSongDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
               ⚠️ Osparade ändringar
             </span>
           </div>

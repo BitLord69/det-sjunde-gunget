@@ -7,7 +7,7 @@ import { epkDocuments, galleryItems, siteSettings } from '../../db/schema'
 import { recordPublicAnalyticsEvent } from '../../utils/analytics'
 
 export default defineEventHandler(async (event) => {
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'epk-zip',
     maxRequests: 8,
     windowMs: 10 * 60 * 1000,

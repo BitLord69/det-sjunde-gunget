@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db, tursoClient } from '../db/client'
 import { adminAccounts, admins } from '../db/schema'
-import { createAdminSession, ensureAdminAccountsTable, getAdminFromSession } from './auth'
+import { createAdminSession, getAdminFromSession } from './auth'
 
 export type SocialProvider = 'google' | 'github' | 'facebook'
 type SocialAction = 'login' | 'connect'
@@ -15,19 +15,11 @@ const STATE_SECONDS = 10 * 60
 const cookieName = (provider: SocialProvider) => `gunget_oauth_${provider}`
 const digest = (value: string) => crypto.createHash('sha256').update(value).digest('hex')
 
-async function ensureStateTable() {
-  await tursoClient.execute(`CREATE TABLE IF NOT EXISTS admin_oauth_states (
-    state_hash TEXT PRIMARY KEY, provider TEXT NOT NULL, action TEXT NOT NULL,
-    admin_id TEXT, session_hash TEXT, expires_at INTEGER NOT NULL
-  )`)
-}
-
 export async function beginSocialAuth(event: H3Event, provider: SocialProvider, action: SocialAction): Promise<string | null> {
   const admin = action === 'connect' ? await getAdminFromSession(event) : null
   const session = action === 'connect' ? getCookie(event, 'gunget_session') : undefined
   if (action === 'connect' && (!admin || !session)) return null
 
-  await ensureStateTable()
   await tursoClient.execute({ sql: 'DELETE FROM admin_oauth_states WHERE expires_at <= ?', args: [Date.now()] })
   const state = crypto.randomBytes(32).toString('hex')
   await tursoClient.execute({
@@ -45,7 +37,6 @@ export async function consumeSocialState(event: H3Event, provider: SocialProvide
   deleteCookie(event, cookieName(provider), { path: '/', secure: process.env.NODE_ENV === 'production', httpOnly: true, sameSite: 'lax' })
   if (typeof state !== 'string' || !/^[a-f0-9]{64}$/.test(state) || !cookie || cookie !== state) return null
 
-  await ensureStateTable()
   // DELETE ... RETURNING consumes the nonce atomically, including across serverless instances.
   const result = await tursoClient.execute({
     sql: 'DELETE FROM admin_oauth_states WHERE state_hash = ? AND provider = ? AND expires_at > ? RETURNING action, admin_id, session_hash',
@@ -65,7 +56,6 @@ export async function consumeSocialState(event: H3Event, provider: SocialProvide
 
 export async function completeSocialAuth(event: H3Event, provider: SocialProvider, state: SocialState, identity: SocialIdentity) {
   if (!identity.providerAccountId) throw new Error('Missing provider account ID')
-  await ensureAdminAccountsTable()
 
   if (state.action === 'connect') {
     // Recheck the initiating session after the provider round trip and before writing.
@@ -75,9 +65,7 @@ export async function completeSocialAuth(event: H3Event, provider: SocialProvide
       return sendRedirect(event, '/admin/login?error=social_session_expired')
     }
 
-    // Fail closed on legacy duplicates; these indexes also prevent concurrent linking races.
-    await tursoClient.execute('CREATE UNIQUE INDEX IF NOT EXISTS admin_accounts_provider_identity_unique ON admin_accounts(provider, provider_account_id)')
-    await tursoClient.execute('CREATE UNIQUE INDEX IF NOT EXISTS admin_accounts_admin_provider_unique ON admin_accounts(admin_id, provider)')
+    // Unique indexes on admin_accounts (managed by migrations) prevent concurrent linking races.
     const existing = await db.select().from(adminAccounts).where(and(eq(adminAccounts.provider, provider), eq(adminAccounts.providerAccountId, identity.providerAccountId))).limit(1)
     if (existing[0] && existing[0].adminId !== admin.id) return sendRedirect(event, '/admin/profile?error=social_conflict')
     const current = await db.select().from(adminAccounts).where(and(eq(adminAccounts.provider, provider), eq(adminAccounts.adminId, admin.id))).limit(1)

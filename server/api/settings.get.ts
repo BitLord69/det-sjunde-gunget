@@ -1,13 +1,8 @@
 import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
+import { applyPublicCacheHeader } from '../utils/publicApi'
 
 export default defineEventHandler(async (event) => {
-  const isAdminOrNoCache = getCookie(event, 'gunget_session') || getHeader(event, 'cache-control')?.includes('no-cache')
-  if (isAdminOrNoCache) {
-    setHeader(event, 'Cache-Control', 'no-store, no-cache, must-revalidate')
-  } else {
-    setHeader(event, 'Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
-  }
   try {
     const list = await db.select().from(siteSettings)
     const map: Record<string, string> = {}
@@ -17,6 +12,8 @@ export default defineEventHandler(async (event) => {
 
     const rawContactEmail = map.notification_email || process.env.BREVO_CONTACT_EMAIL || 'info@det7egunget.se'
     const contactEmail = rawContactEmail.split(/[,;]/)[0]?.trim() || 'info@det7egunget.se'
+
+    applyPublicCacheHeader(event)
 
     return {
       contactEmail,
@@ -31,8 +28,10 @@ export default defineEventHandler(async (event) => {
         landing_merch_count: map.landing_merch_count || '4',
       },
     }
-  } catch {
-    // Graceful fallback if table is not yet queryable
+  } catch (err: unknown) {
+    // Never cache degraded fallback settings publicly
+    setResponseHeader(event, 'Cache-Control', 'no-store')
+    console.error('[settings.get] Error fetching site_settings:', err)
     return {
       contactEmail: 'info@det7egunget.se',
       newsletterEnabled: false,
@@ -40,6 +39,7 @@ export default defineEventHandler(async (event) => {
       landingMerchCount: 4,
       lastMerchSync: null,
       settings: {},
+      degraded: true,
     }
   }
 })

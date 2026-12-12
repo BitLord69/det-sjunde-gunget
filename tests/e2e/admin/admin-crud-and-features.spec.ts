@@ -60,6 +60,13 @@ test.describe('Admin-kontrollrummet — CRUD, Modalstudior, Hjälp-tooltips & Fo
     // 1. Testa formulärskyddet
     await page.locator('button:has-text("+ Nytt gig")').click()
     await expect(page.locator('text=Lägg till nytt gig')).toBeVisible()
+    // Ska INTE vara dirty bara av att öppna formuläret
+    await expect(page.locator('text=Osparade ändringar')).toBeHidden()
+
+    // Gör en faktisk ändring -> nu ska dirty-flaggan slå till
+    await page.fill('input[placeholder*="Kulturhuset Svängen"]', TEST_GIG_VENUE)
+    await page.fill('input[placeholder*="Ängelholm"]', 'Ängelholm')
+    await expect(page.locator('text=Osparade ändringar')).toBeVisible()
 
     // Klicka "Låtar" i menyn -> modal för osparade ändringar måste visas
     await page.locator('nav button:has-text("Låtar")').click()
@@ -73,14 +80,13 @@ test.describe('Admin-kontrollrummet — CRUD, Modalstudior, Hjälp-tooltips & Fo
     await expect(page.locator('text=Lägg till nytt gig')).toBeVisible()
 
     // Spara nytt gig
-    await page.fill('input[placeholder*="Kulturhuset Svängen"]', TEST_GIG_VENUE)
-    await page.fill('input[placeholder*="Ängelholm"]', 'Ängelholm')
     await page.locator('button:has-text("Spara gig")').click()
 
     await expect(page.locator(`text=${TEST_GIG_VENUE}`).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 })
 
-    // Testa discard (lämna formulär) efter att ha öppnat nytt igen
+    // Testa discard (lämna formulär) efter att ha öppnat nytt igen och skrivit något
     await page.locator('button:has-text("+ Nytt gig")').click()
+    await page.fill('input[placeholder*="Kulturhuset Svängen"]', 'Utkast som slängs')
     await page.locator('nav button:has-text("Låtar")').click()
     await expect(dirtyDialog).toBeVisible()
     await dirtyDialog.locator('button:has-text("Ja, lämna formuläret")').click()

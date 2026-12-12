@@ -85,9 +85,14 @@ const toggleGigTag = (tag: string) => {
   }
 }
 
+const { isDirty: isGigDirty, markClean: markGigClean } = useFormDirty(
+  () => gigForm,
+  computed(() => editingGig.value !== null),
+)
+
 const openAddGig = () => {
-  if (editingGig.value !== null) {
-    const ok = confirm('⚠️ Du har redan ett öppet gigformulär.\n\nVill du avbryta och skapa ett nytt gig istället?')
+  if (isGigDirty.value) {
+    const ok = confirm('⚠️ Du har osparade ändringar i gigformuläret.\n\nVill du avbryta och skapa ett nytt gig istället?')
     if (!ok) return
   }
   gigForm.id = ''
@@ -102,6 +107,7 @@ const openAddGig = () => {
   gigForm.postToSocials = false
   gigForm.setlistTracks = []
   selectedGigTags.value = availableGigTags.value.map((t) => t.tag)
+  markGigClean()
   editingGig.value = 'new'
   nextTick(() => {
     if (import.meta.client) {
@@ -111,8 +117,8 @@ const openAddGig = () => {
 }
 
 const openEditGig = (gig: any) => {
-  if (editingGig.value !== null && editingGig.value !== gig.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet gigformulär.\n\nVill du avbryta och redigera detta gig istället?')
+  if (isGigDirty.value && editingGig.value !== gig.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i gigformuläret.\n\nVill du avbryta och redigera detta gig istället?')
     if (!ok) return
   }
   const d = new Date(gig.date)
@@ -137,6 +143,7 @@ const openEditGig = (gig: any) => {
     gigForm.setlistTracks = []
   }
   selectedGigTags.value = availableGigTags.value.map((t) => t.tag)
+  markGigClean()
   editingGig.value = gig.id
   nextTick(() => {
     if (import.meta.client) {
@@ -332,7 +339,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="editingGig !== null" @discard="editingGig = null" />
+    <AdminNavBar :dirty="isGigDirty" @discard="editingGig = null" />
 
     <!-- GIGS MANAGER -->
     <div class="space-y-6">
@@ -357,7 +364,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
           <h3 class="font-heading text-xl text-primary font-bold">
             {{ editingGig === 'new' ? 'Lägg till nytt gig' : 'Redigera gig' }}
           </h3>
-          <span class="badge badge-warning badge-sm font-bold animate-pulse">
+          <span v-if="isGigDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
             ⚠️ Osparade ändringar
           </span>
         </div>

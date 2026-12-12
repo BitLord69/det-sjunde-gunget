@@ -42,7 +42,10 @@ try {
   assert.equal(profile.user.name, 'Updated')
   console.log('PASS före migrering: autentisering, profil, standard och tydligt sparfel')
 
-  const migration = await readFile(new URL('../server/db/manual-migrations/001-admin-home-preferences.sql', import.meta.url), 'utf8')
+  const consolidatedSql = await readFile(new URL('../server/db/migrations/0001_consolidate_schema_hardening.sql', import.meta.url), 'utf8')
+  const migrationMatch = consolidatedSql.match(/CREATE TABLE (?:IF NOT EXISTS )?`admin_home_preferences`[\s\S]*?;\s*/i)
+  assert.ok(migrationMatch, 'admin_home_preferences definition missing from 0001_consolidate_schema_hardening.sql')
+  const migration = migrationMatch[0]
   await tursoClient.executeMultiple(migration)
   await tursoClient.executeMultiple(migration)
   assert.deepEqual(await getHome(old), { homePath: '/admin/songs', available: true })

@@ -216,9 +216,14 @@ watch(() => galForm.isEpk, async (isEpk) => {
 })
 
 // ---------------- GALLERY CRUD ACTIONS ----------------
+const { isDirty: isGalDirty, markClean: markGalClean } = useFormDirty(
+  () => galForm,
+  computed(() => editingGal.value !== null),
+)
+
 const openAddGal = () => {
-  if (editingGal.value !== null) {
-    const ok = confirm('⚠️ Du har redan ett öppet galleriformulär.\n\nVill du avbryta och ladda upp en ny bild istället?')
+  if (isGalDirty.value) {
+    const ok = confirm('⚠️ Du har osparade ändringar i galleriformuläret.\n\nVill du avbryta och ladda upp en ny bild istället?')
     if (!ok) return
   }
   galForm.id = ''
@@ -237,6 +242,7 @@ const openAddGal = () => {
   galForm.showOnBandPage = activeFilter.value === 'band'
   galForm.postToSocials = false
   selectedGalTags.value = availableGalTags.value.map((t) => t.tag)
+  markGalClean()
   editingGal.value = 'new'
   nextTick(() => {
     if (import.meta.client) {
@@ -246,8 +252,8 @@ const openAddGal = () => {
 }
 
 const openEditGal = (g: any) => {
-  if (editingGal.value !== null && editingGal.value !== g.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet galleriformulär.\n\nVill du avbryta och redigera denna bild istället?')
+  if (isGalDirty.value && editingGal.value !== g.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i galleriformuläret.\n\nVill du avbryta och redigera denna bild istället?')
     if (!ok) return
   }
   galForm.id = g.id
@@ -266,6 +272,7 @@ const openEditGal = (g: any) => {
   galForm.showOnBandPage = Boolean(g.showOnBandPage)
   galForm.postToSocials = false
   selectedGalTags.value = availableGalTags.value.map((t) => t.tag)
+  markGalClean()
   editingGal.value = g.id
   nextTick(() => {
     if (import.meta.client) {
@@ -354,7 +361,7 @@ const deleteGalleryItem = async (id: string) => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="editingGal !== null" @discard="editingGal = null" />
+    <AdminNavBar :dirty="isGalDirty" @discard="editingGal = null" />
 
     <!-- GALLERY & FAN CENTRAL MANAGER -->
     <div class="space-y-6">
@@ -436,7 +443,7 @@ const deleteGalleryItem = async (id: string) => {
           <h3 class="font-heading text-xl text-primary font-bold">
             {{ editingGal === 'new' ? 'Lägg till ny bild' : 'Redigera bild' }}
           </h3>
-          <span class="badge badge-warning badge-sm font-bold animate-pulse">
+          <span v-if="isGalDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
             ⚠️ Osparade ändringar
           </span>
         </div>

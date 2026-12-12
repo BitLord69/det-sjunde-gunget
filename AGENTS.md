@@ -9,3 +9,39 @@
 6. **/prestanda Command Integration:** Whenever the user invokes `/prestanda` or asks for a performance, architecture, security, or quality check, follow the `prestanda` skill protocol to conduct a thorough four-pillar audit (Modularity, Code Quality, Security, Performance) and present the results in a copyable markdown codeblock without making any code modifications prior to explicit user approval.
 7. **Always Assume Production Environment:** Always assume that tests, uploads, behaviors, and user reports refer to the live production environment (Vercel) unless the user explicitly states otherwise.
 
+## Temporary and One-Off Script Lifecycle
+Temporary scripts created for a specific one-time operation MUST be removed from the active project after successful execution and verification of their intended result.
+
+This includes:
+- One-off database seed scripts
+- Temporary content population scripts
+- One-off data correction scripts
+- Completed data backfills
+- Temporary administrative maintenance scripts
+- One-off bulk updates
+- Temporary conversion scripts
+- Temporary diagnostic scripts created for a specific investigation
+
+When creating a temporary script:
+1. Clearly identify it as temporary.
+2. Keep it separate from permanent operational utilities.
+3. Document its specific purpose.
+4. Avoid adding permanent package commands unless required.
+5. Respect existing authorization requirements before execution.
+6. Verify that execution completed successfully.
+7. Verify that the intended result was achieved.
+8. Remove the temporary script after successful verification.
+9. Remove associated temporary package commands.
+10. Remove obsolete imports and references.
+11. Confirm cleanup in the final implementation report.
+
+Safety & retention rules:
+- Do NOT automatically delete a script following failed execution, partial execution, or an unverified result.
+- If execution requires a future production operation, retain the script until that operation has been explicitly authorized, completed, and verified, or until it is superseded by a supported permanent mechanism.
+- A requirement to clean up temporary scripts does not itself authorize production execution.
+- Do NOT treat the following as disposable temporary scripts: required version-controlled database migrations, migration journals, migration snapshots, supported database management utilities, backup and recovery utilities, repeatable automated test fixtures, recurring synchronization jobs, or permanent administrative tooling.
+- Do NOT retain obsolete temporary scripts merely for historical reference (Git history preserves committed history).
+- NEVER delete application data, database files, backups, or media assets as part of temporary script cleanup.
+- The final report for every relevant future assignment MUST state whether temporary scripts were created, executed, verified, removed, or intentionally retained.
+
+

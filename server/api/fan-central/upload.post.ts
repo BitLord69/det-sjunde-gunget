@@ -10,7 +10,7 @@ import { sendDiscordFanPhotoAlert } from '../../utils/discord'
 
 export default defineEventHandler(async (event) => {
   // Rate limiting: Maximum 5 fan photo uploads per 10 minutes per IP
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'fan-upload',
     maxRequests: 5,
     windowMs: 10 * 60 * 1000,

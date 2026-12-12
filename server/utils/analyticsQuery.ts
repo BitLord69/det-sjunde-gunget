@@ -1,7 +1,6 @@
 import { desc, gte } from 'drizzle-orm'
 import { db } from '../db/client'
 import { analyticsEvents, gigs } from '../db/schema'
-import { ensureAnalyticsTable } from './analytics'
 
 export const PAGE_LABELS: Record<string, string> = {
   '/': 'Hem (Startsidan)',
@@ -66,8 +65,6 @@ export function getCountryPlainLabel(code?: string | null): string {
 }
 
 export async function getAnalyticsDashboardData(rawRange: string = '7d') {
-  await ensureAnalyticsTable()
-
   const validRanges = ['today', '7d', '30d', '90d', 'all']
   const rangeParam = validRanges.includes(rawRange) ? rawRange : '7d'
 

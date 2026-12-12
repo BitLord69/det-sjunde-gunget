@@ -12,7 +12,7 @@ const newsletterSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   // Rate limiting: Maximum 5 newsletter subscriptions per 10 minutes per IP
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'newsletter',
     maxRequests: 5,
     windowMs: 10 * 60 * 1000,

@@ -75,6 +75,13 @@ const closeModal = () => {
   emit('update:modelValue', false)
 }
 
+const dialogRef = ref<HTMLElement | null>(null)
+const isModalOpen = computed(() => props.modelValue)
+
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: closeModal,
+})
+
 const toggleTapSyncPlay = () => {
   if (!tapSyncAudioRef.value) return
   if (tapSyncAudioRef.value.paused) {
@@ -193,6 +200,11 @@ onUnmounted(() => {
 <template>
   <div
     v-if="modelValue"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Synka låttext: ${title}`"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-hidden"
   >
     <div class="stage-card max-w-2xl w-full max-h-[94vh] flex flex-col rounded-3xl border-2 border-primary/40 shadow-2xl bg-base-100 relative overflow-hidden">

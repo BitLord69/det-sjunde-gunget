@@ -9,7 +9,7 @@ const unsubscribeSchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'newsletter-unsubscribe',
     maxRequests: 10,
     windowMs: 10 * 60 * 1000,

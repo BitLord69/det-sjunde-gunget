@@ -1,13 +1,13 @@
 import crypto from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
-import { db, tursoClient } from '../../db/client'
+import { db } from '../../db/client'
 import { admins, verification } from '../../db/schema'
 import { sendTransactionalEmail } from '../../utils/brevo'
 
 export default defineEventHandler(async (event) => {
   // Rate limiting: Maximum 3 password reset requests per 15 minutes per IP
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'forgot-password',
     maxRequests: 3,
     windowMs: 15 * 60 * 1000,
@@ -23,22 +23,6 @@ export default defineEventHandler(async (event) => {
       statusMessage: 'Bad Request',
       message: 'Vänligen ange din e-postadress',
     })
-  }
-
-  // Ensure verification table exists
-  try {
-    await tursoClient.execute(`
-      CREATE TABLE IF NOT EXISTS verification (
-        id TEXT PRIMARY KEY,
-        identifier TEXT NOT NULL,
-        value TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
-        updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
-      )
-    `)
-  } catch {
-    // Ignore if table exists
   }
 
   // Find admin user
@@ -116,7 +100,9 @@ export default defineEventHandler(async (event) => {
     </div>
   `
 
-  console.log(`[Auth] Password reset link for ${email}: ${resetUrl}`)
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[Auth] Password reset link for ${email}: ${resetUrl}`)
+  }
 
   // Send transactional email
   await sendTransactionalEmail({

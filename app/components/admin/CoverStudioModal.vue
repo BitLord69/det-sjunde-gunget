@@ -18,6 +18,13 @@ const emit = defineEmits<{
 
 const { isUploading, uploadAdminFile } = useAdminUpload()
 
+const dialogRef = ref<HTMLElement | null>(null)
+const isStudioOpen = computed(() => props.modelValue)
+
+useModalFocusTrap(isStudioOpen, dialogRef, {
+  onClose: () => emit('update:modelValue', false),
+})
+
 const bandPhotosList = BAND_PHOTOSHOOT_LIST
 
 const isGeneratingCover = ref(false)
@@ -375,6 +382,11 @@ const applyGeneratedCover = async () => {
   <!-- VINTAGE VINYL & AI COVER STUDIO MODAL -->
   <div
     v-if="modelValue"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Cover Studio"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-hidden"
   >
     <div class="stage-card max-w-5xl w-full max-h-[94vh] flex flex-col rounded-3xl border-2 border-primary/40 shadow-2xl bg-base-100 relative overflow-hidden">

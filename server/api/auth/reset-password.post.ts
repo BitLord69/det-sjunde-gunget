@@ -4,7 +4,7 @@ import { admins, adminSessions, verification } from '../../db/schema'
 import { createAdminSession, generateSalt, hashPassword } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'reset-password',
     maxRequests: 8,
     windowMs: 10 * 60 * 1000,

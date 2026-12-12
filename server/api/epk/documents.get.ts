@@ -1,12 +1,18 @@
 import { asc, desc, eq } from 'drizzle-orm'
 import { db } from '../../db/client'
 import { epkDocuments } from '../../db/schema'
+import { handlePublicRead } from '../../utils/publicApi'
 
-export default defineEventHandler(async (event) => {
-  setResponseHeader(event, 'Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
-  return await db
-    .select()
-    .from(epkDocuments)
-    .where(eq(epkDocuments.isActive, true))
-    .orderBy(asc(epkDocuments.sortOrder), desc(epkDocuments.createdAt))
-})
+export default defineEventHandler((event) =>
+  handlePublicRead(
+    event,
+    'epk/documents.get',
+    () =>
+      db
+        .select()
+        .from(epkDocuments)
+        .where(eq(epkDocuments.isActive, true))
+        .orderBy(asc(epkDocuments.sortOrder), desc(epkDocuments.createdAt)),
+    { errorMessage: 'Kunde inte hämta EPK-dokument just nu. Försök igen om en stund.' },
+  ),
+)

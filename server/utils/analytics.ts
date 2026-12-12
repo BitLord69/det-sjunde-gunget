@@ -2,44 +2,8 @@ import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { getCookie, getRequestHeader, getRequestIP } from 'h3'
 import { nanoid } from 'nanoid'
-import { db, tursoClient } from '../db/client'
+import { db } from '../db/client'
 import { analyticsEvents } from '../db/schema'
-
-let tableInitialized = false
-
-export async function ensureAnalyticsTable() {
-  if (tableInitialized) return
-  try {
-    await tursoClient.execute(`
-      CREATE TABLE IF NOT EXISTS analytics_events (
-        id text PRIMARY KEY NOT NULL,
-        event_type text DEFAULT 'pageview' NOT NULL,
-        path text DEFAULT '/' NOT NULL,
-        visitor_hash text NOT NULL,
-        referrer text,
-        campaign text,
-        country text,
-        city text,
-        device_type text,
-        os text,
-        browser text,
-        locale text DEFAULT 'sv',
-        target_id text,
-        target_label text,
-        created_at integer DEFAULT (unixepoch() * 1000) NOT NULL
-      )
-    `)
-    await tursoClient.execute(`
-      CREATE INDEX IF NOT EXISTS idx_analytics_created_at ON analytics_events (created_at)
-    `)
-    await tursoClient.execute(`
-      CREATE INDEX IF NOT EXISTS idx_analytics_event_type ON analytics_events (event_type)
-    `)
-    tableInitialized = true
-  } catch (err) {
-    console.warn('[Analytics] Could not initialize analytics_events table:', err)
-  }
-}
 
 const BOT_UA_REGEX = /bot|crawler|spider|slurp|facebookexternalhit|meta-externalagent|whatsapp|discordbot|headlesschrome|playwright|lighthouse|vercel-screenshot|curl|wget|python-requests|go-http-client|uptimerobot/i
 
@@ -205,8 +169,6 @@ export async function recordPublicAnalyticsEvent(
   if (isBotUserAgent(ua)) {
     return { tracked: false, reason: 'bot' }
   }
-
-  await ensureAnalyticsTable()
 
   // 4. Compute daily anonymous visitor hash (no raw IP stored)
   const ip = getRequestIP(event, { xForwardedFor: true }) || '127.0.0.1'

@@ -44,19 +44,17 @@ const next = () => {
   emit('update:modelValue', photoList.value[nextIdx] || null)
 }
 
-const onKeydown = (e: KeyboardEvent) => {
-  if (!props.modelValue) return
-  if (e.key === 'Escape') close()
-  else if (e.key === 'ArrowLeft') prev()
-  else if (e.key === 'ArrowRight') next()
-}
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isModalOpen = computed(() => Boolean(props.modelValue))
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: close,
+  initialFocusRef: closeButtonRef,
+  onKeydown: (e) => {
+    if (e.key === 'ArrowLeft') prev()
+    else if (e.key === 'ArrowRight') next()
+  },
 })
 </script>
 
@@ -64,8 +62,11 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="modelValue"
+      ref="dialogRef"
       role="dialog"
       aria-modal="true"
+      :aria-label="(locale === 'en' && modelValue.captionEn ? modelValue.captionEn : modelValue.captionSv) || (locale === 'en' && modelValue.altTextEn ? modelValue.altTextEn : modelValue.altTextSv) || t('news.close')"
+      tabindex="-1"
       class="fixed inset-0 z-50 bg-neutral/90 backdrop-blur-md flex items-center justify-center p-4"
       @click="close"
     >
@@ -112,6 +113,7 @@ onBeforeUnmount(() => {
               {{ currentIndex + 1 }} / {{ photoList.length }}
             </span>
             <button
+              ref="closeButtonRef"
               type="button"
               class="btn btn-sm btn-circle btn-primary no-animation font-bold text-xs cursor-pointer"
               :aria-label="t('news.close')"

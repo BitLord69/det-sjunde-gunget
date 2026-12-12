@@ -55,9 +55,14 @@ const memberForm = reactive({
   coffeeConsumptionEn: '',
 })
 
+const { isDirty: isMemberDirty, markClean: markMemberClean } = useFormDirty(
+  () => memberForm,
+  computed(() => editingMember.value !== null),
+)
+
 const openEditMember = (m: any) => {
-  if (editingMember.value !== null && editingMember.value !== m.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet medlemsprofilsformulär.\n\nVill du avbryta och redigera denna medlem istället?')
+  if (isMemberDirty.value && editingMember.value !== m.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i medlemsprofilen.\n\nVill du avbryta och redigera denna medlem istället?')
     if (!ok) return
   }
   memberForm.id = m.id
@@ -75,6 +80,7 @@ const openEditMember = (m: any) => {
   memberForm.weaknessEn = m.weaknessEn || ''
   memberForm.coffeeConsumption = m.coffeeConsumption || ''
   memberForm.coffeeConsumptionEn = m.coffeeConsumptionEn || ''
+  markMemberClean()
   editingMember.value = m.id
   nextTick(() => {
     if (import.meta.client) {
@@ -127,7 +133,7 @@ const saveMember = async () => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="editingMember !== null" @discard="editingMember = null" />
+    <AdminNavBar :dirty="isMemberDirty" @discard="editingMember = null" />
 
     <!-- BAND MEMBERS & BIOS -->
     <div class="space-y-6">
@@ -143,7 +149,7 @@ const saveMember = async () => {
             <h3 class="font-heading text-lg sm:text-xl text-primary font-bold">
               Redigera profil för {{ memberForm.name }}
             </h3>
-            <span class="badge badge-warning badge-xs sm:badge-sm font-bold animate-pulse whitespace-nowrap">
+            <span v-if="isMemberDirty" class="badge badge-warning badge-xs sm:badge-sm font-bold animate-pulse whitespace-nowrap">
               ⚠️ Osparade ändringar
             </span>
           </div>

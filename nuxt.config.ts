@@ -1,5 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const SITE_URL = 'https://www.sjundegunget.se'
+
 // Nuxt configuration for Det 7:e Gunget
 export default defineNuxtConfig({
   future: {
@@ -61,12 +63,12 @@ export default defineNuxtConfig({
     ],
   },
   i18n: {
-    baseUrl: 'https://sjundegunget.se',
+    baseUrl: SITE_URL,
     defaultLocale: 'sv',
     strategy: 'prefix_except_default',
     locales: [
-      { code: 'sv', name: 'Svenska', file: 'sv.json' },
-      { code: 'en', name: 'English', file: 'en.json' },
+      { code: 'sv', language: 'sv-SE', name: 'Svenska', file: 'sv.json' },
+      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
     ],
     langDir: '../i18n/locales',
     detectBrowserLanguage: {
@@ -88,10 +90,9 @@ export default defineNuxtConfig({
   routeRules: {
     '/admin': { ssr: false },
     '/admin/**': { ssr: false },
-    '/api/merch': { swr: 1800 },
   },
   site: {
-    url: 'https://sjundegunget.se',
+    url: SITE_URL,
     name: 'Det 7:e Gunget',
     description: 'Blues, rock och lagom mycket oväsen.',
   },

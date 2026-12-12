@@ -1,11 +1,10 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../../db/client'
 import { adminAccounts } from '../../db/schema'
-import { ensureAdminAccountsTable, requireAdminAuth } from '../../utils/auth'
+import { requireAdminAuth } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
   const currentAdmin = await requireAdminAuth(event)
-  await ensureAdminAccountsTable()
 
   // Fetch all connected social accounts for this admin
   const connectedRows = await db

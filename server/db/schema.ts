@@ -1,5 +1,6 @@
 import { relations, sql } from 'drizzle-orm'
 import {
+  index,
   integer,
   sqliteTable,
   text,
@@ -45,18 +46,34 @@ export const adminSessions = sqliteTable('admin_sessions', {
     .default(sql`(unixepoch() * 1000)`),
 })
 
-export const adminAccounts = sqliteTable('admin_accounts', {
-  id: text('id').primaryKey(),
-  adminId: text('admin_id')
-    .notNull()
-    .references(() => admins.id, { onDelete: 'cascade' }),
+export const adminAccounts = sqliteTable(
+  'admin_accounts',
+  {
+    id: text('id').primaryKey(),
+    adminId: text('admin_id')
+      .notNull()
+      .references(() => admins.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerAccountId: text('provider_account_id').notNull(),
+    email: text('email'),
+    username: text('username'),
+    name: text('name'),
+    avatarUrl: text('avatar_url'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('admin_accounts_provider_identity_unique').on(table.provider, table.providerAccountId),
+    uniqueIndex('admin_accounts_admin_provider_unique').on(table.adminId, table.provider),
+  ],
+)
+
+export const adminOauthStates = sqliteTable('admin_oauth_states', {
+  stateHash: text('state_hash').primaryKey(),
   provider: text('provider').notNull(),
-  providerAccountId: text('provider_account_id').notNull(),
-  email: text('email'),
-  username: text('username'),
-  name: text('name'),
-  avatarUrl: text('avatar_url'),
-  ...timestamps,
+  action: text('action').notNull(),
+  adminId: text('admin_id'),
+  sessionHash: text('session_hash'),
+  expiresAt: integer('expires_at').notNull(),
 })
 
 export const user = sqliteTable('user', {
@@ -284,21 +301,28 @@ export const siteSettings = sqliteTable('site_settings', {
   ...timestamps,
 })
 
-export const gigSetlistItems = sqliteTable('gig_setlist_items', {
-  id: text('id').primaryKey(),
-  gigId: text('gig_id')
-    .notNull()
-    .references(() => gigs.id, { onDelete: 'cascade' }),
-  songId: text('song_id')
-    .references(() => songs.id, { onDelete: 'set null' }),
-  title: text('title').notNull(),
-  artist: text('artist'),
-  isOriginal: integer('is_original', { mode: 'boolean' }).notNull().default(false),
-  setName: text('set_name').notNull().default('Set 1'),
-  notes: text('notes'),
-  sortOrder: integer('sort_order').notNull().default(0),
-  ...timestamps,
-})
+export const gigSetlistItems = sqliteTable(
+  'gig_setlist_items',
+  {
+    id: text('id').primaryKey(),
+    gigId: text('gig_id')
+      .notNull()
+      .references(() => gigs.id, { onDelete: 'cascade' }),
+    songId: text('song_id')
+      .references(() => songs.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    artist: text('artist'),
+    isOriginal: integer('is_original', { mode: 'boolean' }).notNull().default(false),
+    setName: text('set_name').notNull().default('Set 1'),
+    notes: text('notes'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    index('gig_setlist_items_gig_id_idx').on(table.gigId),
+    index('gig_setlist_items_song_id_idx').on(table.songId),
+  ],
+)
 
 export const voiceMemos = sqliteTable('voice_memos', {
   id: text('id').primaryKey(),
@@ -377,25 +401,44 @@ export const videos = sqliteTable('videos', {
   ...timestamps,
 })
 
-export const analyticsEvents = sqliteTable('analytics_events', {
-  id: text('id').primaryKey(),
-  eventType: text('event_type').notNull().default('pageview'),
-  path: text('path').notNull().default('/'),
-  visitorHash: text('visitor_hash').notNull(),
-  referrer: text('referrer'),
-  campaign: text('campaign'),
-  country: text('country'),
-  city: text('city'),
-  deviceType: text('device_type'),
-  os: text('os'),
-  browser: text('browser'),
-  locale: text('locale').default('sv'),
-  targetId: text('target_id'),
-  targetLabel: text('target_label'),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' })
-    .notNull()
-    .default(sql`(unixepoch() * 1000)`),
-})
+export const analyticsEvents = sqliteTable(
+  'analytics_events',
+  {
+    id: text('id').primaryKey(),
+    eventType: text('event_type').notNull().default('pageview'),
+    path: text('path').notNull().default('/'),
+    visitorHash: text('visitor_hash').notNull(),
+    referrer: text('referrer'),
+    campaign: text('campaign'),
+    country: text('country'),
+    city: text('city'),
+    deviceType: text('device_type'),
+    os: text('os'),
+    browser: text('browser'),
+    locale: text('locale').default('sv'),
+    targetId: text('target_id'),
+    targetLabel: text('target_label'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    index('idx_analytics_created_at').on(table.createdAt),
+    index('idx_analytics_event_type').on(table.eventType),
+  ],
+)
+
+export const rateLimitEntries = sqliteTable(
+  'rate_limit_entries',
+  {
+    key: text('key').primaryKey(),
+    scope: text('scope').notNull(),
+    count: integer('count').notNull().default(1),
+    windowStart: integer('window_start').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (table) => [index('idx_rate_limit_expires_at').on(table.expiresAt)],
+)
 
 
 export const userRelations = relations(user, ({ many }) => ({

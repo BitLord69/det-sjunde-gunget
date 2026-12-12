@@ -63,45 +63,10 @@ const BROWSER_HEADERS = {
   'Referer': 'https://det-7e-gunget.myspreadshop.se/',
 }
 
-export async function ensureMerchTableExists() {
-  await tursoClient.execute(`
-    CREATE TABLE IF NOT EXISTS merch_products (
-      id TEXT PRIMARY KEY,
-      product_type_id TEXT NOT NULL,
-      name TEXT NOT NULL DEFAULT 'Det 7:e gunget',
-      type_sv TEXT NOT NULL,
-      type_en TEXT NOT NULL,
-      category_sv TEXT NOT NULL DEFAULT 'Kläder & Mode',
-      category_en TEXT NOT NULL DEFAULT 'Apparel & Clothing',
-      price TEXT NOT NULL,
-      price_amount INTEGER NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL DEFAULT 'SEK',
-      image_url TEXT NOT NULL,
-      product_url TEXT NOT NULL,
-      is_active INTEGER NOT NULL DEFAULT 1,
-      last_synced_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
-      created_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000),
-      updated_at INTEGER NOT NULL DEFAULT (unixepoch() * 1000)
-    );
-  `)
-  try {
-    await tursoClient.execute(`ALTER TABLE merch_products ADD COLUMN category_sv TEXT DEFAULT 'Kläder & Mode';`)
-  } catch {
-    // Column already exists
-  }
-  try {
-    await tursoClient.execute(`ALTER TABLE merch_products ADD COLUMN category_en TEXT DEFAULT 'Apparel & Clothing';`)
-  } catch {
-    // Column already exists
-  }
-}
-
 export async function syncMerchFromSpreadshop(): Promise<SyncResult> {
   const syncedAt = Date.now()
 
   try {
-    await ensureMerchTableExists()
-
     // 1. Bygg produkttypsmappning från känd lista och befintlig databas
     const mapSv: Record<string, string> = {}
     const mapEn: Record<string, string> = {}

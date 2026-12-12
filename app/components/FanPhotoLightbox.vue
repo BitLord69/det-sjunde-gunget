@@ -24,19 +24,17 @@ const activePhoto = computed(() => {
   return props.photos[props.activeIndex]
 })
 
-const onKeyDown = (e: KeyboardEvent) => {
-  if (!props.isOpen) return
-  if (e.key === 'Escape') emit('close')
-  if (e.key === 'ArrowLeft') emit('prev')
-  if (e.key === 'ArrowRight') emit('next')
-}
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isModalOpen = computed(() => Boolean(props.isOpen && activePhoto.value))
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKeyDown)
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: () => emit('close'),
+  initialFocusRef: closeButtonRef,
+  onKeydown: (e) => {
+    if (e.key === 'ArrowLeft') emit('prev')
+    else if (e.key === 'ArrowRight') emit('next')
+  },
 })
 </script>
 
@@ -44,15 +42,21 @@ onUnmounted(() => {
   <dialog
     class="modal bg-black/80 backdrop-blur-sm z-50 transition-opacity"
     :class="isOpen && activePhoto ? 'modal-open' : ''"
+    :aria-modal="isOpen && activePhoto ? 'true' : undefined"
+    :aria-label="activePhoto?.caption || t('fan_central.alt_photo')"
   >
     <div
       v-if="activePhoto"
+      ref="dialogRef"
+      tabindex="-1"
       class="modal-box max-w-4xl p-0 bg-base-100 border border-primary/30 rounded-3xl overflow-hidden shadow-2xl relative flex flex-col max-h-[90vh]"
     >
       <!-- Close button top-right -->
       <button
+        ref="closeButtonRef"
         type="button"
         class="btn btn-sm btn-circle btn-ghost absolute top-3 right-3 z-30 bg-black/50 text-white hover:bg-black/80 cursor-pointer"
+        :aria-label="t('fan_central.lightbox_close')"
         @click="emit('close')"
       >
         ✕

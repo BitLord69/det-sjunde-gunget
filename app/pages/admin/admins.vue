@@ -45,6 +45,11 @@ const newAdminForm = reactive({
   avatarUrl: '',
 })
 
+const { isDirty: isAddAdminDirty, markClean: markAddAdminClean } = useFormDirty(
+  () => newAdminForm,
+  isAddAdminOpen,
+)
+
 const openAddAdmin = () => {
   newAdminForm.name = ''
   newAdminForm.email = ''
@@ -52,6 +57,7 @@ const openAddAdmin = () => {
   newAdminForm.role = 'Administratör'
   newAdminForm.password = ''
   newAdminForm.avatarUrl = ''
+  markAddAdminClean()
   isAddAdminOpen.value = true
   nextTick(() => {
     if (import.meta.client) {
@@ -102,7 +108,7 @@ const deleteAdminUser = async (admin: any) => {
   <div class="mx-auto max-w-7xl px-4 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="isAddAdminOpen" @discard="isAddAdminOpen = false" />
+    <AdminNavBar :dirty="isAddAdminDirty" @discard="isAddAdminOpen = false" />
 
     <!-- ADMINS & USER MANAGEMENT -->
     <div class="space-y-6">
@@ -133,7 +139,7 @@ const deleteAdminUser = async (admin: any) => {
           <h3 class="font-heading text-xl text-primary font-bold">
             Lägg till ny administratör
           </h3>
-          <span class="badge badge-warning badge-sm font-bold animate-pulse">
+          <span v-if="isAddAdminDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
             ⚠️ Osparade ändringar
           </span>
         </div>

@@ -5,7 +5,7 @@ import { createAdminSession, verifyPassword } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
   // Rate limiting: Maximum 5 login attempts per 15 minutes per IP
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'login',
     maxRequests: 5,
     windowMs: 15 * 60 * 1000,

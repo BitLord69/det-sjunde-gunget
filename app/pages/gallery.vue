@@ -26,9 +26,13 @@ const photos = computed(() => galleryItems.value?.filter((i) => i.category !== '
       <Hover3DCard
         v-for="item in photos"
         :key="item.id"
-        class="cursor-pointer"
+        role="button"
+        tabindex="0"
+        class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
         inner-class="p-3"
         @click="selectedImage = item"
+        @keydown.enter.prevent="selectedImage = item"
+        @keydown.space.prevent="selectedImage = item"
       >
         <FramedPhoto
           :media-url="item.mediaUrl"

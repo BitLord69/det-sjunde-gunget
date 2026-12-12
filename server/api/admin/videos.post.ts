@@ -4,12 +4,10 @@ import { db } from '../../db/client'
 import { videos } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
-import { ensureVideoTranslationColumns } from '../../utils/videoColumns'
 import { extractYouTubeId } from '../../utils/youtubeSync'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
-  await ensureVideoTranslationColumns()
   const body = await readBody(event)
 
   if (!body.title || !body.url) {

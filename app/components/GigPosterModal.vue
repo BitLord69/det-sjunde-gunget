@@ -35,6 +35,17 @@ const isOpen = computed({
   set: (val) => emit('update:modelValue', val),
 })
 
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isPosterModalActive = computed(() => Boolean(isOpen.value && props.gig))
+
+useModalFocusTrap(isPosterModalActive, dialogRef, {
+  onClose: () => {
+    isOpen.value = false
+  },
+  initialFocusRef: closeButtonRef,
+})
+
 // Load the 7 vintage poster display fonts on-demand only when Poster Studio is opened
 const hasOpenedOnce = ref(false)
 watch(isOpen, (val) => {
@@ -444,6 +455,11 @@ const generatePosterWithAi = async () => {
 <template>
   <div
     v-if="isOpen && gig"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Vintage Gig-affisch Studio"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
     @click.self="isOpen = false"
   >
@@ -460,8 +476,10 @@ const generatePosterWithAi = async () => {
           </p>
         </div>
         <button
+          ref="closeButtonRef"
           type="button"
           class="btn btn-ghost btn-sm btn-circle text-lg"
+          aria-label="Stäng affischstudio"
           @click="isOpen = false"
         >
           ✕

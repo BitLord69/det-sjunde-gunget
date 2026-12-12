@@ -159,10 +159,28 @@ const doPublish = async () => {
 const close = () => {
   emit('update:modelValue', false)
 }
+
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isModalOpen = computed(() => props.modelValue)
+
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: close,
+  initialFocusRef: closeButtonRef,
+})
 </script>
 
 <template>
-  <div v-if="modelValue" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div
+    v-if="modelValue"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Publicera till Facebook & Instagram"
+    tabindex="-1"
+    class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+    @click.self="close"
+  >
     <div class="stage-card w-full max-w-2xl bg-base-100 rounded-3xl border border-primary/40 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <!-- Modal Header -->
       <div class="p-5 border-b border-primary/20 flex items-center justify-between bg-base-200/50">
@@ -179,7 +197,7 @@ const close = () => {
             </p>
           </div>
         </div>
-        <button type="button" class="btn btn-ghost btn-circle btn-sm" @click="close">
+        <button ref="closeButtonRef" type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Stäng" @click="close">
           ✕
         </button>
       </div>

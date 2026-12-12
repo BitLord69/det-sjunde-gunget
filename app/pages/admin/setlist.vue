@@ -29,9 +29,14 @@ const setlistForm = reactive({
   sortOrder: 0,
 })
 
+const { isDirty: isSetlistDirty, markClean: markSetlistClean } = useFormDirty(
+  () => setlistForm,
+  computed(() => editingSetlist.value !== null),
+)
+
 const openAddSetlist = () => {
-  if (editingSetlist.value !== null) {
-    const ok = confirm('⚠️ Du har redan ett öppet formulär för setlistan.\n\nVill du avbryta och lägga till en ny låt istället?')
+  if (isSetlistDirty.value) {
+    const ok = confirm('⚠️ Du har osparade ändringar i setlistformuläret.\n\nVill du avbryta och lägga till en ny låt istället?')
     if (!ok) return
   }
   setlistForm.id = ''
@@ -41,6 +46,7 @@ const openAddSetlist = () => {
   setlistForm.setName = 'Set 1: Klubbstart'
   setlistForm.notes = ''
   setlistForm.sortOrder = (setlistData.value?.length || 0) + 1
+  markSetlistClean()
   editingSetlist.value = 'new'
   nextTick(() => {
     if (import.meta.client) {
@@ -50,8 +56,8 @@ const openAddSetlist = () => {
 }
 
 const openEditSetlist = (item: SetlistItem) => {
-  if (editingSetlist.value !== null && editingSetlist.value !== item.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet formulär för setlistan.\n\nVill du avbryta och redigera denna låt istället?')
+  if (isSetlistDirty.value && editingSetlist.value !== item.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i setlistformuläret.\n\nVill du avbryta och redigera denna låt istället?')
     if (!ok) return
   }
   setlistForm.id = item.id
@@ -61,6 +67,7 @@ const openEditSetlist = (item: SetlistItem) => {
   setlistForm.setName = item.setName || 'Set 1: Klubbstart'
   setlistForm.notes = item.notes || ''
   setlistForm.sortOrder = item.sortOrder || 0
+  markSetlistClean()
   editingSetlist.value = item.id
   nextTick(() => {
     if (import.meta.client) {
@@ -144,7 +151,7 @@ const sortedSetlist = computed(() => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="editingSetlist !== null" @discard="editingSetlist = null" />
+    <AdminNavBar :dirty="isSetlistDirty" @discard="editingSetlist = null" />
 
     <!-- SETLIST & REPERTOIRE MANAGER -->
     <div class="space-y-6">
@@ -166,7 +173,7 @@ const sortedSetlist = computed(() => {
           <h3 class="font-heading text-xl text-primary font-bold">
             {{ editingSetlist === 'new' ? 'Lägg till låt i setlistan' : 'Redigera låt i setlistan' }}
           </h3>
-          <span class="badge badge-warning badge-sm font-bold animate-pulse">
+          <span v-if="isSetlistDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
             ⚠️ Osparade ändringar
           </span>
         </div>

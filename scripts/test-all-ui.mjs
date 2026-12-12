@@ -361,7 +361,16 @@ async function run() {
     if (newGigBtn) {
       await newGigBtn.click()
       await page.waitForSelector('text=Lägg till nytt gig')
-      assert(true, 'Gigformulär öppnades och markerades som aktivt/dirty')
+      const dirtyBadgeBeforeEdit = await page.$('text=Osparade ändringar')
+      assert(!dirtyBadgeBeforeEdit, 'Gigformulär är INTE markerat som dirty innan man gjort någon ändring')
+
+      const venueInput = await page.$('input[placeholder*="Kulturhuset"]')
+      assert(Boolean(venueInput), 'Hittade fältet Spelplats / lokal')
+      if (venueInput) {
+        await venueInput.fill('Test-scen Dirty Check')
+        await page.waitForSelector('text=Osparade ändringar')
+        assert(true, 'Gigformulär markerades som dirty först efter faktisk ändring')
+      }
 
       // A. Klicka på "Gig" i navbaren (samma sektion)
       const gigsNavBtn = await page.$('nav button:has-text("Gig")')

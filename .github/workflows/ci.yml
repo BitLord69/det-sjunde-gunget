@@ -27,10 +27,13 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Seed Local DB for Build Verification
+      - name: Initialize & Verify Local DB Schema
         run: |
-          node scripts/sync-database.mjs
-          node scripts/seed-db.mjs
+          pnpm db:migrate
+          pnpm db:check
+
+      - name: Run Unit & Database Regression Tests
+        run: pnpm test:unit
 
       - name: Build Nuxt Application
         run: pnpm build

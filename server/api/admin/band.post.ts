@@ -1,22 +1,10 @@
 import { eq } from 'drizzle-orm'
-import { db, tursoClient } from '../../db/client'
+import { db } from '../../db/client'
 import { bandMembers } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 
-let ensuredBandColumns = false
-async function ensureBandMemberTranslationColumns() {
-  if (ensuredBandColumns) return
-  for (const col of ['role_en', 'favorite_chord_en', 'weakness_en', 'coffee_consumption_en']) {
-    try {
-      await tursoClient.execute(`ALTER TABLE band_members ADD COLUMN ${col} TEXT`)
-    } catch { /* Column already exists */ }
-  }
-  ensuredBandColumns = true
-}
-
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
-  await ensureBandMemberTranslationColumns()
   const body = await readBody(event)
 
   if (!body.id || !body.name || !body.role) {

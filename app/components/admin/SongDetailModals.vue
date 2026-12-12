@@ -20,7 +20,7 @@ export interface SongLiveStatsModalData {
   }>
 }
 
-defineProps<{
+const props = defineProps<{
   previewSong: PreviewCoverSongItem | null
   statsModal: SongLiveStatsModalData | null
 }>()
@@ -30,12 +30,30 @@ const emit = defineEmits<{
   openCoverStudio: []
   closeStats: []
 }>()
+
+const previewDialogRef = ref<HTMLElement | null>(null)
+const statsDialogRef = ref<HTMLElement | null>(null)
+const isPreviewOpen = computed(() => Boolean(props.previewSong))
+const isStatsOpen = computed(() => Boolean(props.statsModal))
+
+useModalFocusTrap(isPreviewOpen, previewDialogRef, {
+  onClose: () => emit('closePreview'),
+})
+
+useModalFocusTrap(isStatsOpen, statsDialogRef, {
+  onClose: () => emit('closeStats'),
+})
 </script>
 
 <template>
   <!-- COVER PREVIEW MODAL -->
   <div
     v-if="previewSong"
+    ref="previewDialogRef"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Förhandsvisning: ${previewSong.title}`"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
     @click="emit('closePreview')"
   >
@@ -91,6 +109,11 @@ const emit = defineEmits<{
   <!-- SONG LIVE PLAY STATISTICS MODAL -->
   <div
     v-if="statsModal"
+    ref="statsDialogRef"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Livestatistik: ${statsModal.song?.title || 'Låt'}`"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
     @click="emit('closeStats')"
   >

@@ -10,7 +10,30 @@ useSeoMeta({
   ogImage: '/media/og/og-share.jpg',
 })
 
-const { data: songsData } = await useFetch('/api/songs')
+interface SongItem {
+  id: string
+  title: string
+  isOriginal: boolean
+  originalArtist?: string | null
+  lyricsBy?: string | null
+  musicBy?: string | null
+  embedProvider?: string | null
+  embedUrl?: string | null
+  audioUrl?: string | null
+  coverImage?: string | null
+  duration?: number | null
+  lyrics?: string | null
+  lyricsEn?: string | null
+  chords?: string | null
+  sortOrder?: number | null
+}
+
+interface SongWithCode extends SongItem {
+  code: string
+  side: 'A' | 'B'
+}
+
+const { data: songsData, error: songsError, refresh: refreshSongs } = await useFetch<SongItem[]>('/api/songs')
 
 interface SetlistItem {
   id: string
@@ -39,20 +62,20 @@ const playerDisplayMode = ref<'vinyl' | 'embed'>('vinyl')
 
 // Assign classic 45 RPM Jukebox single pair codes (2 sides per single: A1/A2, B1/B2, C1/C2...)
 // Originals sorted first, followed by "Songs we love"
-const songsWithCodes = computed(() => {
+const songsWithCodes = computed<SongWithCode[]>(() => {
   const list = [...(songsData.value || [])]
-  const sorted = list.sort((a: any, b: any) => {
+  const sorted = list.sort((a, b) => {
     if (a.isOriginal !== b.isOriginal) {
       return a.isOriginal ? -1 : 1
     }
     return (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
   })
 
-  return sorted.map((song: any, index: number) => {
+  return sorted.map((song, index): SongWithCode => {
     const letter = String.fromCharCode(65 + Math.floor(index / 2)) // A, B, C, D...
     const num = (index % 2) + 1 // 1 = Side A, 2 = Side B of that 45 RPM single
     const code = `${letter}${num}`
-    const side = num === 1 ? 'A' : 'B'
+    const side: 'A' | 'B' = num === 1 ? 'A' : 'B'
     return {
       ...song,
       code,
@@ -63,8 +86,8 @@ const songsWithCodes = computed(() => {
 
 const filteredSongs = computed(() => {
   const list = songsWithCodes.value
-  if (songFilter.value === 'original') return list.filter((s: any) => s.isOriginal)
-  if (songFilter.value === 'cover') return list.filter((s: any) => !s.isOriginal)
+  if (songFilter.value === 'original') return list.filter((s) => s.isOriginal)
+  if (songFilter.value === 'cover') return list.filter((s) => !s.isOriginal)
   return list
 })
 
@@ -80,7 +103,7 @@ const coinAnimation = ref(false)
 watch(
   songsWithCodes,
   (songs) => {
-    if (!activeSongId.value && songs.length > 0) {
+    if (!activeSongId.value && songs.length > 0 && songs[0]) {
       activeSongId.value = songs[0].id
     }
   },
@@ -88,7 +111,7 @@ watch(
 )
 
 const currentSong = computed(() => {
-  return songsWithCodes.value.find((s: any) => s.id === activeSongId.value) || songsWithCodes.value[0] || null
+  return songsWithCodes.value.find((s) => s.id === activeSongId.value) || songsWithCodes.value[0] || null
 })
 
 // Initialize Jukebox Audio Engine
@@ -112,7 +135,7 @@ const {
 
 const selectSong = (songId: string) => {
   activeSongId.value = songId
-  const song = songsWithCodes.value.find((s: any) => s.id === songId)
+  const song = songsWithCodes.value.find((s) => s.id === songId)
   if (song) {
     if (!song.audioUrl && song.embedUrl) {
       // If no direct MP3 exists, smoothly switch to embedded Spotify/YouTube player
@@ -127,9 +150,9 @@ const selectSong = (songId: string) => {
 
 onMounted(() => {
   const querySong = (route.query.song as string) || (route.hash ? route.hash.replace('#', '') : '')
-  if (querySong && songsWithCodes.value.some((s: any) => s.id === querySong)) {
+  if (querySong && songsWithCodes.value.some((s) => s.id === querySong)) {
     activeSongId.value = querySong
-  } else if (!activeSongId.value && songsWithCodes.value.length > 0) {
+  } else if (!activeSongId.value && songsWithCodes.value.length > 0 && songsWithCodes.value[0]) {
     activeSongId.value = songsWithCodes.value[0].id
   }
 })
@@ -154,7 +177,7 @@ const togglePlay = (songId?: string) => {
 }
 
 const playByCode = (code: string) => {
-  const target = songsWithCodes.value.find((s: any) => s.code.toLowerCase() === code.toLowerCase())
+  const target = songsWithCodes.value.find((s) => s.code.toLowerCase() === code.toLowerCase())
   if (target) {
     selectSong(target.id)
   }
@@ -163,7 +186,7 @@ const playByCode = (code: string) => {
 const nextTrack = () => {
   const list = songsWithCodes.value
   if (!list.length) return
-  const currentIndex = list.findIndex((s: any) => s.id === activeSongId.value)
+  const currentIndex = list.findIndex((s) => s.id === activeSongId.value)
   const nextIndex = (currentIndex + 1) % list.length
   const nextSong = list[nextIndex]
   if (nextSong) {
@@ -174,7 +197,7 @@ const nextTrack = () => {
 const prevTrack = () => {
   const list = songsWithCodes.value
   if (!list.length) return
-  const currentIndex = list.findIndex((s: any) => s.id === activeSongId.value)
+  const currentIndex = list.findIndex((s) => s.id === activeSongId.value)
   const prevIndex = (currentIndex - 1 + list.length) % list.length
   const prevSong = list[prevIndex]
   if (prevSong) {
@@ -363,6 +386,24 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
       <!-- JUKEBOX PAGE HEADER -->
       <PageHeader :title="t('music.title')" :description="t('music.desc')" />
+
+      <!-- TEMPORARY CATALOG LOAD ERROR (never masquerades as an empty catalog) -->
+      <div
+        v-if="songsError && (!songsData || songsData.length === 0)"
+        role="alert"
+        class="max-w-4xl mx-auto alert alert-warning rounded-2xl border border-warning/40 shadow-md flex items-center justify-between gap-4"
+      >
+        <span class="text-sm font-medium">
+          {{ locale === 'en' ? 'Could not load the song catalog right now. Please try again.' : 'Kunde inte hämta låtkatalogen just nu. Försök igen om en stund.' }}
+        </span>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary rounded-full cursor-pointer"
+          @click="refreshSongs()"
+        >
+          {{ locale === 'en' ? 'Retry' : 'Försök igen' }}
+        </button>
+      </div>
 
       <!-- MAIN JUKEBOX MACHINE CABINET -->
       <div class="max-w-4xl mx-auto rounded-[40px] sm:rounded-[56px] p-4 sm:p-8 bg-gradient-to-b from-base-200/95 via-base-100 to-base-200/95 dark:from-[#2a1d17] dark:via-[#1a120e] dark:to-[#0d0907] border-4 border-primary/40 shadow-2xl dark:shadow-[0_0_80px_rgba(200,121,63,0.35)] relative">
@@ -739,8 +780,8 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               v-if="formattedEmbedUrl"
               :src="formattedEmbedUrl"
               :title="currentSong?.title"
-              :provider="currentSong?.embedProvider"
-              :direct-url="currentSong?.embedUrl"
+              :provider="currentSong?.embedProvider || undefined"
+              :direct-url="currentSong?.embedUrl || undefined"
             />
             <div v-else class="w-full rounded-2xl bg-base-300/80 dark:bg-black/80 border border-primary/30 shadow-2xl text-center py-12 text-base-content/60 text-xs">
               Ingen inbäddningslänk tillgänglig för denna låt.

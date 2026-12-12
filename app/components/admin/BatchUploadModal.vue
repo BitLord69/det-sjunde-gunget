@@ -3,11 +3,14 @@ interface Props {
   modelValue: boolean
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'update:modelValue', val: boolean): void
   (e: 'uploaded', count: number): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+const isModalOpen = computed(() => props.modelValue)
 
 interface BatchItem {
   id: string
@@ -48,6 +51,10 @@ const close = () => {
   isBatchProcessing.value = false
   emit('update:modelValue', false)
 }
+
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: close,
+})
 
 const triggerBatchFilePicker = () => {
   batchFileInput.value?.click()
@@ -182,6 +189,11 @@ const startBatchUpload = async () => {
 <template>
   <div
     v-if="modelValue"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Massuppladdning av foton"
+    tabindex="-1"
     class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
     @click.self="close"
   >

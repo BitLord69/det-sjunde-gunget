@@ -8,6 +8,13 @@
       "when": 1786974559569,
       "tag": "0000_futuristic_iron_monger",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797075818237,
+      "tag": "0001_consolidate_schema_hardening",
+      "breakpoints": true
     }
   ]
 }

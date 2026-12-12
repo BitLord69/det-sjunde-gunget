@@ -4,10 +4,11 @@ import { enforceRateLimit } from '../../utils/rateLimit'
 
 export default defineEventHandler(async (event) => {
   // Generous rate limit per IP so normal browsing + song plays never get blocked, but flood attacks are stopped
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'analytics-track',
     maxRequests: 180,
     windowMs: 60 * 1000,
+    distributed: false,
   })
 
   try {

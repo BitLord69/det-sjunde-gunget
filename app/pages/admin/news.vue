@@ -110,7 +110,10 @@ const form = reactive({
   postToSocials: false,
 })
 
-const isFormDirty = computed(() => editingId.value !== null)
+const { isDirty: isFormDirty, markClean: markNewsClean } = useFormDirty(
+  () => form,
+  computed(() => editingId.value !== null),
+)
 const isScheduledForm = computed(() => {
   if (!form.isPublished || !form.publishedAtInput) return false
   const ts = new Date(form.publishedAtInput).getTime()
@@ -144,17 +147,18 @@ const resetForm = () => {
 }
 
 const openAddNews = () => {
-  if (editingId.value !== null) {
-    const ok = confirm('⚠️ Du har redan ett öppet nyhetsformulär.\n\nVill du avbryta och börja på ett nytt inlägg istället?')
+  if (isFormDirty.value) {
+    const ok = confirm('⚠️ Du har osparade ändringar i nyhetsformuläret.\n\nVill du avbryta och börja på ett nytt inlägg istället?')
     if (!ok) return
   }
   resetForm()
+  markNewsClean()
   editingId.value = 'new'
 }
 
 const openEditNews = (post: NewsPost) => {
-  if (editingId.value !== null && editingId.value !== post.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet nyhetsformulär.\n\nVill du avbryta och redigera detta inlägg istället?')
+  if (isFormDirty.value && editingId.value !== post.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i nyhetsformuläret.\n\nVill du avbryta och redigera detta inlägg istället?')
     if (!ok) return
   }
   form.id = post.id
@@ -167,11 +171,12 @@ const openEditNews = (post: NewsPost) => {
   form.publishedAtInput = toDatetimeLocal(post.publishedAt || post.createdAt || new Date())
   form.postToSocials = false
   selectedNewsTags.value = availableNewsTags.value.map((t) => t.tag)
+  markNewsClean()
   editingId.value = post.id
 }
 
 const cancelEdit = () => {
-  if (editingId.value !== null) {
+  if (isFormDirty.value) {
     const ok = confirm('Är du säker på att du vill avbryta och slänga osparade ändringar?')
     if (!ok) return
   }

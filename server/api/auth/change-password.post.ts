@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { admins } from '../../db/schema'
+import { admins, adminSessions } from '../../db/schema'
 import {
   generateSalt,
   hashPassword,
@@ -60,14 +60,25 @@ export default defineEventHandler(async (event) => {
   const newHash = hashPassword(newPassword, newSalt)
   const now = new Date()
 
-  await db
-    .update(admins)
-    .set({
-      passwordHash: newHash,
-      salt: newSalt,
-      updatedAt: now,
-    })
-    .where(eq(admins.id, currentAdmin.id))
+  const currentToken = getCookie(event, 'gunget_session')
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(admins)
+      .set({
+        passwordHash: newHash,
+        salt: newSalt,
+        updatedAt: now,
+      })
+      .where(eq(admins.id, currentAdmin.id))
+
+    // Revoke all other active sessions for this admin while keeping the current session alive
+    if (currentToken) {
+      await tx
+        .delete(adminSessions)
+        .where(and(eq(adminSessions.userId, currentAdmin.id), ne(adminSessions.token, currentToken)))
+    }
+  })
 
   return {
     success: true,

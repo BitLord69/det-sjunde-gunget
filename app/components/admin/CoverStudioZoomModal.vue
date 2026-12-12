@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
   open: boolean
   songTitle?: string | null
   coverUrl?: string | null
@@ -12,11 +12,25 @@ const emit = defineEmits<{
   close: []
   apply: []
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isZoomOpen = computed(() => Boolean(props.open && props.coverUrl))
+
+useModalFocusTrap(isZoomOpen, dialogRef, {
+  onClose: () => emit('close'),
+  initialFocusRef: closeButtonRef,
+})
 </script>
 
 <template>
   <div
     v-if="open && coverUrl"
+    ref="dialogRef"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Högupplöst granskning: ${songTitle || 'Skivomslag'}`"
+    tabindex="-1"
     class="fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5"
     @click="emit('close')"
   >
@@ -32,9 +46,11 @@ const emit = defineEmits<{
           </h3>
         </div>
         <button
+          ref="closeButtonRef"
           type="button"
           class="btn btn-sm btn-circle btn-ghost text-lg cursor-pointer"
           title="Stäng förstoringsvy"
+          aria-label="Stäng förstoringsvy"
           @click="emit('close')"
         >
           ✕

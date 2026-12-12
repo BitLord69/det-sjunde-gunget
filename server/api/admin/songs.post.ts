@@ -1,24 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
-import { db, tursoClient } from '../../db/client'
+import { db } from '../../db/client'
 import { songs } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
 
-let ensuredSongCredits = false
-async function ensureSongCreditColumns() {
-  if (ensuredSongCredits) return
-  for (const col of ['lyrics_by', 'music_by']) {
-    try {
-      await tursoClient.execute(`ALTER TABLE songs ADD COLUMN ${col} TEXT`)
-    } catch { /* Column already exists */ }
-  }
-  ensuredSongCredits = true
-}
-
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
-  await ensureSongCreditColumns()
   const body = await readBody(event)
 
   if (!body.title || (!body.embedUrl && !body.audioUrl)) {

@@ -23,7 +23,7 @@ const contactSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   // 0. Rate limiting: Maximum 5 booking inquiries per 10 minutes per IP
-  enforceRateLimit(event, {
+  await enforceRateLimit(event, {
     scope: 'contact',
     maxRequests: 5,
     windowMs: 10 * 60 * 1000,

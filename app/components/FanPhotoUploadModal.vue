@@ -28,6 +28,15 @@ const uploadForm = reactive({
   rulesAccepted: false,
 })
 
+const dialogRef = ref<HTMLElement | null>(null)
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+const isModalOpen = computed(() => props.isOpen)
+
+useModalFocusTrap(isModalOpen, dialogRef, {
+  onClose: () => emit('close'),
+  initialFocusRef: closeButtonRef,
+})
+
 const resetForm = () => {
   uploadForm.name = ''
   uploadForm.email = ''
@@ -146,12 +155,23 @@ const submitUpload = async () => {
 </script>
 
 <template>
-  <dialog class="modal" :class="isOpen ? 'modal-open' : ''">
-    <div class="modal-box max-w-xl bg-base-100 border border-primary/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+  <dialog
+    class="modal"
+    :class="isOpen ? 'modal-open' : ''"
+    :aria-modal="isOpen ? 'true' : undefined"
+    :aria-label="t('fan_central.modal_title')"
+  >
+    <div
+      ref="dialogRef"
+      tabindex="-1"
+      class="modal-box max-w-xl bg-base-100 border border-primary/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6"
+    >
       <!-- Close button -->
       <button
+        ref="closeButtonRef"
         type="button"
         class="btn btn-sm btn-circle btn-ghost absolute top-4 right-4 z-20 cursor-pointer text-base-content hover:bg-base-200"
+        :aria-label="t('fan_central.modal_close')"
         @click.stop="emit('close')"
       >
         ✕

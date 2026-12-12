@@ -1,31 +1,38 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { db } from '../../db/client'
-import { gigs, gigSetlistItems, songs } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import {
+  GigConflictError,
+  parseAndValidateSetlistInput,
+  saveGigWithSetlist,
+  SetlistValidationError,
+} from '../../utils/gigSetlist'
 import { publishToSocialMedia } from '../../utils/social'
 import { isSafeAssetOrHttpUrl } from '../../utils/url-validation'
 
-interface SetlistItemInput {
-  title?: string
-  name?: string
-  songId?: string | null
-  artist?: string | null
-  originalArtist?: string | null
-  isOriginal?: boolean
-  setName?: string | null
-  set?: string | null
-  notes?: string | null
-  sortOrder?: number
-}
+const ALLOWED_GIG_STATUSES = new Set(['upcoming', 'sold_out', 'free', 'cancelled', 'completed'] as const)
+type GigStatus = 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
-  const body = await readBody(event)
+  const body = (await readBody(event)) as Record<string, unknown>
 
-  if (!body.venue || !body.city || !body.date) {
-    throw createError({ statusCode: 400, message: 'Venue, city and date are required' })
+  if (!body || typeof body !== 'object') {
+    throw createError({ statusCode: 400, message: 'Ogiltig förfrågan.' })
   }
+
+  const venue = typeof body.venue === 'string' ? body.venue.trim() : ''
+  const city = typeof body.city === 'string' ? body.city.trim() : ''
+  const rawDate = body.date
+
+  if (!venue || !city || !rawDate) {
+    throw createError({ statusCode: 400, message: 'Spelplats, stad och datum krävs.' })
+  }
+
+  const gigDate = new Date(String(rawDate))
+  if (Number.isNaN(gigDate.getTime())) {
+    throw createError({ statusCode: 400, message: 'Ogiltigt datumformat för spelningen.' })
+  }
+
   if (body.ticketUrl && typeof body.ticketUrl === 'string' && !isSafeAssetOrHttpUrl(body.ticketUrl, false)) {
     throw createError({ statusCode: 400, message: 'Ogiltig biljett-URL (måste börja med http:// eller https://).' })
   }
@@ -33,108 +40,64 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Ogiltig affisch-URL.' })
   }
 
-  const id = body.id || `gig-${nanoid(8)}`
-  const gigDate = new Date(body.date)
-  const now = new Date()
+  const rawStatus = typeof body.status === 'string' ? body.status : 'upcoming'
+  const status: GigStatus = ALLOWED_GIG_STATUSES.has(rawStatus as GigStatus) ? (rawStatus as GigStatus) : 'upcoming'
 
-  const rawSetlist = body.setlistItems || body.setlist
-  let parsedSetlist: SetlistItemInput[] = []
-  if (typeof rawSetlist === 'string') {
-    try {
-      parsedSetlist = JSON.parse(rawSetlist) as SetlistItemInput[]
-    } catch {
-      // Ignore JSON parse errors for non-JSON strings
+  let parsedSetlist
+  try {
+    parsedSetlist = parseAndValidateSetlistInput(body)
+  } catch (err: unknown) {
+    if (err instanceof SetlistValidationError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
     }
-  } else if (Array.isArray(rawSetlist)) {
-    parsedSetlist = rawSetlist as SetlistItemInput[]
+    throw err
   }
 
-  const setlistJson = parsedSetlist.length > 0 ? JSON.stringify(parsedSetlist) : null
-
-  if (body.id) {
-    // Update gig
-    await db
-      .update(gigs)
-      .set({
-        venue: body.venue,
-        city: body.city,
-        date: gigDate,
-        ticketUrl: body.ticketUrl || null,
-        status: body.status || 'upcoming',
-        notesSv: body.notesSv || null,
-        notesEn: body.notesEn || null,
-        posterUrl: body.posterUrl !== undefined ? (body.posterUrl || null) : undefined,
-        setlist: setlistJson,
-        updatedAt: now,
-      })
-      .where(eq(gigs.id, body.id))
-  } else {
-    // Insert gig
-    await db.insert(gigs).values({
-      id,
-      venue: body.venue,
-      city: body.city,
+  let saved: { id: string; updatedAt: Date }
+  try {
+    saved = await saveGigWithSetlist(db, {
+      id: typeof body.id === 'string' && body.id.trim() ? body.id.trim() : undefined,
+      venue,
+      city,
       date: gigDate,
-      ticketUrl: body.ticketUrl || null,
-      status: body.status || 'upcoming',
-      notesSv: body.notesSv || null,
-      notesEn: body.notesEn || null,
-      posterUrl: body.posterUrl || null,
-      setlist: setlistJson,
-      createdAt: now,
-      updatedAt: now,
+      ticketUrl: typeof body.ticketUrl === 'string' ? body.ticketUrl.trim() || null : null,
+      status,
+      notesSv: typeof body.notesSv === 'string' ? body.notesSv || null : null,
+      notesEn: typeof body.notesEn === 'string' ? body.notesEn || null : null,
+      posterUrl: typeof body.posterUrl === 'string' ? body.posterUrl || null : null,
+      hasPosterUrl: Object.prototype.hasOwnProperty.call(body, 'posterUrl') && body.posterUrl !== undefined,
+      expectedUpdatedAt:
+        typeof body.expectedUpdatedAt === 'number' || typeof body.expectedUpdatedAt === 'string'
+          ? body.expectedUpdatedAt
+          : null,
+      parsedSetlist,
     })
+  } catch (err: unknown) {
+    if (err instanceof SetlistValidationError || err instanceof GigConflictError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
+    }
+    throw err
   }
 
-  // 2. Relational setlist management
-  await db.delete(gigSetlistItems).where(eq(gigSetlistItems.gigId, id))
-
-  if (parsedSetlist.length > 0) {
-    // Fetch all existing songs to cross-match songId
-    const allSongs = await db.select({ id: songs.id, title: songs.title }).from(songs)
-    const songMap = new Map<string, string>()
-    for (const s of allSongs) {
-      if (s.title) songMap.set(s.title.toLowerCase().trim(), s.id)
-    }
-
-    for (const [idx, item] of parsedSetlist.entries()) {
-      const title = item.title || item.name || 'Namnlös låt'
-      const matchedSongId = songMap.get(title.toLowerCase().trim()) || item.songId || null
-
-      await db.insert(gigSetlistItems).values({
-        id: `gsi-${nanoid(8)}`,
-        gigId: id,
-        songId: matchedSongId,
-        title,
-        artist: item.artist || item.originalArtist || null,
-        isOriginal: Boolean(item.isOriginal),
-        setName: item.setName || item.set || 'Set 1',
-        notes: item.notes || null,
-        sortOrder: item.sortOrder !== undefined ? item.sortOrder : idx,
-        createdAt: now,
-        updatedAt: now,
-      })
-    }
-  }
-
-  // Cross-post to Facebook & Instagram if requested
+  // Cross-post to Facebook & Instagram strictly AFTER the DB transaction commits
   let socialResult = null
   if (body.postToSocials) {
     socialResult = await publishToSocialMedia({
       type: 'gig',
-      title: `Spelning på ${body.venue}, ${body.city}`,
-      venue: body.venue,
-      city: body.city,
+      title: `Spelning på ${venue}, ${city}`,
+      venue,
+      city,
       date: gigDate,
-      ticketUrl: body.ticketUrl,
-      notes: body.notesSv,
-      hashtags: body.hashtags,
+      ticketUrl: typeof body.ticketUrl === 'string' ? body.ticketUrl : undefined,
+      notes: typeof body.notesSv === 'string' ? body.notesSv : undefined,
+      hashtags: Array.isArray(body.hashtags) ? (body.hashtags as string[]) : undefined,
     })
   }
 
   return {
     success: true,
-    id,
+    id: saved.id,
+    updatedAt: saved.updatedAt.toISOString(),
     saved: true,
     social: socialResult,
   }

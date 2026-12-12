@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '../../../db/client'
 import { adminAccounts, admins } from '../../../db/schema'
-import { ensureAdminAccountsTable, requireAdminAuth } from '../../../utils/auth'
+import { requireAdminAuth } from '../../../utils/auth'
 
 export default defineEventHandler(async (event) => {
   const currentAdmin = await requireAdminAuth(event)
@@ -14,8 +14,6 @@ export default defineEventHandler(async (event) => {
       message: 'Ogiltig inloggningstjänst',
     })
   }
-
-  await ensureAdminAccountsTable()
 
   // Delete from admin_accounts
   await db

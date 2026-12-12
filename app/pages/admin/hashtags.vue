@@ -51,8 +51,16 @@ const hashtagForm = reactive({
   isAll: false,
 })
 
+const { isDirty: isEditingHashtagDirty, markClean: markHashtagClean } = useFormDirty(
+  () => hashtagForm,
+  computed(() => editingHashtagId.value !== null),
+)
+
 const isHashtagDirty = computed(() => {
-  return editingHashtagId.value !== null || hashtagForm.tag.trim().length > 0
+  if (editingHashtagId.value !== null) {
+    return isEditingHashtagDirty.value
+  }
+  return hashtagForm.tag.trim().length > 0
 })
 
 const resetHashtagForm = () => {
@@ -64,11 +72,10 @@ const resetHashtagForm = () => {
 }
 
 const openEditHashtag = (tag: any) => {
-  if (editingHashtagId.value !== null && editingHashtagId.value !== tag.id) {
-    const ok = confirm('⚠️ Du har redan ett öppet hashtag-formulär.\n\nVill du avbryta och redigera denna tagg istället?')
+  if (isHashtagDirty.value && editingHashtagId.value !== tag.id) {
+    const ok = confirm('⚠️ Du har osparade ändringar i hashtag-formuläret.\n\nVill du avbryta och redigera denna tagg istället?')
     if (!ok) return
   }
-  editingHashtagId.value = tag.id
   hashtagForm.id = tag.id
   hashtagForm.tag = tag.tag
   hashtagForm.isAll = tag.category === 'all'
@@ -77,6 +84,8 @@ const openEditHashtag = (tag: any) => {
   } else {
     hashtagForm.categories = tag.category.split(',').map((s: string) => s.trim())
   }
+  markHashtagClean()
+  editingHashtagId.value = tag.id
   const el = document.getElementById('hashtag-editor')
   if (el) el.scrollIntoView({ behavior: 'smooth' })
 }

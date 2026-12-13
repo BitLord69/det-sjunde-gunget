@@ -78,7 +78,7 @@ const emit = defineEmits<{
         <div class="flex items-center gap-3 min-w-0">
           <button
             type="button"
-            class="w-11 h-11 rounded-xl overflow-hidden border border-primary/30 flex items-center justify-center flex-shrink-0 bg-base-200 cursor-pointer shadow-xs active:scale-95 transition-transform"
+            class="w-11 h-11 rounded-xl overflow-hidden border border-primary/30 flex items-center justify-center shrink-0 bg-base-200 cursor-pointer shadow-xs active:scale-95 transition-transform"
             :title="hasSongCover(song) ? 'Klicka för att förhandsgranska skivomslaget' : 'Saknar omslag - Klicka för att skapa i Cover Studio'"
             @click="emit('coverClick', song)"
           >
@@ -111,7 +111,7 @@ const emit = defineEmits<{
         </div>
 
         <span
-          class="badge badge-sm font-mono uppercase text-[9px] font-bold flex-shrink-0"
+          class="badge badge-sm font-mono uppercase text-[9px] font-bold shrink-0"
           :class="song.isOriginal ? 'badge-primary' : 'badge-secondary'"
         >
           {{ song.isOriginal ? 'Original' : 'Cover' }}

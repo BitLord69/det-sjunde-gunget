@@ -207,7 +207,21 @@
     "book_link": "Book",
     "rolling_live": "SCROLLING LIVE",
     "paused": "PAUSED",
-    "equalizer_tab": "Soundwaves"
+    "equalizer_tab": "Soundwaves",
+    "error_heading": "Oops! The needle jumped out of the groove.",
+    "error_message": "We couldn't play this song right now. Please try again.",
+    "error_decode_message": "This audio file couldn't be decoded right now. Please try again or pick another song.",
+    "retry_button": "Try again",
+    "retrying": "Trying again...",
+    "loading_track": "Dropping the needle...",
+    "unavailable_message": "This song isn't on record yet.",
+    "autoplay_blocked": "Your browser paused playback. Press Play to start.",
+    "status_loading": "LOADING",
+    "status_paused": "PAUSED",
+    "status_standby": "STANDBY",
+    "status_unavailable": "NOT ON RECORD",
+    "status_error": "PLAYBACK ERROR",
+    "direct_track_label": "Direct Recording"
   },
   "gallery": {
     "section_tag": "Live & studio",

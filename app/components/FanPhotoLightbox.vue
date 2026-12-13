@@ -62,9 +62,9 @@ useModalFocusTrap(isModalOpen, dialogRef, {
         ✕
       </button>
 
-      <div class="flex flex-col md:flex-row flex-grow overflow-y-auto">
+      <div class="flex flex-col md:flex-row grow overflow-y-auto">
         <!-- Big photo viewer with navigation arrows -->
-        <div class="relative bg-black/95 flex-grow flex items-center justify-center min-h-[300px] md:min-h-[480px] p-4">
+        <div class="relative bg-black/95 grow flex items-center justify-center min-h-[300px] md:min-h-[480px] p-4">
           <img
             :src="activePhoto.mediaUrl"
             :alt="activePhoto.caption || t('fan_central.alt_photo')"

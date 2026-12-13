@@ -1,5 +1,6 @@
 import { requireAdminAuth } from '../../../utils/auth'
 import { fetchOEmbed } from '../../../utils/youtubeSync'
+import { getServerErrorMessage } from '../../../utils/error-message'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -20,11 +21,11 @@ export default defineEventHandler(async (event) => {
       success: true,
       data,
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Lookup Failed',
-      message: err?.message || 'Kunde inte hämta videoinformation från YouTube',
+      message: getServerErrorMessage(err, 'Kunde inte hämta videoinformation från YouTube'),
     })
   }
 })

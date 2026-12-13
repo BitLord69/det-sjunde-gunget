@@ -97,13 +97,13 @@ const localePath = useLocalePath()
 
         <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
           <div
-            class="w-8 h-8 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner flex-shrink-0 border"
+            class="w-8 h-8 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border"
             :class="song.isOriginal ? 'stamp-badge-a' : 'stamp-badge-b'"
           >
             {{ song.code }}
           </div>
 
-          <div class="flex-grow min-w-0">
+          <div class="grow min-w-0">
             <div class="font-heading font-black text-sm sm:text-base text-[#241a14] truncate group-hover:text-[#6e1e0a] leading-tight strip-title">
               {{ song.title }}
             </div>
@@ -112,7 +112,7 @@ const localePath = useLocalePath()
             </div>
           </div>
 
-          <div class="flex-shrink-0 flex items-center gap-2">
+          <div class="shrink-0 flex items-center gap-2">
             <NuxtLink
               v-if="song.isOriginal || song.lyrics"
               :to="localePath('/lyrics#' + song.id)"
@@ -127,7 +127,7 @@ const localePath = useLocalePath()
               class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30"
               :class="
                 activeSongId === song.id
-                  ? 'bg-gradient-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)] animate-pulse'
+                  ? 'bg-linear-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)] animate-pulse'
                   : 'bg-[#d8caa8] text-[#4a3928] group-hover:bg-primary group-hover:text-neutral'
               "
             >

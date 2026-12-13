@@ -350,7 +350,7 @@ const exportTechRiderAsTxt = () => {
         </div>
 
         <!-- Breadcrumb / Active status on the right (VS Code style) -->
-        <div class="flex-grow items-center justify-end px-4 text-[11px] font-mono text-base-content/50 hidden md:flex">
+        <div class="grow items-center justify-end px-4 text-[11px] font-mono text-base-content/50 hidden md:flex">
           <div class="flex items-center gap-2 bg-base-100/40 px-3 py-1 rounded border border-primary/10">
             <span class="text-secondary font-semibold">epk</span>
             <span class="text-base-content/30">&gt;</span>
@@ -528,7 +528,7 @@ const exportTechRiderAsTxt = () => {
             :key="logo.id"
             class="stage-card rounded-2xl p-6 bg-base-200/90 border border-primary/25 shadow-lg flex flex-col sm:flex-row items-center gap-6 justify-between"
           >
-            <div class="w-32 h-32 flex-shrink-0 bg-neutral/80 rounded-2xl p-3 border border-primary/20 flex items-center justify-center shadow-inner">
+            <div class="w-32 h-32 shrink-0 bg-neutral/80 rounded-2xl p-3 border border-primary/20 flex items-center justify-center shadow-inner">
               <NuxtImg :src="logo.url" :alt="logo.title" class="max-h-full max-w-full object-contain filter drop-shadow" />
             </div>
             <div class="space-y-3 flex-1 text-center sm:text-left">
@@ -580,7 +580,7 @@ const exportTechRiderAsTxt = () => {
             class="stage-card rounded-2xl p-6 bg-base-200/90 border border-primary/25 shadow-lg flex flex-col justify-between space-y-4 group hover:border-primary/50 transition-all"
           >
             <div class="flex items-start gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-secondary/15 border border-secondary/30 flex items-center justify-center flex-shrink-0 text-2xl shadow-inner">
+              <div class="w-12 h-12 rounded-2xl bg-secondary/15 border border-secondary/30 flex items-center justify-center shrink-0 text-2xl shadow-inner">
                 📄
               </div>
               <div class="space-y-1.5 flex-1 min-w-0">
@@ -622,7 +622,7 @@ const exportTechRiderAsTxt = () => {
       </div>
 
       <!-- Live Samples & Jukebox -->
-      <div class="rounded-2xl p-8 bg-gradient-to-r from-base-200 via-base-100 to-base-200 border-2 border-primary/40 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+      <div class="rounded-2xl p-8 bg-linear-to-r from-base-200 via-base-100 to-base-200 border-2 border-primary/40 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
         <div class="space-y-2 text-center md:text-left">
           <h3 class="font-heading text-2xl text-primary font-bold">{{ t('epk.listen_samples_title') }}</h3>
           <p class="text-sm text-base-content/80 max-w-xl">

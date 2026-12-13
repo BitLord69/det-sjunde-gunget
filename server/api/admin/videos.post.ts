@@ -5,6 +5,7 @@ import { videos } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { publishToSocialMedia } from '../../utils/social'
 import { extractYouTubeId } from '../../utils/youtubeSync'
+import { getServerErrorMessage } from '../../utils/error-message'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -70,8 +71,8 @@ export default defineEventHandler(async (event) => {
         notes: data.description ? data.description.slice(0, 250) : undefined,
         hashtags: body.hashtags,
       })
-    } catch (err: any) {
-      console.error('[Social] Error posting video to social media:', err?.message || err)
+    } catch (err: unknown) {
+      console.error('[Social] Error posting video to social media:', getServerErrorMessage(err, String(err)))
     }
   }
 

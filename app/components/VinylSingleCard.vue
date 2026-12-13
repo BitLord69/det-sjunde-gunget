@@ -73,9 +73,9 @@ const getSongCover = (song: Song) => {
           <!-- Single Run-out groove -->
           <div class="absolute inset-4 rounded-full border border-white/10" />
           <!-- Circular 45 RPM Center Label -->
-          <div class="w-12 h-12 rounded-full bg-gradient-to-tr from-secondary via-primary to-secondary text-neutral flex flex-col items-center justify-center text-center p-0.5 shadow-md flex-shrink-0">
+          <div class="w-12 h-12 rounded-full bg-linear-to-tr from-secondary via-primary to-secondary text-neutral flex flex-col items-center justify-center text-center p-0.5 shadow-md shrink-0">
             <span class="text-[5px] font-mono font-black tracking-tighter">7<span class="lowercase">:e</span> GUNGET</span>
-            <span class="text-[6px] font-heading font-black truncate max-w-[36px] leading-tight">45 RPM</span>
+            <span class="text-[6px] font-heading font-black truncate max-w-9 leading-tight">45 RPM</span>
           </div>
         </div>
       </div>
@@ -86,8 +86,8 @@ const getSongCover = (song: Song) => {
       class="relative z-10 w-full aspect-square rounded-md border border-amber-900/40 shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer bg-[#140e0a]"
       :class="[
         isPlaying
-          ? 'ring-4 ring-primary shadow-primary/40 shadow-2xl scale-[1.02]'
-          : 'hover:shadow-2xl hover:scale-[1.02] border-primary/20',
+          ? 'ring-4 ring-primary shadow-primary/40 shadow-2xl scale-102'
+          : 'hover:shadow-2xl hover:scale-102 border-primary/20',
       ]"
       @click="$emit('togglePlay', song)"
     >
@@ -109,13 +109,13 @@ const getSongCover = (song: Song) => {
         class="w-full h-full p-4 flex flex-col justify-between select-none relative overflow-hidden"
         :class="[
           song.isOriginal
-            ? 'bg-gradient-to-br from-[#c69352] via-[#9e6d34] to-[#6a421a] text-[#1c0f08]'
-            : 'bg-gradient-to-br from-[#8e2e1e] via-[#6e1e12] to-[#451007] text-[#fef3c7]',
+            ? 'bg-linear-to-br from-[#c69352] via-[#9e6d34] to-[#6a421a] text-[#1c0f08]'
+            : 'bg-linear-to-br from-[#8e2e1e] via-[#6e1e12] to-[#451007] text-[#fef3c7]',
         ]"
       >
         <div class="absolute inset-3.5 rounded-full border border-black/15 pointer-events-none" />
         <div class="absolute inset-0 bg-radial from-transparent via-black/10 to-black/45 pointer-events-none rounded-md" />
-        <div class="absolute left-1.5 top-0 bottom-0 w-[1px] bg-black/25 pointer-events-none" />
+        <div class="absolute left-1.5 top-0 bottom-0 w-px bg-black/25 pointer-events-none" />
 
         <div
           class="relative z-10 flex items-center justify-between border-b pb-1"
@@ -159,7 +159,7 @@ const getSongCover = (song: Song) => {
 
       <!-- Subtle Vintage Cardboard Vignette & Ring-wear Sheen Overlay -->
       <div class="absolute inset-0 bg-radial from-transparent via-black/5 to-black/35 pointer-events-none rounded-md" />
-      <div class="absolute left-1.5 top-0 bottom-0 w-[1px] bg-black/30 pointer-events-none" />
+      <div class="absolute left-1.5 top-0 bottom-0 w-px bg-black/30 pointer-events-none" />
 
       <!-- Tactile Retro Play Badge / Center Hole Interactive Trigger -->
       <div class="absolute inset-0 flex items-center justify-center">

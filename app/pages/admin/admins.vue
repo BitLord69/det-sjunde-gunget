@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AdminAccountItem } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -11,7 +13,7 @@ useSeoMeta({
 const { adminUser } = useAdminAuth()
 const { showToast } = useAdminToast()
 
-const { data: adminUsers, refresh: refreshAdmins } = await useFetch<any[]>('/api/admin/users', {
+const { data: adminUsers, refresh: refreshAdmins } = await useFetch<AdminAccountItem[]>('/api/admin/users', {
   default: () => [],
 })
 
@@ -27,8 +29,8 @@ const uploadFile = async (event: Event, targetCallback: (url: string) => void) =
     const url = await uploadAdminFile(file)
     targetCallback(url)
     showToast('✓ Bilden har laddats upp!')
-  } catch (err: any) {
-    showToast(`⚠️ Uppladdning misslyckades: ${err?.message || 'Fel vid uppladdning'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
   } finally {
     input.value = ''
   }
@@ -79,12 +81,12 @@ const saveNewAdmin = async () => {
     isAddAdminOpen.value = false
     await refreshAdmins()
     showToast('✓ Ny administratör tillagd!')
-  } catch (err: any) {
-    showToast(`⚠️ ${err?.data?.message || 'Kunde inte lägga till administratör'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ ${getErrorMessage(err, 'Kunde inte lägga till administratör')}`)
   }
 }
 
-const deleteAdminUser = async (admin: any) => {
+const deleteAdminUser = async (admin: AdminAccountItem) => {
   if (admin.id === adminUser.value?.id) {
     showToast('⚠️ Du kan inte ta bort ditt eget administratörskonto!')
     return
@@ -98,8 +100,8 @@ const deleteAdminUser = async (admin: any) => {
     })
     await refreshAdmins()
     showToast('✓ Administratör borttagen.')
-  } catch (err: any) {
-    showToast(`⚠️ ${err?.data?.message || 'Kunde inte ta bort administratör'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ ${getErrorMessage(err, 'Kunde inte ta bort administratör')}`)
   }
 }
 </script>
@@ -124,7 +126,7 @@ const deleteAdminUser = async (admin: any) => {
 
       <!-- Information Callout Box -->
       <div class="bg-base-200/90 border border-primary/30 p-4 rounded-2xl flex items-start gap-3.5 text-xs leading-relaxed shadow-sm">
-        <span class="text-2xl flex-shrink-0">🔒</span>
+        <span class="text-2xl shrink-0">🔒</span>
         <div class="space-y-1">
           <strong class="text-primary font-bold text-sm block">Hur ändrar jag min e-postadress eller ansluter Google/Facebook?</strong>
           <p class="text-base-content/85">
@@ -168,7 +170,7 @@ const deleteAdminUser = async (admin: any) => {
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-secondary mb-1">Avatar / Profilbild (valfritt)</label>
             <div class="flex items-center gap-2">
-              <input v-model="newAdminForm.avatarUrl" type="text" placeholder="/media/brand/avatar.jpg" class="input input-bordered flex-grow bg-base-200 input-sm font-mono text-xs" >
+              <input v-model="newAdminForm.avatarUrl" type="text" placeholder="/media/brand/avatar.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs" >
               <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
                 <span>📁 Ladda upp</span>
                 <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => newAdminForm.avatarUrl = url)" >

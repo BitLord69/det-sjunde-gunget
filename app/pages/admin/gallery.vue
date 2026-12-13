@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { EpkDocument, GalleryItem, SocialBroadcastOutcome, SocialHashtag } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -10,23 +12,23 @@ useSeoMeta({
 
 const { showToast } = useAdminToast()
 
-const { data: galleryItems, refresh: refreshGallery } = await useFetch<any[]>('/api/gallery', {
+const { data: galleryItems, refresh: refreshGallery } = await useFetch<GalleryItem[]>('/api/gallery', {
   default: () => [],
   deep: true,
   headers: { 'Cache-Control': 'no-cache' },
 })
-const { data: hashtagsData } = await useFetch<any[]>('/api/admin/hashtags', { default: () => [] })
+const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
 
-const allHashtags = computed<any[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
+const allHashtags = computed<SocialHashtag[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
 
-const tagHasCategory = (tag: any, cat: string) => {
+const tagHasCategory = (tag: SocialHashtag, cat: string) => {
   if (!tag || !tag.category) return false
   if (tag.category === 'all') return true
   return tag.category.split(',').map((s: string) => s.trim()).includes(cat)
 }
 
 // ---------------- GALLERY CRUD STATE ----------------
-const editingGal = ref<any | null>(null)
+const editingGal = ref<string | null>(null)
 const galForm = reactive({
   id: '',
   category: 'photo',
@@ -85,7 +87,7 @@ const autoDetectResolution = async () => {
   }
 }
 
-const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
+const { isUploading, uploadAdminFile } = useAdminUpload()
 const { translateField, isFieldTranslating } = useTranslation()
 
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
@@ -110,8 +112,8 @@ const uploadFile = async (event: Event, targetCallback: (url: string) => void) =
     const url = await uploadAdminFile(file)
     targetCallback(url)
     showToast('✓ Bilden har laddats upp!')
-  } catch (err: any) {
-    showToast(`⚠️ Uppladdning misslyckades: ${err?.message || 'Fel vid uppladdning'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
   } finally {
     input.value = ''
   }
@@ -135,7 +137,7 @@ const onBatchUploaded = async (count: number) => {
 const activeFilter = ref<'all' | 'epk' | 'band' | 'documents'>('all')
 
 // ---------------- EPK DOCUMENTS (PDF & PROMOTER ASSETS) ----------------
-const { data: epkDocs, refresh: refreshDocs } = await useFetch<any[]>('/api/admin/epk/documents', { deep: true })
+const { data: epkDocs, refresh: refreshDocs } = await useFetch<EpkDocument[]>('/api/admin/epk/documents', { deep: true })
 const epkDocsManagerRef = ref<{ openAddDoc: (count?: number) => void } | null>(null)
 
 const openAddDoc = () => {
@@ -145,23 +147,23 @@ const openAddDoc = () => {
 const filteredGalleryItems = computed(() => {
   const items = galleryItems.value || []
   if (activeFilter.value === 'epk') {
-    return items.filter((item: any) => item.isEpk)
+    return items.filter((item) => item.isEpk)
   }
   if (activeFilter.value === 'band') {
-    return items.filter((item: any) => item.showOnBandPage)
+    return items.filter((item) => item.showOnBandPage)
   }
   return items
 })
 
 const epkCount = computed(() => {
-  return (galleryItems.value || []).filter((item: any) => item.isEpk).length
+  return (galleryItems.value || []).filter((item) => item.isEpk).length
 })
 
 const bandPageCount = computed(() => {
-  return (galleryItems.value || []).filter((item: any) => item.showOnBandPage).length
+  return (galleryItems.value || []).filter((item) => item.showOnBandPage).length
 })
 
-const toggleEpk = async (item: any) => {
+const toggleEpk = async (item: GalleryItem) => {
   try {
     let resolutionToSend = item.epkResolution
     if (!item.isEpk && !resolutionToSend && item.mediaUrl) {
@@ -177,34 +179,34 @@ const toggleEpk = async (item: any) => {
     })
     if (res.success) {
       const nextResolution = res.epkResolution || item.epkResolution
-      galleryItems.value = (galleryItems.value || []).map((g: any) =>
+      galleryItems.value = (galleryItems.value || []).map((g) =>
         g.id === item.id
           ? { ...g, isEpk: res.isEpk, ...(nextResolution ? { epkResolution: nextResolution } : {}) }
           : g
       )
       showToast(res.isEpk ? `✓ Bilden har lagts till i Presskit! (📐 ${nextResolution || 'EPK'})` : '✓ Bilden togs bort från Presskit.')
     }
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte uppdatera EPK-status: ${err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte uppdatera EPK-status: ${getErrorMessage(err)}`)
   }
 }
 
-const toggleBandPage = async (item: any) => {
+const toggleBandPage = async (item: GalleryItem) => {
   try {
     const res = await $fetch<{ success: boolean; showOnBandPage: boolean }>('/api/admin/gallery/toggle-band-page', {
       method: 'POST',
       body: { id: item.id },
     })
     if (res.success) {
-      galleryItems.value = (galleryItems.value || []).map((g: any) =>
+      galleryItems.value = (galleryItems.value || []).map((g) =>
         g.id === item.id ? { ...g, showOnBandPage: res.showOnBandPage } : g
       )
       const { fetchBandPhotos } = useBandPhotos()
       await fetchBandPhotos(true)
       showToast(res.showOnBandPage ? '✓ Bilden är nu markerad för Bandsidan!' : '✓ Bilden togs bort från Bandsidan.')
     }
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte uppdatera Bandsidan-status: ${err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte uppdatera Bandsidan-status: ${getErrorMessage(err)}`)
   }
 }
 
@@ -251,7 +253,7 @@ const openAddGal = () => {
   })
 }
 
-const openEditGal = (g: any) => {
+const openEditGal = (g: GalleryItem) => {
   if (isGalDirty.value && editingGal.value !== g.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i galleriformuläret.\n\nVill du avbryta och redigera denna bild istället?')
     if (!ok) return
@@ -286,7 +288,7 @@ const saveGalleryItem = async () => {
     showToast('⚠️ Ange sökväg/URL till bilden!')
     return
   }
-  const res = await $fetch<{ success: boolean; social?: any }>('/api/admin/gallery', {
+  const res = await $fetch<{ success: boolean; social?: SocialBroadcastOutcome }>('/api/admin/gallery', {
     method: 'POST',
     body: {
       ...galForm,
@@ -310,18 +312,25 @@ const saveGalleryItem = async () => {
 
 // ---------------- SOCIAL SHARE MODAL ----------------
 const shareModalOpen = ref(false)
-const selectedShareItem = ref<any | null>(null)
+const selectedShareItem = ref<GalleryItem | null>(null)
 
-const openShareGal = (item: any) => {
+const openShareGal = (item: GalleryItem) => {
   selectedShareItem.value = item
   shareModalOpen.value = true
 }
 
-const onSocialPublished = (social: any) => {
+const onSocialPublished = (social: SocialBroadcastOutcome) => {
   showToast(`✓ ${social.message || 'Bilden har publicerats på Facebook!'}`)
 }
 
-const quickChangeFrameStyle = async (item: any, newStyle: string) => {
+const FRAME_STYLES = ['polaroid', 'black', 'taped', 'grunge', 'wood', 'pinned', 'random'] as const
+type GalleryFrameStyle = (typeof FRAME_STYLES)[number]
+
+const isGalleryFrameStyle = (val: string): val is GalleryFrameStyle =>
+  (FRAME_STYLES as readonly string[]).includes(val)
+
+const quickChangeFrameStyle = async (item: GalleryItem, newStyle: string) => {
+  if (!isGalleryFrameStyle(newStyle)) return
   try {
     await $fetch('/api/admin/gallery', {
       method: 'POST',
@@ -341,8 +350,8 @@ const quickChangeFrameStyle = async (item: any, newStyle: string) => {
       wood: '🖼️ Träram',
     }
     showToast(`✓ Fastsättning ändrad till ${labelMap[newStyle] || newStyle}!`)
-  } catch (err: any) {
-    showToast('⚠️ Kunde inte uppdatera fastsättning: ' + (err?.data?.message || err?.message || ''))
+  } catch (err: unknown) {
+    showToast('⚠️ Kunde inte uppdatera fastsättning: ' + getErrorMessage(err, ''))
   }
 }
 
@@ -453,7 +462,7 @@ const deleteGalleryItem = async (id: string) => {
           <div class="sm:col-span-2 flex flex-col sm:flex-row items-center gap-6 p-4 bg-base-200/60 rounded-xl border border-primary/20">
             <div
               v-if="galForm.mediaUrl"
-              class="w-32 flex-shrink-0"
+              class="w-32 shrink-0"
             >
               <FramedPhoto
                 :media-url="galForm.mediaUrl"
@@ -464,10 +473,10 @@ const deleteGalleryItem = async (id: string) => {
                 pin-color="gold"
               />
             </div>
-            <div class="flex-grow space-y-2 w-full">
+            <div class="grow space-y-2 w-full">
               <label class="block text-xs font-bold text-secondary">Bildfil / Media URL *</label>
               <div class="flex items-center gap-2">
-                <input v-model="galForm.mediaUrl" type="text" placeholder="/media/band/bild.jpg" class="input input-bordered flex-grow bg-base-200 input-sm font-mono text-xs" >
+                <input v-model="galForm.mediaUrl" type="text" placeholder="/media/band/bild.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs" >
                 <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
                   <span>📁 Ladda upp</span>
                   <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => galForm.mediaUrl = url)" >
@@ -732,7 +741,7 @@ const deleteGalleryItem = async (id: string) => {
 
           <div class="pt-3 border-t border-base-content/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mt-4">
             <!-- Quick Frame Style Selector Dropdown (Left side) -->
-            <div class="flex items-center gap-1.5 w-full sm:w-auto sm:max-w-[140px]">
+            <div class="flex items-center gap-1.5 w-full sm:w-auto sm:max-w-35">
               <select
                 :value="item.frameStyle || 'random'"
                 class="select border select-xs w-full bg-base-200 text-[11px] font-sans border-primary/40 focus:border-primary rounded-lg cursor-pointer font-bold"

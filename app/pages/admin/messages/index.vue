@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ContactMessage } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -18,11 +20,11 @@ const showToast = (msg: string) => {
   }, 4000)
 }
 
-const { data: messagesData, refresh: refreshMessages } = await useFetch<any[]>('/api/admin/messages', {
+const { data: messagesData, refresh: refreshMessages } = await useFetch<ContactMessage[]>('/api/admin/messages', {
   default: () => [],
 })
 
-const selectedMessage = ref<any | null>(null)
+const selectedMessage = ref<ContactMessage | null>(null)
 const activeStatusFilter = ref<string>('all')
 const adminNotesInput = ref('')
 const isSavingNotes = ref(false)
@@ -38,12 +40,12 @@ const copyEmailToClipboard = async (email: string) => {
       copiedEmail.value = false
     }, 2500)
     showToast('✓ E-postadressen kopierades till urklipp!')
-  } catch (_) {
+  } catch {
     showToast('⚠️ Kunde inte kopiera automatiskt.')
   }
 }
 
-const statusOptions: Array<{ value: string; label: string; icon: string; badgeClass: string }> = [
+const statusOptions: Array<{ value: ContactMessage['status']; label: string; icon: string; badgeClass: string }> = [
   { value: 'unread', label: 'Oläst', icon: '📬', badgeClass: 'bg-primary/20 text-primary border-primary/40' },
   { value: 'pending', label: 'Väntar på svar', icon: '⏳', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
   { value: 'accepted', label: 'Accepterad', icon: '✓', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
@@ -63,7 +65,7 @@ const getStatusMeta = (status: string) => {
 const openMessageFromRoute = () => {
   const targetId = (route.query.msg || route.query.messageId || route.query.id) as string
   if (targetId && messagesData.value && messagesData.value.length > 0) {
-    const found = messagesData.value.find((m: any) => m.id === targetId)
+    const found = messagesData.value.find((m) => m.id === targetId)
     if (found) {
       selectedMessage.value = found
     }
@@ -92,16 +94,16 @@ onMounted(() => {
 const filteredMessages = computed(() => {
   const list = messagesData.value || []
   if (activeStatusFilter.value === 'all') return list
-  return list.filter((m: any) => m.status === activeStatusFilter.value)
+  return list.filter((m) => m.status === activeStatusFilter.value)
 })
 
 const getStatusCount = (statusKey: string) => {
   const list = messagesData.value || []
   if (statusKey === 'all') return list.length
-  return list.filter((m: any) => m.status === statusKey).length
+  return list.filter((m) => m.status === statusKey).length
 }
 
-const updateMessageStatus = async (msg: any, newStatus: string) => {
+const updateMessageStatus = async (msg: ContactMessage, newStatus: ContactMessage['status']) => {
   await $fetch('/api/admin/messages', {
     method: 'PATCH',
     body: { id: msg.id, status: newStatus },
@@ -133,8 +135,8 @@ const saveAdminNotes = async () => {
       notesSavedFeedback.value = false
     }, 3000)
     showToast('✓ Intern anteckning sparades!')
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spara anteckning: ${err?.data?.message || err?.message || 'Fel'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte spara anteckning: ${getErrorMessage(err, 'Fel')}`)
   } finally {
     isSavingNotes.value = false
   }
@@ -223,7 +225,7 @@ const deleteMessage = async (id: string) => {
               </p>
             </div>
             <span
-              class="badge badge-sm font-bold gap-1 text-[10px] border shadow-xs flex-shrink-0"
+              class="badge badge-sm font-bold gap-1 text-[10px] border shadow-xs shrink-0"
               :class="getStatusMeta(msg.status).badgeClass"
             >
               <span>{{ getStatusMeta(msg.status).icon }}</span>

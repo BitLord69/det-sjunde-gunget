@@ -69,6 +69,11 @@ export async function sendTransactionalEmail(params: SendEmailParams) {
 }
 
 export async function addOrUpdateContact(params: AddSubscriberParams) {
+  if (process.env.E2E_SKIP_EMAIL === '1' && process.env.NODE_ENV !== 'production') {
+    console.log('[Brevo] E2E_SKIP_EMAIL=1: skipping real contact sync.')
+    return { success: true, skipped: true }
+  }
+
   const apiKey = process.env.BREVO_API_KEY
 
   if (!apiKey) {
@@ -119,6 +124,11 @@ export async function addOrUpdateContact(params: AddSubscriberParams) {
 }
 
 export async function unsubscribeContact(email: string) {
+  if (process.env.E2E_SKIP_EMAIL === '1' && process.env.NODE_ENV !== 'production') {
+    console.log('[Brevo] E2E_SKIP_EMAIL=1: skipping real unsubscribe sync.')
+    return { success: true, skipped: true }
+  }
+
   const apiKey = process.env.BREVO_API_KEY
 
   if (!apiKey) {

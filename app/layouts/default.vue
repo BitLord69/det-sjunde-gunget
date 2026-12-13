@@ -12,7 +12,7 @@
     <SiteHeader />
 
     <!-- Page Content -->
-    <main class="flex-grow pb-24 lg:pb-0">
+    <main class="grow pb-24 lg:pb-0">
       <slot />
     </main>
 

@@ -58,6 +58,7 @@ The band's humour and personality are intentional. Never automatically:
 - **Test environment isolation:** Run development and regression tests against an isolated local environment (`TURSO_DATABASE_URL=file:local.db` with `E2E_SKIP_EMAIL=1` and `E2E_SKIP_DISCORD=1`). Never assume `localhost` or `file:local.db` alone guarantees isolation — verify active `.env`/shell targets and do not reuse an unknown dev server whose DB target is unverified.
 - **Explicit authorization required:** Never execute `git commit`, `git push`, production deployments, production database migrations, or destructive operations without explicit authorization from Janis.
 - **Temporary scripts:** Follow the global temporary script lifecycle (`project-cleanup`). Remove completed one-off seed, repair, diagnostic, and data-processing scripts after verified execution, while preserving versioned Drizzle migrations, migration metadata, and permanent utilities under `scripts/`.
+- **Backups & Recovery:** Authoritative project backup profile lives at `C:\ProjectBackups\DetSjundeGunget\backup-profile.json` with standalone recovery documentation at `C:\ProjectBackups\DetSjundeGunget\RESTORE-INSTRUCTIONS.md`. Use `/backup` (full/incremental/status/verify) and `/restore` (`READ_ONLY` default; `--test` for isolated recovery verification). Never store encryption keys or raw `.env` secrets inside the repository or Google Drive, and never auto-delete verified snapshots.
 
 ---
 

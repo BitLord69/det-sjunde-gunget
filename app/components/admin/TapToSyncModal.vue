@@ -209,7 +209,7 @@ onUnmounted(() => {
   >
     <div class="stage-card max-w-2xl w-full max-h-[94vh] flex flex-col rounded-3xl border-2 border-primary/40 shadow-2xl bg-base-100 relative overflow-hidden">
       <!-- 1. Modal Header -->
-      <div class="flex items-center justify-between border-b border-primary/20 p-4 flex-shrink-0 bg-base-100">
+      <div class="flex items-center justify-between border-b border-primary/20 p-4 shrink-0 bg-base-100">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <span class="text-xl">⏱️</span>
@@ -232,7 +232,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 2. Audio Player Bar -->
-      <div class="bg-base-200/90 border-b border-primary/20 p-3 flex flex-col gap-2 flex-shrink-0">
+      <div class="bg-base-200/90 border-b border-primary/20 p-3 flex flex-col gap-2 shrink-0">
         <audio
           ref="tapSyncAudioRef"
           :src="audioUrl || undefined"
@@ -319,7 +319,7 @@ onUnmounted(() => {
 
           <button
             type="button"
-            class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-600 to-primary hover:from-amber-500 hover:to-primary-focus text-neutral font-black text-base sm:text-lg shadow-xl shadow-primary/30 active:scale-95 transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40"
+            class="w-full py-4 px-6 rounded-2xl bg-linear-to-r from-amber-600 to-primary hover:from-amber-500 hover:to-primary-focus text-neutral font-black text-base sm:text-lg shadow-xl shadow-primary/30 active:scale-95 transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40"
             :disabled="tapSyncCurrentIndex >= tapSyncLines.length"
             @click="stampCurrentLine"
           >
@@ -390,7 +390,7 @@ onUnmounted(() => {
                 <span class="text-[10px] font-mono opacity-60 w-5 text-right">{{ idx + 1 }}.</span>
                 <span class="truncate">{{ line.text || '[Tom rad]' }}</span>
               </div>
-              <div class="flex items-center gap-1.5 flex-shrink-0">
+              <div class="flex items-center gap-1.5 shrink-0">
                 <span v-if="line.timestamp !== undefined" class="badge badge-xs font-mono font-bold" :class="idx === tapSyncCurrentIndex ? 'badge-neutral text-primary' : 'badge-primary'">
                   {{ formatLrcTimestamp(line.timestamp) }}
                 </span>
@@ -402,7 +402,7 @@ onUnmounted(() => {
       </div>
 
       <!-- 4. Modal Footer -->
-      <div class="border-t border-primary/20 p-3.5 bg-base-200 flex items-center justify-between flex-shrink-0">
+      <div class="border-t border-primary/20 p-3.5 bg-base-200 flex items-center justify-between shrink-0">
         <button
           type="button"
           class="btn btn-ghost btn-sm rounded-full cursor-pointer text-xs"

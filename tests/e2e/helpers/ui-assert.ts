@@ -1,9 +1,11 @@
 import { expect, type Page } from '@playwright/test'
+import { installProductionBlobGuard, type ProductionBlobGuard } from './resource-guard'
 
 export interface PageErrorTracker {
   pageErrors: string[]
   consoleErrors: string[]
   serverErrors: string[]
+  blobGuard: ProductionBlobGuard
   assertClean: () => void
   reset: () => void
 }
@@ -18,19 +20,26 @@ const IGNORED_CONSOLE_PATTERNS = [
 ]
 
 export function attachErrorWatchers(page: Page): PageErrorTracker {
+  const blobGuard = installProductionBlobGuard(page)
   const tracker: PageErrorTracker = {
     pageErrors: [],
     consoleErrors: [],
     serverErrors: [],
+    blobGuard,
     reset() {
       tracker.pageErrors = []
       tracker.consoleErrors = []
       tracker.serverErrors = []
+      blobGuard.unexpectedAudioOrOtherUrls.length = 0
     },
     assertClean() {
       expect(tracker.pageErrors, `Oväntade JS-fel på sidan:\n${tracker.pageErrors.join('\n')}`).toEqual([])
       expect(tracker.serverErrors, `HTTP 5xx-svar från servern:\n${tracker.serverErrors.join('\n')}`).toEqual([])
       expect(tracker.consoleErrors, `Console errors:\n${tracker.consoleErrors.join('\n')}`).toEqual([])
+      expect(
+        blobGuard.unexpectedAudioOrOtherUrls,
+        `Oväntade anrop till produktionens Vercel Blob-lagring under lokala tester:\n${blobGuard.unexpectedAudioOrOtherUrls.join('\n')}`,
+      ).toEqual([])
     },
   }
 

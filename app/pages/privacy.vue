@@ -57,7 +57,7 @@ const toggleMediaConsent = () => {
             {{ t('privacy.cookie_manager_desc') }}
           </p>
         </div>
-        <div class="flex-shrink-0">
+        <div class="shrink-0">
           <span
             class="badge font-mono text-xs font-bold py-3 px-4"
             :class="isMediaActive ? 'badge-success text-success-content' : 'badge-warning text-warning-content'"

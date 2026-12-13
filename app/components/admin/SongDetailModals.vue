@@ -95,7 +95,7 @@ useModalFocusTrap(isStatsOpen, statsDialogRef, {
         <button
           v-if="previewSong.coverImage"
           type="button"
-          class="btn btn-xs btn-outline btn-secondary rounded-full font-bold gap-1 cursor-pointer flex-shrink-0 ml-2"
+          class="btn btn-xs btn-outline btn-secondary rounded-full font-bold gap-1 cursor-pointer shrink-0 ml-2"
           title="Öppna och anpassa i Cover Studio"
           @click="emit('openCoverStudio')"
         >

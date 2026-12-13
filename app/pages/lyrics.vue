@@ -194,8 +194,8 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
         class="w-full h-full object-cover opacity-15 mix-blend-overlay"
         priority
       />
-      <div class="absolute inset-0 bg-gradient-to-b from-base-100 via-base-100/90 to-base-100" />
-      <div class="absolute top-20 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-primary/10 rounded-full blur-[140px]" />
+      <div class="absolute inset-0 bg-linear-to-b from-base-100 via-base-100/90 to-base-100" />
+      <div class="absolute top-20 left-1/2 -translate-x-1/2 w-200 h-125 bg-primary/10 rounded-full blur-[140px]" />
     </div>
 
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
@@ -217,7 +217,7 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
           <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 pointer-events-none">🔍</span>
         </div>
 
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
             class="btn btn-sm rounded-full text-xs font-bold border transition-colors cursor-pointer"
@@ -255,19 +255,19 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
               class="w-full text-left p-3 rounded-xl font-medium text-xs sm:text-sm transition-all flex items-center justify-between gap-2 cursor-pointer"
               :class="
                 activeSongId === song.id
-                  ? 'bg-primary text-primary-content font-bold shadow-md shadow-primary/20 scale-[1.02]'
+                  ? 'bg-primary text-primary-content font-bold shadow-md shadow-primary/20 scale-102'
                   : 'bg-base-200/70 hover:bg-base-200 text-base-content/80 hover:text-primary'
               "
               @click="selectSong(song.id)"
             >
               <div class="flex items-center gap-2.5 truncate">
-                <span class="font-mono text-xs opacity-70 w-4 text-right flex-shrink-0">{{ idx + 1 }}.</span>
+                <span class="font-mono text-xs opacity-70 w-4 text-right shrink-0">{{ idx + 1 }}.</span>
                 <span class="truncate">{{ song.title }}</span>
-                <span v-if="currentSongId === song.id && isAudioPlaying" class="text-xs animate-bounce flex-shrink-0">🎵</span>
+                <span v-if="currentSongId === song.id && isAudioPlaying" class="text-xs animate-bounce shrink-0">🎵</span>
               </div>
               <span
                 v-if="song.isOriginal"
-                class="badge badge-xs font-mono font-bold uppercase flex-shrink-0"
+                class="badge badge-xs font-mono font-bold uppercase shrink-0"
                 :class="activeSongId === song.id ? 'badge-neutral text-primary' : 'badge-primary badge-outline'"
               >
                 {{ t('lyrics.original_badge') }}
@@ -306,7 +306,7 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
               </div>
 
               <!-- Action buttons: Play Here & Jukebox Jump Button -->
-              <div class="flex flex-wrap items-center gap-2 flex-shrink-0 pt-2 sm:pt-0">
+              <div class="flex flex-wrap items-center gap-2 shrink-0 pt-2 sm:pt-0">
                 <!-- Spela här / Pausa button -->
                 <button
                   type="button"
@@ -342,13 +342,13 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
             >
               <div class="flex items-center gap-2.5 truncate">
                 <span
-                  class="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  class="inline-block w-2.5 h-2.5 rounded-full shrink-0"
                   :class="isAudioPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400/70'"
                 />
                 <span class="text-amber-300 font-bold truncate">🎵 {{ activeSong.title }}</span>
                 <span class="text-[#a89b88] hidden sm:inline">• {{ isAudioPlaying ? t('lyrics.now_playing') : t('lyrics.paused') }}</span>
               </div>
-              <div class="flex items-center gap-3 flex-shrink-0">
+              <div class="flex items-center gap-3 shrink-0">
                 <span class="text-[#c5b59e] text-[11px] font-bold">{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
                 <button
                   type="button"

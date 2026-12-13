@@ -465,7 +465,7 @@ const generatePosterWithAi = async () => {
   >
     <div class="stage-card p-5 sm:p-7 rounded-3xl border border-primary/40 shadow-2xl max-w-6xl w-full bg-base-100 space-y-5 my-4 max-h-[94vh] flex flex-col">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-primary/20 pb-3 flex-shrink-0">
+      <div class="flex items-center justify-between border-b border-primary/20 pb-3 shrink-0">
         <div>
           <h2 class="font-heading text-xl sm:text-2xl text-primary font-bold flex items-center gap-2">
             <span>🎨</span>
@@ -522,7 +522,7 @@ const generatePosterWithAi = async () => {
                 ]"
                 @click="selectThemeOption(key)"
               >
-                <div class="w-4 h-4 rounded-full border border-base-content/20 flex-shrink-0" :style="{ backgroundColor: tItem.primary }" />
+                <div class="w-4 h-4 rounded-full border border-base-content/20 shrink-0" :style="{ backgroundColor: tItem.primary }" />
                 <span class="truncate">{{ tItem.name }}</span>
                 <span v-if="key === 'sunburst'" class="ml-auto badge badge-xs badge-primary font-mono">★ Favorit</span>
               </button>
@@ -718,7 +718,7 @@ const generatePosterWithAi = async () => {
             <!-- Source: Custom Upload Preview -->
             <div v-else-if="imageSource === 'upload'" class="space-y-2">
               <div class="flex items-center gap-3 bg-base-300/50 p-2.5 rounded-xl border border-primary/20">
-                <div v-if="customUploadedPhoto" class="w-14 h-14 rounded-lg overflow-hidden border border-primary/40 flex-shrink-0">
+                <div v-if="customUploadedPhoto" class="w-14 h-14 rounded-lg overflow-hidden border border-primary/40 shrink-0">
                   <img :src="customUploadedPhoto" alt="Uppladdad bild" class="w-full h-full object-cover">
                 </div>
                 <div class="flex-1 min-w-0">
@@ -957,7 +957,7 @@ const generatePosterWithAi = async () => {
       </div>
 
       <!-- Footer -->
-      <div class="flex items-center justify-between pt-2 border-t border-primary/20 flex-shrink-0">
+      <div class="flex items-center justify-between pt-2 border-t border-primary/20 shrink-0">
         <span class="text-xs text-base-content/60">
           Tips: Ladda ner som Story (9:16) för Instagram & Facebook, eller Affisch (3:4) för utskrift!
         </span>

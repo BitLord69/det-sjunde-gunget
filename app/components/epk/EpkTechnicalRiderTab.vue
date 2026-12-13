@@ -32,7 +32,7 @@ const { t, locale } = useI18n()
       </div>
 
       <!-- The Interactive Stage Surface Canvas -->
-      <div class="relative bg-gradient-to-b from-[#1c140e] via-[#120d09] to-[#0a0705] text-amber-50 rounded-2xl p-6 sm:p-10 border-4 border-[#3a281c] shadow-inner overflow-hidden">
+      <div class="relative bg-linear-to-b from-[#1c140e] via-[#120d09] to-[#0a0705] text-amber-50 rounded-2xl p-6 sm:p-10 border-4 border-[#3a281c] shadow-inner overflow-hidden">
         <!-- Stage Wall Marker (Top) -->
         <div class="text-center font-mono text-xs uppercase tracking-widest text-amber-200/50 pb-6 border-b border-amber-500/20">
           {{ t('epk.stage_back') }}
@@ -85,7 +85,7 @@ const { t, locale } = useI18n()
             </div>
 
             <!-- Janis Vocals & Harp (Center Front) -->
-            <div class="bg-gradient-to-b from-[#332418] to-[#241a12] border-2 border-primary rounded-xl p-5 text-center shadow-2xl space-y-3 relative ring-2 ring-primary/30">
+            <div class="bg-linear-to-b from-[#332418] to-[#241a12] border-2 border-primary rounded-xl p-5 text-center shadow-2xl space-y-3 relative ring-2 ring-primary/30">
               <div class="absolute -top-3 left-4 badge badge-xs badge-primary text-[10px] font-mono uppercase font-bold whitespace-nowrap">
                 {{ locale === 'en' ? 'Front of Stage' : 'Center Fram' }}
               </div>

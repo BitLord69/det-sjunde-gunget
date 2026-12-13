@@ -34,10 +34,10 @@ const handleClearError = (targetPath: string = '/') => {
     <SiteHeader />
 
     <!-- Error Hero Section -->
-    <main class="flex-grow flex items-center justify-center py-12 px-4 sm:px-6 relative overflow-hidden">
+    <main class="grow flex items-center justify-center py-12 px-4 sm:px-6 relative overflow-hidden">
       <!-- Vintage Amp Glow Backgrounds -->
-      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary/10 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div class="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[280px] h-[280px] bg-amber-500/15 rounded-full blur-2xl pointer-events-none -z-10" />
+      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-125 h-125 bg-primary/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div class="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-70 h-70 bg-amber-500/15 rounded-full blur-2xl pointer-events-none -z-10" />
 
       <div class="max-w-2xl w-full mx-auto text-center relative z-10">
         <!-- Eyebrow Badge with preserved '7:e' styling -->
@@ -73,7 +73,7 @@ const handleClearError = (targetPath: string = '/') => {
           <!-- Back Home Button -->
           <button
             type="button"
-            class="btn btn-primary w-full sm:w-auto px-6 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+            class="btn btn-primary w-full sm:w-auto px-6 shadow-lg shadow-primary/20 hover:scale-102 active:scale-[0.98] transition-all duration-200"
             @click="handleClearError('/')"
           >
             {{ t('error_page.btn_home') }}

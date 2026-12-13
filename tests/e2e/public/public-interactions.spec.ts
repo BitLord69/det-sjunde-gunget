@@ -2,6 +2,7 @@ import { createClient } from '@libsql/client'
 import { test, expect } from '@playwright/test'
 import 'dotenv/config'
 import { acceptCookieConsentIfVisible, attachErrorWatchers } from '../helpers/ui-assert'
+import { mountDeterministicJukeboxFixtures } from '../helpers/audio-fixtures'
 
 const dbClient = createClient({
   url: process.env.TURSO_DATABASE_URL || 'file:local.db',
@@ -41,6 +42,7 @@ test.describe('Publika UI-flöden — Interaktioner & Funktioner', () => {
 
   test('Jukebox (/music): filtrering, titelremsor och vinylspelare fungerar', async ({ page }) => {
     const tracker = attachErrorWatchers(page)
+    await mountDeterministicJukeboxFixtures(page)
     await page.goto('/music', { waitUntil: 'networkidle' })
     await acceptCookieConsentIfVisible(page)
 

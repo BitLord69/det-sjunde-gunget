@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { MerchProduct } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -10,7 +12,7 @@ useSeoMeta({
 
 const { showToast } = useAdminToast()
 
-const { data: merchData, refresh: refreshMerch } = await useFetch<any[]>('/api/merch', {
+const { data: merchData, refresh: refreshMerch } = await useFetch<MerchProduct[]>('/api/merch', {
   default: () => [],
 })
 
@@ -34,8 +36,8 @@ const triggerMerchSync = async () => {
     } else {
       showToast(`⚠️ Synkronisering misslyckades: ${res.error || 'Kunde inte hämta från butiken'}`)
     }
-  } catch (err: any) {
-    showToast(`⚠️ Synkronisering misslyckades: ${err?.data?.message || err?.message || 'Nätverksfel'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Synkronisering misslyckades: ${getErrorMessage(err, 'Nätverksfel')}`)
   } finally {
     isSyncingMerch.value = false
   }
@@ -107,7 +109,7 @@ const formatSyncTimestamp = (ts?: number | null) => {
 
         <button
           type="button"
-          class="btn btn-primary rounded-full font-bold px-6 flex items-center gap-2 shadow-md hover:scale-105 transition-transform flex-shrink-0 cursor-pointer"
+          class="btn btn-primary rounded-full font-bold px-6 flex items-center gap-2 shadow-md hover:scale-105 transition-transform shrink-0 cursor-pointer"
           :class="isSyncingMerch ? 'loading' : ''"
           :disabled="isSyncingMerch"
           @click="triggerMerchSync"
@@ -152,13 +154,13 @@ const formatSyncTimestamp = (ts?: number | null) => {
                 </div>
 
                 <div class="flex items-start gap-1.5">
-                  <span class="badge badge-xs badge-primary font-mono text-[9px] font-black px-1.5 py-0.5 mt-0.5 flex-shrink-0">SV</span>
+                  <span class="badge badge-xs badge-primary font-mono text-[9px] font-black px-1.5 py-0.5 mt-0.5 shrink-0">SV</span>
                   <span class="font-heading text-xs text-primary font-bold line-clamp-2 leading-snug" :title="item.typeSv">
                     {{ item.typeSv }}
                   </span>
                 </div>
                 <div class="flex items-start gap-1.5">
-                  <span class="badge badge-xs badge-neutral border border-primary/30 font-mono text-[9px] font-bold px-1.5 py-0.5 mt-0.5 flex-shrink-0 text-secondary">EN</span>
+                  <span class="badge badge-xs badge-neutral border border-primary/30 font-mono text-[9px] font-bold px-1.5 py-0.5 mt-0.5 shrink-0 text-secondary">EN</span>
                   <span class="text-[10px] text-base-content/75 line-clamp-2 leading-snug" :title="item.typeEn">
                     {{ item.typeEn }}
                   </span>

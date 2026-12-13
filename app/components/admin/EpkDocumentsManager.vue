@@ -184,7 +184,7 @@ defineExpose({
         <div class="sm:col-span-2 p-4 bg-base-300/60 rounded-xl border border-secondary/20 space-y-2">
           <label class="block text-xs font-bold text-secondary">Dokumentfil (PDF, DOC, bild etc.) *</label>
           <div class="flex items-center gap-2">
-            <input v-model="docForm.fileUrl" type="text" placeholder="/media/uploads/affisch.pdf eller URL" class="input input-bordered flex-grow bg-base-200 input-sm font-mono text-xs">
+            <input v-model="docForm.fileUrl" type="text" placeholder="/media/uploads/affisch.pdf eller URL" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs">
             <label class="btn btn-outline btn-secondary btn-sm rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
               <span>📁 Ladda upp fil</span>
               <input type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.zip" class="hidden" @change="uploadDocFile">
@@ -286,7 +286,7 @@ defineExpose({
         :class="doc.isActive ? 'border-secondary/30 bg-base-200/80' : 'border-base-content/10 bg-base-200/40 opacity-70'"
       >
         <div class="flex items-start gap-3">
-          <div class="w-12 h-12 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center flex-shrink-0 text-xl">
+          <div class="w-12 h-12 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center shrink-0 text-xl">
             📄
           </div>
           <div class="space-y-1 flex-1 min-w-0">

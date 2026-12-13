@@ -62,7 +62,7 @@ const onPhotoUploaded = () => {
     />
 
     <!-- Noticeboard Invitation Banner & Upload CTA Button -->
-    <div class="stage-card p-6 sm:p-8 rounded-3xl border border-primary/30 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl bg-gradient-to-r from-base-200 via-base-100 to-base-200">
+    <div class="stage-card p-6 sm:p-8 rounded-3xl border border-primary/30 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl bg-linear-to-r from-base-200 via-base-100 to-base-200">
       <div class="space-y-2 text-center md:text-left">
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/20 text-primary text-xs font-bold uppercase tracking-wider">
           <span>📌</span> {{ t('fan_central.banner_tag') }}
@@ -75,7 +75,7 @@ const onPhotoUploaded = () => {
         </p>
       </div>
 
-      <div class="flex-shrink-0">
+      <div class="shrink-0">
         <button
           type="button"
           class="btn btn-primary btn-md rounded-full font-bold px-8 shadow-lg shadow-primary/25 hover:scale-105 transition-transform flex items-center gap-2 cursor-pointer"
@@ -138,7 +138,7 @@ const onPhotoUploaded = () => {
     </div>
 
     <!-- Official Band Merch Showcase Banner -->
-    <div class="stage-card p-8 sm:p-12 rounded-3xl border border-primary/30 flex flex-col md:flex-row items-center justify-between gap-8 bg-gradient-to-r from-base-300 via-base-200 to-base-300 shadow-2xl">
+    <div class="stage-card p-8 sm:p-12 rounded-3xl border border-primary/30 flex flex-col md:flex-row items-center justify-between gap-8 bg-linear-to-r from-base-300 via-base-200 to-base-300 shadow-2xl">
       <div class="space-y-3 text-center md:text-left max-w-xl">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/20 text-primary text-xs font-bold uppercase tracking-widest">
           <span>👕</span> {{ t('fan_central.merch_tag') }}
@@ -151,7 +151,7 @@ const onPhotoUploaded = () => {
         </p>
       </div>
 
-      <div class="flex-shrink-0">
+      <div class="shrink-0">
         <a
           href="https://det-7e-gunget.myspreadshop.se"
           target="_blank"

@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
       :aria-label="`Hjälp om ${resolved.title}`"
       :aria-expanded="isOpen ? 'true' : 'false'"
       :aria-controls="tipId"
-      class="admin-help-trigger relative after:content-[''] after:absolute after:-inset-2 sm:after:hidden inline-flex items-center justify-center w-4 h-4 sm:w-[18px] sm:h-[18px] rounded-full text-[10px] font-mono font-black leading-none border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors cursor-pointer select-none flex-shrink-0"
+      class="admin-help-trigger relative after:content-[''] after:absolute after:-inset-2 sm:after:hidden inline-flex items-center justify-center w-4 h-4 sm:w-[18px] sm:h-[18px] rounded-full text-[10px] font-mono font-black leading-none border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors cursor-pointer select-none shrink-0"
       @pointerenter="handlePointerEnter"
       @pointerleave="handlePointerLeave"
       @focus="handleFocus"
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
       <div class="space-y-2">
         <div class="flex items-start justify-between gap-2 border-b border-primary/20 pb-1.5">
           <div class="flex items-center gap-1.5 text-xs font-bold text-primary leading-snug">
-            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary/20 text-primary text-[10px] font-mono flex-shrink-0">i</span>
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary/20 text-primary text-[10px] font-mono shrink-0">i</span>
             <span>{{ resolved.title }}</span>
           </div>
           <button

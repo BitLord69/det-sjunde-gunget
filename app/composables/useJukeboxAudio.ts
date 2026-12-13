@@ -5,7 +5,9 @@
  */
 import {
   JukeboxAudioController,
+  type JukeboxAudioErrorCode,
   type JukeboxEngineState,
+  type JukeboxPlaybackStatus,
   type JukeboxTrackInput,
 } from '~/utils/jukeboxAudioEngine'
 
@@ -15,12 +17,13 @@ let activeClientConsumers = 0
 
 export function useJukeboxAudio() {
   const { trackPublicEvent } = usePublicAnalytics()
+  const playbackStatus = useState<JukeboxPlaybackStatus>('jukebox_playback_status', () => 'idle')
   const isAudioPlaying = useState<boolean>('jukebox_is_audio_playing', () => false)
+  const isAudioLoading = useState<boolean>('jukebox_is_audio_loading', () => false)
   const currentSongId = useState<string | null>('jukebox_current_song_id', () => null)
   const currentTime = useState<number>('jukebox_current_time', () => 0)
-  const duration = useState<number>('jukebox_duration', () => 30)
-  const audioSourceType = useState<'synth' | 'file'>('jukebox_audio_source_type', () => 'synth')
-  const lastAudioError = useState<string | null>('jukebox_last_audio_error', () => null)
+  const duration = useState<number>('jukebox_duration', () => 0)
+  const lastAudioError = useState<JukeboxAudioErrorCode | null>('jukebox_last_audio_error', () => null)
 
   // Persisted preferences via cookies
   const repeatCookie = useCookie<boolean>('jukebox_repeat', {
@@ -45,14 +48,15 @@ export function useJukeboxAudio() {
   const isMuted = useState<boolean>('jukebox_muted_state', () => muteCookie.value ?? false)
 
   const syncFromEngine = (state: JukeboxEngineState) => {
+    playbackStatus.value = state.status
     isAudioPlaying.value = state.isAudioPlaying
+    isAudioLoading.value = state.isLoading
     currentSongId.value = state.currentSongId
     currentTime.value = state.currentTime
     duration.value = state.duration
     volume.value = state.volume
     isMuted.value = state.isMuted
     isRepeatEnabled.value = state.isRepeatEnabled
-    audioSourceType.value = state.audioSourceType
     lastAudioError.value = state.lastError
   }
 
@@ -81,6 +85,10 @@ export function useJukeboxAudio() {
 
   const playTrack = (song: JukeboxTrackInput) => {
     getController()?.playTrack(song)
+  }
+
+  const retryTrack = (song?: JukeboxTrackInput) => {
+    getController()?.retryTrack(song)
   }
 
   const pauseTrack = () => {
@@ -135,16 +143,18 @@ export function useJukeboxAudio() {
   }
 
   return {
+    playbackStatus,
     isAudioPlaying,
+    isAudioLoading,
     currentSongId,
     currentTime,
     duration,
     volume,
     isMuted,
     isRepeatEnabled,
-    audioSourceType,
     lastAudioError,
     playTrack,
+    retryTrack,
     pauseTrack,
     resumeTrack,
     stopSong: pauseTrack,

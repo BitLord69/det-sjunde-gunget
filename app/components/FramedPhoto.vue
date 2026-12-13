@@ -85,7 +85,7 @@ const resolvedRotation = computed(() => {
       resolvedFrameStyle === 'taped' ? 'frame-taped' :
       resolvedFrameStyle === 'grunge' ? 'frame-grunge' :
       resolvedFrameStyle === 'pinned' ? 'frame-pinned' : 'frame-wood',
-      clickable ? 'cursor-pointer hover:scale-[1.02] transition-transform duration-300' : ''
+      clickable ? 'cursor-pointer hover:scale-102 transition-transform duration-300' : ''
     ]"
     :style="{ transform: `rotate(${resolvedRotation || 0}deg)` }"
     @click="$emit('click')"
@@ -112,7 +112,7 @@ const resolvedRotation = computed(() => {
       v-if="captionSv || captionEn"
       :class="[
         'text-xs text-center font-medium mt-2.5 italic transition-colors leading-snug px-1',
-        isDarkFrame ? '!text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : '!text-[#1a1614]'
+        isDarkFrame ? 'text-white! drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : 'text-[#1a1614]!'
       ]"
     >
       {{ locale === 'en' && captionEn ? captionEn : captionSv }}

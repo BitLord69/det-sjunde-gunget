@@ -23,7 +23,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createClient } from '@libsql/client'
 import 'dotenv/config'
 
@@ -54,7 +54,7 @@ async function ensureServer() {
         BASE_URL = candidate
         return
       }
-    } catch (_) {
+    } catch {
       // Try next port
     }
   }
@@ -77,7 +77,9 @@ async function ensureServer() {
         console.log(`✓ Test-server är igång och svarar på ${BASE_URL}.\n`)
         return
       }
-    } catch (_) {}
+    } catch {
+      // Server not ready yet; retry until maxAttempts (throws after loop if unreachable)
+    }
   }
   throw new Error(`Kunde inte få kontakt med test-servern på ${BASE_URL} inom 60s.`)
 }

@@ -5,6 +5,13 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT || 3000)
 const BASE_URL = process.env.TEST_BASE_URL || (process.argv.includes('--live') ? 'https://sjundegunget.se' : `http://127.0.0.1:${PORT}`)
 const isExternalUrl = Boolean(process.env.TEST_BASE_URL || process.argv.includes('--live'))
 
+const configuredDbUrl = process.env.TURSO_DATABASE_URL || 'file:local.db'
+if (!isExternalUrl && !configuredDbUrl.startsWith('file:')) {
+  throw new Error(
+    `[Playwright Safety] Refusing to run local E2E suite against non-local TURSO_DATABASE_URL (${configuredDbUrl}). Use a local SQLite file: URL.`,
+  )
+}
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -71,6 +78,15 @@ export default defineConfig({
         viewport: { width: 1280, height: 900 },
       },
     },
+    // Extern mediaintegration (read-only kontroll av konfigurerade externa ljudresurser)
+    {
+      name: 'external-media',
+      testDir: './tests/e2e/external',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
     // Autentiserings-setup för Admin
     {
       name: 'admin-setup',
@@ -96,8 +112,11 @@ export default defineConfig({
           url: `http://127.0.0.1:${PORT}/api/band`,
           env: {
             ...process.env,
+            TURSO_DATABASE_URL: configuredDbUrl,
             E2E_SKIP_EMAIL: '1',
             E2E_SKIP_DISCORD: '1',
+            E2E_SKIP_SOCIAL: '1',
+            E2E_LOCAL_STORAGE: '1',
           },
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

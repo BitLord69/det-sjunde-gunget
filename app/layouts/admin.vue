@@ -45,7 +45,7 @@ watch(() => route.path, () => {
             <NuxtImg
               src="/media/brand/Logotyp_mini.webp"
               alt="Det 7:e Gunget"
-              class="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-full border border-primary/30 group-hover:scale-105 transition-transform flex-shrink-0"
+              class="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-full border border-primary/30 group-hover:scale-105 transition-transform shrink-0"
             />
             <div class="flex flex-col min-w-0">
               <span class="font-heading text-base sm:text-lg text-primary leading-none truncate">Det 7:e Gunget</span>
@@ -53,7 +53,7 @@ watch(() => route.path, () => {
             </div>
           </NuxtLink>
 
-          <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-[11px] font-bold text-primary flex-shrink-0">
+          <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-[11px] font-bold text-primary shrink-0">
             <span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
             Live Backend
           </span>
@@ -189,7 +189,7 @@ watch(() => route.path, () => {
           >
             <!-- User Info Header -->
             <div class="flex items-center gap-2.5 p-2 rounded-xl bg-base-200/80 border border-primary/20">
-              <div class="avatar placeholder flex-shrink-0">
+              <div class="avatar placeholder shrink-0">
                 <div class="w-9 h-9 rounded-full bg-primary text-primary-content font-bold text-sm flex items-center justify-center overflow-hidden shadow-sm">
                   <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :alt="adminUser.name" class="w-full h-full object-cover" />
                   <span v-else>{{ adminUser.name.charAt(0) }}</span>
@@ -254,7 +254,7 @@ watch(() => route.path, () => {
     </header>
 
     <!-- Admin Content Slot -->
-    <main class="flex-grow">
+    <main class="grow">
       <slot />
     </main>
 

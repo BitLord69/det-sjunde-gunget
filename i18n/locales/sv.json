@@ -207,7 +207,21 @@
     "book_link": "Bok",
     "rolling_live": "RULLAR LIVE",
     "paused": "PAUSAD",
-    "equalizer_tab": "Ljudvågor"
+    "equalizer_tab": "Ljudvågor",
+    "error_heading": "Aj då! Nålen hoppade ur spåret.",
+    "error_message": "Vi kunde inte spela den här låten just nu. Försök igen.",
+    "error_decode_message": "Ljudfilen kunde inte avkodas just nu. Försök igen eller välj en annan låt.",
+    "retry_button": "Försök igen",
+    "retrying": "Försöker igen...",
+    "loading_track": "Lägger på skivan...",
+    "unavailable_message": "Den här låten finns inte på skiva ännu.",
+    "autoplay_blocked": "Webbläsaren pausade uppspelningen. Tryck på Spela för att starta.",
+    "status_loading": "LADDAR",
+    "status_paused": "PAUSAD",
+    "status_standby": "STANDBY",
+    "status_unavailable": "EJ PÅ SKIVA",
+    "status_error": "SPÅRFEL",
+    "direct_track_label": "Direktinspelning"
   },
   "gallery": {
     "section_tag": "Live & studio",

@@ -4,6 +4,10 @@
  * environment variables (e.g. DetSjundeGunget_READ_WRITE_TOKEN or DetSjundeGunget_BLOB_READ_WRITE_TOKEN).
  */
 export const getBlobToken = (): string | undefined => {
+  if (process.env.E2E_LOCAL_STORAGE === '1' && process.env.NODE_ENV !== 'production') {
+    return undefined
+  }
+
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     return process.env.BLOB_READ_WRITE_TOKEN
   }

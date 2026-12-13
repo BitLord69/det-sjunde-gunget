@@ -71,7 +71,7 @@ const handleLogoClick = () => {
 
       <!-- Right: Vintage Badge Logo Showcase (order-1 on mobile so it displays on top) -->
       <div class="flex justify-center items-center relative order-1 lg:order-2">
-        <div class="absolute -inset-4 rounded-full bg-gradient-to-tr from-secondary/20 to-primary/20 blur-2xl opacity-60 pointer-events-none" />
+        <div class="absolute -inset-4 rounded-full bg-linear-to-tr from-secondary/20 to-primary/20 blur-2xl opacity-60 pointer-events-none" />
         
         <div
           class="tooltip tooltip-bottom relative group cursor-pointer select-none transition-transform duration-300 active:scale-95"

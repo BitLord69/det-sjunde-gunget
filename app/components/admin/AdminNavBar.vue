@@ -24,12 +24,12 @@ const pendingNavItem = computed(() => {
 })
 
 // Fetch fresh unread messages count for booking notifications badge
-const { data: messagesData } = await useFetch<any[]>('/api/admin/messages', { default: () => [], lazy: true })
+const { data: messagesData } = await useFetch<Array<{ status?: string | null }>>('/api/admin/messages', { default: () => [], lazy: true })
 const { data: fanCentralData } = await useFetch<{ counts?: { pending: number } }>('/api/admin/fan-central/submissions', { default: () => ({ counts: { pending: 0 } }), lazy: true })
 
 const unreadMessagesCount = computed(() => {
   if (!messagesData.value || !Array.isArray(messagesData.value)) return 0
-  return messagesData.value.filter((m: any) => m.status === 'unread').length
+  return messagesData.value.filter((m) => m.status === 'unread').length
 })
 
 const pendingFanCount = computed(() => {
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
         v-for="item in navItems"
         :key="`measure-${item.path}`"
         data-measure-item
-        class="inline-flex items-center gap-1 py-1.5 px-1 xl:px-1.5 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+        class="inline-flex items-center gap-1 py-1.5 px-1 xl:px-1.5 border-b-2 border-transparent whitespace-nowrap font-medium shrink-0"
       >
         <span>{{ item.label }}</span>
         <span
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
       </span>
       <span
         ref="moreMeasureRef"
-        class="inline-flex items-center gap-1 py-1.5 px-2 border-b-2 border-transparent whitespace-nowrap font-medium flex-shrink-0"
+        class="inline-flex items-center gap-1 py-1.5 px-2 border-b-2 border-transparent whitespace-nowrap font-medium shrink-0"
       >
         <span>Mer</span>
         <span v-if="overflowBadgeCount > 0" class="badge badge-xs px-1.5 py-0.5">{{ overflowBadgeCount }}</span>
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
         v-for="item in visibleNavItems"
         :key="item.path"
         type="button"
-        class="group inline-flex items-center gap-1 py-1.5 px-1 xl:px-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none flex-shrink-0"
+        class="group inline-flex items-center gap-1 py-1.5 px-1 xl:px-1.5 transition-all border-b-2 cursor-pointer whitespace-nowrap font-medium relative focus:outline-none shrink-0"
         :class="[
           isCurrent(item.path)
             ? 'text-primary border-primary font-bold shadow-[0_2px_0_0_rgba(226,189,114,0.8)]'
@@ -289,7 +289,7 @@ onBeforeUnmount(() => {
       <div
         v-if="overflowNavItems.length > 0"
         ref="moreContainerRef"
-        class="relative flex-shrink-0"
+        class="relative shrink-0"
       >
         <button
           type="button"
@@ -334,12 +334,12 @@ onBeforeUnmount(() => {
             @click="handleNav(item.path)"
           >
             <span class="flex items-center gap-2 min-w-0">
-              <span class="flex-shrink-0">{{ item.icon }}</span>
+              <span class="shrink-0">{{ item.icon }}</span>
               <span class="truncate">{{ item.label }}</span>
             </span>
             <span
               v-if="item.badge"
-              class="badge badge-xs bg-amber-400 text-neutral font-mono font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
+              class="badge badge-xs bg-amber-400 text-neutral font-mono font-black px-1.5 py-0.5 rounded-full shrink-0"
             >
               {{ item.badge }}
             </span>
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
         @click="isMobileDropdownOpen = !isMobileDropdownOpen"
       >
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="text-base flex-shrink-0">{{ activeNavItem?.icon }}</span>
+          <span class="text-base shrink-0">{{ activeNavItem?.icon }}</span>
           <div class="flex flex-col min-w-0">
             <span class="text-[9px] uppercase font-mono text-secondary font-bold tracking-wider leading-none">Aktiv sektion</span>
             <span class="font-heading text-sm font-bold text-primary truncate mt-0.5">{{ activeNavItem?.label }}</span>
@@ -379,7 +379,7 @@ onBeforeUnmount(() => {
         <!-- Hamburger Icon Button with Badge -->
         <button
           type="button"
-          class="w-8 h-8 rounded-full flex items-center justify-center border border-primary/30 bg-base-100 text-primary font-bold text-sm cursor-pointer shadow-xs active:scale-95 transition-all relative flex-shrink-0 ml-2"
+          class="w-8 h-8 rounded-full flex items-center justify-center border border-primary/30 bg-base-100 text-primary font-bold text-sm cursor-pointer shadow-xs active:scale-95 transition-all relative shrink-0 ml-2"
           :class="isMobileDropdownOpen ? 'bg-primary text-primary-content border-primary ring-2 ring-primary/40' : ''"
           aria-label="Öppna adminsektioner"
           title="Öppna adminsektioner"
@@ -400,14 +400,14 @@ onBeforeUnmount(() => {
         <!-- Backdrop Overlay for Mobile Sheet -->
         <div
           v-if="isMobileDropdownOpen"
-          class="fixed inset-0 z-[999] bg-black/60 backdrop-blur-xs md:hidden"
+          class="fixed inset-0 z-999 bg-black/60 backdrop-blur-xs md:hidden"
           @click="isMobileDropdownOpen = false"
         />
 
         <!-- Floating All-Tabs Modal Sheet for Mobile -->
         <div
           v-if="isMobileDropdownOpen"
-          class="fixed inset-x-3 top-16 z-[1000] max-h-[80vh] overflow-y-auto stage-card p-4 rounded-2xl border border-primary/40 shadow-2xl space-y-3 bg-base-100 md:hidden animate-in fade-in slide-in-from-top-2 duration-150"
+          class="fixed inset-x-3 top-16 z-1000 max-h-[80vh] overflow-y-auto stage-card p-4 rounded-2xl border border-primary/40 shadow-2xl space-y-3 bg-base-100 md:hidden animate-in fade-in slide-in-from-top-2 duration-150"
         >
           <div class="flex items-center justify-between border-b border-primary/20 pb-2">
             <div class="flex items-center gap-2">
@@ -436,13 +436,13 @@ onBeforeUnmount(() => {
               @click="handleNav(item.path)"
             >
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-sm flex-shrink-0">{{ item.icon }}</span>
+                <span class="text-sm shrink-0">{{ item.icon }}</span>
                 <span class="truncate">{{ item.label }}</span>
               </div>
-              <span v-if="item.badge" class="badge badge-xs bg-amber-400 text-neutral font-black ml-1 flex-shrink-0">
+              <span v-if="item.badge" class="badge badge-xs bg-amber-400 text-neutral font-black ml-1 shrink-0">
                 {{ item.badge }}
               </span>
-              <span v-else-if="isCurrent(item.path)" class="text-xs font-bold text-primary-content ml-1 flex-shrink-0">✓</span>
+              <span v-else-if="isCurrent(item.path)" class="text-xs font-bold text-primary-content ml-1 shrink-0">✓</span>
             </button>
           </div>
         </div>
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="showLeaveModal"
-        class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150"
+        class="fixed inset-0 z-10000 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150"
         role="dialog"
         aria-modal="true"
         aria-labelledby="leave-modal-title"
@@ -496,7 +496,7 @@ onBeforeUnmount(() => {
           <div class="flex flex-col sm:flex-row items-stretch gap-2.5 pt-2">
             <button
               type="button"
-              class="btn btn-error btn-sm sm:btn-md rounded-full font-bold flex-1 cursor-pointer shadow-md hover:scale-[1.02] active:scale-95 transition-all text-white"
+              class="btn btn-error btn-sm sm:btn-md rounded-full font-bold flex-1 cursor-pointer shadow-md hover:scale-102 active:scale-95 transition-all text-white"
               @click="confirmLeave"
             >
               Ja, lämna formuläret

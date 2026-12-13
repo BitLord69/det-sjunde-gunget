@@ -46,9 +46,9 @@ useSeoMeta({
     </div>
 
     <!-- Promoter & Tech Rider Alert Banner -->
-    <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-base-200 via-primary/10 to-base-200 border-2 border-primary/40 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div class="rounded-2xl p-4 sm:p-5 bg-linear-to-r from-base-200 via-primary/10 to-base-200 border-2 border-primary/40 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <span class="text-3xl flex-shrink-0">🎛️</span>
+        <span class="text-3xl shrink-0">🎛️</span>
         <div>
           <h2 class="font-heading text-base sm:text-lg text-primary font-bold">{{ t('contact.epk_banner_title') }}</h2>
           <p class="text-xs text-base-content/80 mt-0.5">
@@ -58,7 +58,7 @@ useSeoMeta({
       </div>
       <NuxtLink
         :to="localePath('/epk')"
-        class="btn btn-sm btn-primary rounded-full font-bold gap-1 text-xs shadow self-stretch sm:self-auto flex-shrink-0"
+        class="btn btn-sm btn-primary rounded-full font-bold gap-1 text-xs shadow self-stretch sm:self-auto shrink-0"
       >
         <span>🎤</span>
         <span>{{ t('contact.epk_banner_btn') }}</span>
@@ -68,7 +68,7 @@ useSeoMeta({
     <div class="grid lg:grid-cols-[1fr_1.1fr] gap-8 lg:gap-12 items-start">
       <!-- Left: Contact Details & Tech Rider -->
       <div class="space-y-8 min-w-0">
-        <div class="rounded-2xl p-5 sm:p-8 bg-gradient-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 shadow-xl space-y-6">
+        <div class="rounded-2xl p-5 sm:p-8 bg-linear-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 shadow-xl space-y-6">
           <h2 class="font-heading text-2xl text-primary font-bold">{{ t('contact.details_title') }}</h2>
           
           <div class="space-y-4 text-sm font-medium">

@@ -17,13 +17,13 @@ defineProps<{
       <div
         v-for="i in 3"
         :key="i"
-        class="w-3.5 h-9 rounded-t-full bg-gradient-to-t from-amber-600 via-amber-400 to-transparent border border-amber-400/40 transition-all duration-300 shadow-[0_0_12px_rgba(245,158,11,0.6)]"
+        class="w-3.5 h-9 rounded-t-full bg-linear-to-t from-amber-600 via-amber-400 to-transparent border border-amber-400/40 transition-all duration-300 shadow-[0_0_12px_rgba(245,158,11,0.6)]"
         :class="isPlaying ? 'animate-pulse' : 'opacity-40'"
       />
     </div>
 
     <!-- Turntable Chassis / Plinth Deck (scales proportionally below 256px while preserving 1:1 ratio & tonearm relationship) -->
-    <div class="relative w-full max-w-[16rem] sm:max-w-[20rem] aspect-square rounded-3xl bg-gradient-to-br from-[#1c140e] via-[#100b08] to-[#080503] border-2 border-primary/40 shadow-2xl p-3 flex items-center justify-center overflow-visible z-10">
+    <div class="relative w-full max-w-[16rem] sm:max-w-[20rem] aspect-square rounded-3xl bg-linear-to-br from-[#1c140e] via-[#100b08] to-[#080503] border-2 border-primary/40 shadow-2xl p-3 flex items-center justify-center overflow-visible z-10">
       <!-- Metallic edge inlay -->
       <div class="absolute inset-1.5 rounded-2xl border border-primary/20 pointer-events-none" />
 
@@ -42,7 +42,7 @@ defineProps<{
           <div class="absolute inset-12 rounded-full border border-white/10 pointer-events-none" />
 
           <!-- Record Center Label (Perfect Circle) -->
-          <div class="w-[45%] h-[45%] aspect-square flex-shrink-0 rounded-full bg-gradient-to-tr from-secondary via-primary to-secondary text-neutral p-1.5 shadow-md flex flex-col items-center justify-center text-center">
+          <div class="w-[45%] h-[45%] aspect-square shrink-0 rounded-full bg-linear-to-tr from-secondary via-primary to-secondary text-neutral p-1.5 shadow-md flex flex-col items-center justify-center text-center">
             <span class="text-[7px] sm:text-[8px] font-mono font-bold tracking-tighter">DET 7<span class="lowercase">:e</span> GUNGET</span>
             <span class="text-[9px] sm:text-[10px] font-heading font-black truncate max-w-[85%] leading-none my-0.5">
               {{ song?.title || '45 RPM' }}
@@ -58,7 +58,7 @@ defineProps<{
       <!-- Tonearm Pivot Base & Arm Assembly (Outside Platter on Top-Right of Deck) -->
       <div class="absolute top-[6%] right-[6%] w-[15%] h-[15%] flex items-center justify-center z-30 pointer-events-none">
         <!-- Round Metal Base Gimbal -->
-        <div class="w-full h-full rounded-full bg-gradient-to-br from-stone-300 via-stone-600 to-stone-900 border-2 border-amber-500/50 shadow-xl flex items-center justify-center relative">
+        <div class="w-full h-full rounded-full bg-linear-to-br from-stone-300 via-stone-600 to-stone-900 border-2 border-amber-500/50 shadow-xl flex items-center justify-center relative">
           <div class="w-[42%] h-[42%] rounded-full bg-stone-900 border border-amber-400/50 shadow-inner" />
 
           <!-- Tone-Arm pivoting precisely from center of this round base -->
@@ -71,13 +71,13 @@ defineProps<{
             }"
           >
             <!-- Counterweight behind pivot -->
-            <div class="w-4 h-5 -top-4 -left-1 absolute bg-gradient-to-b from-stone-400 via-stone-600 to-stone-800 rounded-sm shadow border border-stone-500/40" />
+            <div class="w-4 h-5 -top-4 -left-1 absolute bg-linear-to-b from-stone-400 via-stone-600 to-stone-800 rounded-sm shadow border border-stone-500/40" />
 
             <!-- Tone-arm metal shaft -->
-            <div class="w-1.5 h-full mx-auto bg-gradient-to-b from-stone-100 via-stone-400 to-stone-600 rounded-full shadow-lg" />
+            <div class="w-1.5 h-full mx-auto bg-linear-to-b from-stone-100 via-stone-400 to-stone-600 rounded-full shadow-lg" />
 
             <!-- Cartridge & Stylus head -->
-            <div class="w-4 h-6 bg-gradient-to-b from-primary to-amber-700 rounded-sm -bottom-2 -left-1 absolute shadow-lg border border-black/60 flex items-center justify-center">
+            <div class="w-4 h-6 bg-linear-to-b from-primary to-amber-700 rounded-sm -bottom-2 -left-1 absolute shadow-lg border border-black/60 flex items-center justify-center">
               <div v-if="isPlaying" class="w-1 h-1 rounded-full bg-amber-200 animate-ping opacity-60" />
             </div>
           </div>

@@ -117,14 +117,17 @@ const currentSong = computed(() => {
 
 // Initialize Jukebox Audio Engine
 const {
+  playbackStatus,
   isAudioPlaying,
+  isAudioLoading,
   currentTime,
   duration,
   volume,
   isMuted,
   isRepeatEnabled,
-  audioSourceType,
+  lastAudioError,
   playTrack,
+  retryTrack,
   pauseTrack,
   resumeTrack,
   playCoinChime,
@@ -133,6 +136,44 @@ const {
   toggleRepeat,
   seek,
 } = useJukeboxAudio()
+
+const playButtonRef = ref<HTMLButtonElement | null>(null)
+const retryButtonRef = ref<HTMLButtonElement | null>(null)
+
+const handleRetryTrack = () => {
+  if (!currentSong.value || isAudioLoading.value) return
+  retryTrack(currentSong.value)
+}
+
+// Keep keyboard focus logical if Retry button disappears when playback succeeds
+watch(playbackStatus, (nextStatus, prevStatus) => {
+  if (
+    import.meta.client &&
+    prevStatus === 'error' &&
+    (nextStatus === 'playing' || nextStatus === 'loading') &&
+    retryButtonRef.value &&
+    document.activeElement === retryButtonRef.value
+  ) {
+    nextTick(() => {
+      playButtonRef.value?.focus()
+    })
+  }
+})
+
+const effectiveDuration = computed(() => {
+  if (duration.value > 0) return duration.value
+  const metaDur = currentSong.value?.duration
+  return typeof metaDur === 'number' && Number.isFinite(metaDur) && metaDur > 0 ? metaDur : 0
+})
+
+const statusBadgeText = computed(() => {
+  if (playbackStatus.value === 'playing') return `● ${t('music.now_playing')}`
+  if (playbackStatus.value === 'loading') return `◐ ${t('music.status_loading')}`
+  if (playbackStatus.value === 'paused') return `○ ${t('music.status_paused')}`
+  if (playbackStatus.value === 'error') return `⚠ ${t('music.status_error')}`
+  if (playbackStatus.value === 'unavailable') return `○ ${t('music.status_unavailable')}`
+  return `○ ${t('music.status_standby')}`
+})
 
 const selectSong = (songId: string) => {
   activeSongId.value = songId
@@ -165,7 +206,7 @@ const togglePlay = (songId?: string) => {
     return
   }
 
-  if (isAudioPlaying.value) {
+  if (isAudioPlaying.value || isAudioLoading.value) {
     pauseTrack()
   } else if (currentSong.value) {
     const ext = classifyMusicUrl(currentSong.value.embedUrl, currentSong.value.embedProvider)
@@ -240,8 +281,8 @@ watch(playerViewTab, (tab) => {
 
 const needleAngle = computed(() => {
   if (!isAudioPlaying.value) return 0
-  const maxDur = duration.value > 0 ? duration.value : (currentSong.value?.duration || 30)
-  const prog = Math.min(1, Math.max(0, currentTime.value / maxDur))
+  const maxDur = effectiveDuration.value
+  const prog = maxDur > 0 ? Math.min(1, Math.max(0, currentTime.value / maxDur)) : 0
   // Parked at 0deg on deck rest, drops clockwise to +12.5deg (outer vinyl lead-in rim), glides inward to +31deg (inner label)
   return 12.5 + prog * 18.5
 })
@@ -367,9 +408,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
         class="w-full h-full object-cover opacity-20 filter blur-sm scale-105"
         priority
       />
-      <div class="absolute inset-0 bg-gradient-to-b from-base-100 via-base-100/90 to-base-100" />
-      <div class="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[700px] bg-primary/10 rounded-full blur-[140px]" />
-      <div class="absolute top-1/3 left-1/3 w-[500px] h-[500px] bg-secondary/15 rounded-full blur-[120px]" />
+      <div class="absolute inset-0 bg-linear-to-b from-base-100 via-base-100/90 to-base-100" />
+      <div class="absolute top-1/4 left-1/2 -translate-x-1/2 w-175 h-175 bg-primary/10 rounded-full blur-[140px]" />
+      <div class="absolute top-1/3 left-1/3 w-125 h-125 bg-secondary/15 rounded-full blur-[120px]" />
     </div>
 
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
@@ -395,9 +436,21 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
       </div>
 
       <!-- MAIN JUKEBOX MACHINE CABINET -->
-      <div class="max-w-4xl mx-auto rounded-[28px] sm:rounded-[56px] p-3 sm:p-8 bg-gradient-to-b from-base-200/95 via-base-100 to-base-200/95 dark:from-[#2a1d17] dark:via-[#1a120e] dark:to-[#0d0907] border-4 border-primary/40 shadow-2xl dark:shadow-[0_0_80px_rgba(200,121,63,0.35)] relative">
+      <div
+        data-testid="jukebox-cabinet"
+        :data-audio-status="playbackStatus"
+        :data-audio-playing="String(isAudioPlaying)"
+        :data-audio-loading="String(isAudioLoading)"
+        :data-audio-error="lastAudioError || ''"
+        :data-audio-muted="String(isMuted)"
+        :data-audio-volume="String(volume)"
+        :data-audio-time="currentTime.toFixed(2)"
+        :data-audio-duration="effectiveDuration.toFixed(2)"
+        :data-song-id="currentSong?.id || ''"
+        class="max-w-4xl mx-auto rounded-[28px] sm:rounded-[56px] p-3 sm:p-8 bg-linear-to-b from-base-200/95 via-base-100 to-base-200/95 dark:from-[#2a1d17] dark:via-[#1a120e] dark:to-[#0d0907] border-4 border-primary/40 shadow-2xl dark:shadow-[0_0_80px_rgba(200,121,63,0.35)] relative"
+      >
         <!-- Outer Glowing Neon Arch Trim -->
-        <div class="absolute -inset-1 rounded-[42px] sm:rounded-[58px] bg-gradient-to-r from-secondary/30 via-primary/40 to-secondary/30 blur-sm pointer-events-none -z-10" />
+        <div class="absolute -inset-1 rounded-[42px] sm:rounded-[58px] bg-linear-to-r from-secondary/30 via-primary/40 to-secondary/30 blur-sm pointer-events-none -z-10" />
 
         <!-- Chrome Top Arch & Player Mode Selector -->
         <div class="pb-4 border-b border-primary/20 relative">
@@ -416,7 +469,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 @click="playerDisplayMode = 'vinyl'"
               >
                 <!-- Authentic Black Vinyl LP Icon -->
-                <svg class="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <circle cx="12" cy="12" r="11" fill="#14110f" stroke="#3d332a" stroke-width="1.2"/>
                   <circle cx="12" cy="12" r="8.5" stroke="#2b231d" stroke-width="0.75" stroke-dasharray="2 1"/>
                   <circle cx="12" cy="12" r="6.5" stroke="#241d18" stroke-width="0.75"/>
@@ -432,7 +485,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 :data-tip="t('music.mode_embed_tooltip')"
                 @click="playerDisplayMode = 'embed'"
               >
-                <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M8 5v14l11-7z"/>
                 </svg>
                 <span>{{ t('music.mode_embed') }}</span>
@@ -472,9 +525,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
         </div>
 
         <!-- UPPER GLASS DOME: TURNTABLE OR EMBED PLAYER -->
-        <div class="mt-4 sm:mt-6 p-3 sm:p-8 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
+        <div class="mt-4 sm:mt-6 p-3 sm:p-8 rounded-2xl sm:rounded-3xl bg-linear-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
           <!-- Glass reflection highlights -->
-          <div class="absolute inset-0 bg-gradient-to-tr from-white/5 via-transparent to-white/10 pointer-events-none" />
+          <div class="absolute inset-0 bg-linear-to-tr from-white/5 via-transparent to-white/10 pointer-events-none" />
 
           <!-- VIEW A: VINTAGE VINYL TURNTABLE CONSOLE -->
           <div v-if="playerDisplayMode === 'vinyl'" class="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-5 sm:gap-8 items-center relative z-10 min-w-0">
@@ -490,7 +543,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               <!-- Digital Track Code Screen -->
               <div class="bg-base-300/90 dark:bg-black/90 p-4 rounded-xl border border-primary/40 font-mono text-center space-y-1 shadow-inner relative">
                 <div class="flex items-center justify-between text-[11px] text-secondary font-bold">
-                  <span>{{ isAudioPlaying ? '● ' + t('music.now_playing') : '○ STANDBY' }}</span>
+                  <span>{{ statusBadgeText }}</span>
                   <span class="text-accent font-black text-sm">{{ currentSong?.code || 'A1' }}</span>
                 </div>
                 <div class="text-primary font-bold text-base sm:text-lg truncate">
@@ -523,9 +576,65 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     <span>{{ locale === 'en' ? `Listen via ${currentExternalLink.providerLabel || 'embedded player'}` : `Lyssna via ${currentExternalLink.providerLabel || 'inbäddad spelare'}` }}</span>
                   </button>
                 </div>
-              </div>
+                <!-- Accessible loading status -->
+                <div
+                  v-if="isAudioLoading"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="jukebox-audio-loading"
+                  class="mt-2 flex items-center justify-center gap-2 text-xs font-mono text-secondary"
+                >
+                  <span class="loading loading-spinner loading-xs" aria-hidden="true" />
+                  <span>{{ t('music.loading_track') }}</span>
+                </div>
 
-              <!-- Switcher: Equalizer vs Rolling Lyrics (if lyrics exist) -->
+                <!-- Accessible playback error / unavailable / autoplay notice -->
+                <div
+                  v-else-if="playbackStatus === 'error'"
+                  role="alert"
+                  data-testid="jukebox-audio-error"
+                  class="mt-2.5 p-3 rounded-xl bg-error/10 dark:bg-amber-950/50 border border-warning/50 text-left sm:text-center space-y-2"
+                >
+                  <p class="text-xs sm:text-sm font-heading font-bold text-warning leading-snug">
+                    {{ t('music.error_heading') }}
+                  </p>
+                  <p class="text-xs font-sans text-base-content/90 leading-relaxed">
+                    {{ lastAudioError === 'decode_failed' ? t('music.error_decode_message') : t('music.error_message') }}
+                  </p>
+                  <div class="pt-0.5 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      ref="retryButtonRef"
+                      type="button"
+                      data-testid="jukebox-retry-btn"
+                      :disabled="isAudioLoading"
+                      class="btn btn-sm btn-primary rounded-full font-bold px-4 min-h-9 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      @click="handleRetryTrack"
+                    >
+                      {{ isAudioLoading ? t('music.retrying') : t('music.retry_button') }}
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  v-else-if="playbackStatus === 'unavailable'"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="jukebox-audio-unavailable"
+                  class="mt-2 p-2.5 rounded-xl bg-base-200/80 dark:bg-black/50 border border-primary/25 text-xs font-sans text-base-content/85"
+                >
+                  {{ t('music.unavailable_message') }}
+                </div>
+
+                <div
+                  v-else-if="lastAudioError === 'autoplay_blocked'"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="jukebox-audio-status"
+                  class="mt-2 p-2 rounded-lg bg-warning/10 border border-warning/40 text-xs font-sans text-warning"
+                >
+                  {{ t('music.autoplay_blocked') }}
+                </div>
+              </div>
               <div v-if="currentSong?.lyrics" class="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                 <button
                   type="button"
@@ -559,7 +668,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   v-for="bar in 16"
                   :key="bar"
                   class="w-2 rounded-t transition-all duration-150"
-                  :class="isAudioPlaying ? 'bg-gradient-to-t from-emerald-500 via-yellow-400 to-red-500' : 'bg-primary/20 h-1.5'"
+                  :class="isAudioPlaying ? 'bg-linear-to-t from-emerald-500 via-yellow-400 to-red-500' : 'bg-primary/20 h-1.5'"
                   :style="{
                     height: isAudioPlaying ? `${Math.max(15, (bar * 17) % 95 + 10)}%` : '6px',
                     animation: isAudioPlaying ? `pulse ${(bar % 4) * 0.2 + 0.3}s infinite alternate` : 'none',
@@ -575,7 +684,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               >
                 <div class="sticky top-0 bg-[#0c120a]/95 backdrop-blur-sm text-[9px] uppercase tracking-widest text-emerald-400/80 border-b border-emerald-500/20 pb-1 flex justify-between items-center z-10">
                   <span class="font-bold text-emerald-300 truncate mr-2">TELEPROMPTER • {{ currentSong.title }}</span>
-                  <div class="flex items-center gap-1.5 flex-shrink-0">
+                  <div class="flex items-center gap-1.5 shrink-0">
                     <span v-if="isIntroPhase" class="flex items-center gap-1 text-amber-300 font-bold animate-pulse">
                       <span>🎸</span>
                       <span>Intro spelas...</span>
@@ -628,7 +737,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   :title="line.time !== undefined ? `Klicka för att hoppa till ${formatTime(line.time)}` : undefined"
                   @click="seekToLyricLine(line)"
                 >
-                  <span v-if="Number(idx) === currentLyricIndex && isAudioPlaying && !line.isHeader" class="text-amber-300 mr-1.5 animate-pulse flex-shrink-0">▶</span>
+                  <span v-if="Number(idx) === currentLyricIndex && isAudioPlaying && !line.isHeader" class="text-amber-300 mr-1.5 animate-pulse shrink-0">▶</span>
                   <span>{{ cleanDisplayLine(line.text) || ' ' }}</span>
                 </div>
               </div>
@@ -638,18 +747,19 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <div class="flex items-center justify-between text-[10px] font-mono text-secondary">
                   <span>{{ formatTime(currentTime) }}</span>
                   <span class="text-[9px] uppercase tracking-wider text-base-content/60">
-                    {{ audioSourceType === 'file' ? 'Direct Track' : 'Blues Preview Groove' }}
+                    {{ currentSong?.audioUrl ? t('music.direct_track_label') : t('music.status_unavailable') }}
                   </span>
-                  <span>{{ formatTime(duration) }}</span>
+                  <span>{{ effectiveDuration > 0 ? formatTime(effectiveDuration) : '--:--' }}</span>
                 </div>
                 <input
                   type="range"
                   min="0"
-                  :max="duration || 30"
+                  :max="effectiveDuration || 1"
                   step="0.5"
                   :value="currentTime"
+                  :disabled="!currentSong?.audioUrl || playbackStatus === 'error' || playbackStatus === 'unavailable' || effectiveDuration <= 0"
                   :aria-label="locale === 'en' ? 'Playback position' : 'Uppspelningsposition'"
-                  class="range range-xs range-primary w-full cursor-pointer"
+                  class="range range-xs range-primary w-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   @input="seek(parseFloat(($event.target as HTMLInputElement).value))"
                 >
               </div>
@@ -657,12 +767,13 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               <!-- Jukebox Transport Controls (Play / Pause / Next / Prev) -->
               <div class="flex flex-wrap items-center justify-between pt-1 px-0.5 sm:px-1 gap-2 sm:gap-3 min-w-0">
                 <!-- Volume & Mute Button -->
-                <div class="flex items-center gap-1 flex-shrink-0">
+                <div class="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     class="tooltip tooltip-top btn btn-circle btn-xs btn-ghost text-secondary hover:bg-base-300 cursor-pointer"
                     :data-tip="isMuted ? t('music.sound_on') : t('music.sound_off')"
                     :aria-label="isMuted ? t('music.sound_on') : t('music.sound_off')"
+                    :aria-pressed="isMuted"
                     @click="toggleMute"
                   >
                     <span>{{ isMuted ? '🔇' : volume > 0.5 ? '🔊' : '🔉' }}</span>
@@ -692,10 +803,12 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   </button>
 
                   <button
+                    ref="playButtonRef"
                     type="button"
                     class="tooltip tooltip-top btn btn-circle btn-primary font-bold text-xl shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
                     :data-tip="isAudioPlaying ? t('music.pause') : t('music.play')"
                     :aria-label="isAudioPlaying ? t('music.pause') : t('music.play')"
+                    :aria-pressed="isAudioPlaying"
                     @click="togglePlay()"
                   >
                     {{ isAudioPlaying ? '⏸' : '▶' }}
@@ -722,6 +835,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     "
                     :data-tip="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
                     :aria-label="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
+                    :aria-pressed="isRepeatEnabled"
                     @click="toggleRepeat"
                   >
                     <!-- Tabler Repeat Icon (When Active) -->
@@ -762,7 +876,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 </div>
 
                 <!-- External Player Link -->
-                <div class="flex-shrink-0">
+                <div class="shrink-0">
                   <a
                     v-if="currentExternalLink.isExternalProvider && currentExternalLink.href && currentExternalLink.providerLabel"
                     :href="currentExternalLink.href"
@@ -822,7 +936,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 v-for="song in songsWithCodes"
                 :key="song.id"
                 type="button"
-                class="min-w-[3rem] min-h-[2.75rem] px-3.5 py-2 rounded-xl font-mono font-bold text-xs sm:text-sm border-2 transition-all shadow active:scale-90 cursor-pointer"
+                class="min-w-12 min-h-11 px-3.5 py-2 rounded-xl font-mono font-bold text-xs sm:text-sm border-2 transition-all shadow active:scale-90 cursor-pointer"
                 :class="
                   activeSongId === song.id
                     ? 'bg-primary text-neutral border-primary ring-2 ring-primary/50 shadow-primary/40 font-black'

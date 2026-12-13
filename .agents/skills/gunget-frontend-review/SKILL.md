@@ -33,7 +33,9 @@ Evaluate affected public routes and flows through all three Det 7:e Gunget perso
 ### 2. Music Fan
 - Homepage music previews and the Jukebox experience (`/music`).
 - Track discovery, direct audio playback, embedded media, and synced/readable lyrics.
-- Playback controls (play/pause, volume/mute, progress), vinyl effects, and rapid track switching.
+- **Primary-vs-fallback playback verification:** Verify that the selected recording actually plays via `Direct Track` (`audioSourceType = 'file'`) with real `currentTime` advancement — never accept synthesised `Blues Preview Groove` fallback as proof that the original MP3 played.
+- Playback controls (play/pause, resume after pause, seek, volume/mute, repeat, track completion), vinyl effects, rapid track switching, and broken-resource recovery.
+- Separate deterministic local audio tests (`pnpm test:journeys`) from read-only external media integration checks (`pnpm test:media:external`).
 - Accurate external music destinations (actual `href` vs displayed provider label — never label a direct audio file as Spotify/YouTube).
 - Photo gallery (`/gallery`), videos (`/videos`), Fan Central corkboard (`/fancentral`), and merchandise discovery.
 

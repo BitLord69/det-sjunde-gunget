@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { BannedEmail, FanSubmission } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -17,9 +19,8 @@ const activeTab = ref<'staging' | 'approved' | 'banned'>('staging')
 const {
   data: submissionsData,
   refresh: refreshSubmissions,
-  status: submissionsStatus,
 } = await useFetch<{
-  submissions: any[]
+  submissions: FanSubmission[]
   counts: { pending: number; approved: number; rejected: number; total: number }
 }>('/api/admin/fan-central/submissions', {
   default: () => ({ submissions: [], counts: { pending: 0, approved: 0, rejected: 0, total: 0 } }),
@@ -29,7 +30,7 @@ const {
 const {
   data: bannedEmailsList,
   refresh: refreshBanned,
-} = await useFetch<any[]>('/api/admin/fan-central/banned-emails', {
+} = await useFetch<BannedEmail[]>('/api/admin/fan-central/banned-emails', {
   default: () => [],
 })
 
@@ -44,7 +45,7 @@ const approvedItems = computed(() => {
 // Review actions
 const isProcessingId = ref<string | null>(null)
 
-const approveItem = async (item: any) => {
+const approveItem = async (item: FanSubmission) => {
   isProcessingId.value = item.id
   try {
     const res = await $fetch<{ success: boolean; message: string }>('/api/admin/fan-central/review', {
@@ -63,8 +64,8 @@ const approveItem = async (item: any) => {
     })
     showToast(`✓ ${res.message || 'Bilden godkändes och publicerades!'}`)
     await refreshSubmissions()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte godkänna: ${err.data?.statusMessage || err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte godkänna: ${getErrorMessage(err)}`)
   } finally {
     isProcessingId.value = null
   }
@@ -83,8 +84,8 @@ const rejectItem = async (id: string) => {
     })
     showToast(`✓ ${res.message || 'Bilden har avvisats.'}`)
     await refreshSubmissions()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte avvisa: ${err.data?.statusMessage || err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte avvisa: ${getErrorMessage(err)}`)
   } finally {
     isProcessingId.value = null
   }
@@ -103,8 +104,8 @@ const deleteItem = async (id: string) => {
     })
     showToast('✓ Bilden raderades permanent.')
     await refreshSubmissions()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte radera: ${err.data?.statusMessage || err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte radera: ${getErrorMessage(err)}`)
   } finally {
     isProcessingId.value = null
   }
@@ -117,7 +118,7 @@ const banEmailModal = ref<{ open: boolean; email: string; reason: string; itemId
   reason: 'Olämpligt bildinnehåll / regelbrott',
 })
 
-const openBanModal = (item: any) => {
+const openBanModal = (item: FanSubmission) => {
   banEmailModal.value = {
     open: true,
     email: item.uploaderEmail,
@@ -140,8 +141,8 @@ const confirmBanEmail = async () => {
     showToast(`🚫 ${res.message || 'E-postadressen har spärrats.'}`)
     banEmailModal.value.open = false
     await Promise.all([refreshSubmissions(), refreshBanned()])
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spärra adressen: ${err.data?.statusMessage || err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte spärra adressen: ${getErrorMessage(err)}`)
   }
 }
 
@@ -155,8 +156,8 @@ const unbanEmail = async (emailOrId: string) => {
     })
     showToast(`✓ ${res.message || 'Spärren har hävts!'}`)
     await refreshBanned()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte häva spärr: ${err.data?.statusMessage || err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte häva spärr: ${getErrorMessage(err)}`)
   }
 }
 
@@ -180,81 +181,8 @@ const addManualBan = async () => {
     manualBanEmail.value = ''
     manualBanReason.value = ''
     await refreshBanned()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spärra: ${err.data?.statusMessage || err.message}`)
-  }
-}
-
-// Add direct admin fan photo (e.g. internal machine fans)
-const showAddAdminPhoto = ref(false)
-const adminNewPhoto = reactive({
-  mediaUrl: '',
-  caption: '',
-  location: '',
-  takenWhen: '',
-  isMachineFan: false,
-  rotation: 0,
-  pinColor: 'gold',
-  fastenerType: 'pin',
-})
-
-const isUploadingAdmin = ref(false)
-const { uploadAdminFile: doUploadFile } = useAdminUpload()
-
-const uploadAdminFile = async (event: Event) => {
-  const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-  const file = input.files[0]
-  if (!file) return
-
-  isUploadingAdmin.value = true
-
-  try {
-    showToast(`⏳ Laddar upp ${file.name}...`)
-    const url = await doUploadFile(file)
-    adminNewPhoto.mediaUrl = url
-    showToast('✓ Bilden har laddats upp!')
-  } catch (err: any) {
-    showToast(`⚠️ Uppladdning misslyckades: ${err?.message || 'Fel vid uppladdning'}`)
-  } finally {
-    isUploadingAdmin.value = false
-    input.value = ''
-  }
-}
-
-const saveAdminPhoto = async () => {
-  if (!adminNewPhoto.mediaUrl) {
-    showToast('⚠️ Välj eller ladda upp en bild först.')
-    return
-  }
-  try {
-    // We post a direct upload and then auto-approve it
-    const formData = new FormData()
-    formData.append('email', 'bandet@det7egunget.se')
-    formData.append('uploaderName', 'Det 7:e Gunget (Admin)')
-    formData.append('caption', adminNewPhoto.caption)
-    formData.append('location', adminNewPhoto.location)
-    formData.append('takenWhen', adminNewPhoto.takenWhen)
-    formData.append('rulesAccepted', 'true')
-
-    // Create directly in fanSubmissions
-    const id = `fan-adm-${Date.now()}`
-    await $fetch('/api/admin/fan-central/review', {
-      method: 'POST',
-      body: {
-        id,
-        action: 'approve',
-      },
-    }).catch(() => null)
-
-    // Alternatively use upload endpoint:
-    // Simply insert via direct call or review
-    // Let's use upload endpoint or standard pattern
-    showToast('✓ Bilden nålades upp på korktavlan!')
-    showAddAdminPhoto.value = false
-    await refreshSubmissions()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spara: ${err.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte spärra: ${getErrorMessage(err)}`)
   }
 }
 </script>
@@ -267,7 +195,7 @@ const saveAdminPhoto = async () => {
 
     <!-- Header & Action Bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-primary/20 pb-4">
-      <div>
+      <div class="min-w-0">
         <h1 class="font-heading text-2xl sm:text-3xl text-primary font-bold flex items-center gap-2.5">
           <span>📌</span>
           <span>Fan Central — Moderering & Korktavla</span>
@@ -278,7 +206,7 @@ const saveAdminPhoto = async () => {
       </div>
 
       <!-- Quick stats badges -->
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
         <span
           class="badge badge-lg font-bold text-xs"
           :class="submissionsData.counts.pending > 0 ? 'badge-error text-error-content animate-pulse' : 'badge-ghost text-base-content/70'"
@@ -351,7 +279,7 @@ const saveAdminPhoto = async () => {
           class="stage-card rounded-2xl border border-warning/40 shadow-xl overflow-hidden flex flex-col justify-between bg-base-100/90"
         >
           <!-- Image preview -->
-          <div class="relative bg-black/40 p-4 flex items-center justify-center min-h-[220px]">
+          <div class="relative bg-black/40 p-4 flex items-center justify-center min-h-55">
             <img
               :src="item.mediaUrl"
               alt="Inskickad fan-bild"
@@ -364,7 +292,7 @@ const saveAdminPhoto = async () => {
           </div>
 
           <!-- Metadata & details -->
-          <div class="p-5 space-y-3 text-xs flex-grow">
+          <div class="p-5 space-y-3 text-xs grow">
             <div>
               <span class="text-[10px] uppercase font-mono text-secondary font-bold tracking-wider block">
                 Inskickat av
@@ -484,7 +412,7 @@ const saveAdminPhoto = async () => {
           :key="item.id"
           class="stage-card rounded-2xl border border-primary/25 shadow-lg overflow-hidden flex flex-col justify-between bg-base-100/90"
         >
-          <div class="relative bg-black/30 p-3 flex items-center justify-center min-h-[180px]">
+          <div class="relative bg-black/30 p-3 flex items-center justify-center min-h-45">
             <img
               :src="item.mediaUrl"
               alt="Publicerad bild"
@@ -500,7 +428,7 @@ const saveAdminPhoto = async () => {
             </span>
           </div>
 
-          <div class="p-4 space-y-2 text-xs flex-grow">
+          <div class="p-4 space-y-2 text-xs grow">
             <p class="text-base-content font-medium line-clamp-2 italic">
               "{{ item.caption || 'Ingen kommentar' }}"
             </p>

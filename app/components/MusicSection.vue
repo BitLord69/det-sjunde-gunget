@@ -62,16 +62,20 @@ const filteredSongs = computed(() => {
 
 // In-place Jukebox Audio playback
 const {
+  playbackStatus,
   isAudioPlaying,
+  isAudioLoading,
   playTrack,
+  retryTrack,
   pauseTrack,
   resumeTrack,
 } = useJukeboxAudio()
 
 const activeSongId = ref<string | null>(null)
+const activeSong = computed(() => filteredSongs.value.find((s) => s.id === activeSongId.value) || null)
 
 const togglePlay = (song: { id: string; title: string; audioUrl?: string | null }) => {
-  if (activeSongId.value === song.id && isAudioPlaying.value) {
+  if (activeSongId.value === song.id && (isAudioPlaying.value || isAudioLoading.value)) {
     pauseTrack()
   } else if (activeSongId.value === song.id && !isAudioPlaying.value) {
     resumeTrack(song)
@@ -128,6 +132,32 @@ onUnmounted(() => {
         </div>
       </template>
     </SectionHeader>
+
+    <!-- Inline playback error / unavailable feedback for homepage vinyl cards -->
+    <div
+      v-if="activeSong && (playbackStatus === 'error' || playbackStatus === 'unavailable')"
+      :role="playbackStatus === 'error' ? 'alert' : 'status'"
+      aria-live="polite"
+      class="mb-5 p-3.5 rounded-2xl bg-base-200/95 border border-warning/40 flex flex-wrap items-center justify-between gap-3 shadow-md"
+    >
+      <div class="space-y-0.5 text-sm">
+        <p class="font-heading font-bold text-warning">
+          {{ playbackStatus === 'error' ? t('music.error_heading') : activeSong.title }}
+        </p>
+        <p class="text-xs text-base-content/85">
+          {{ playbackStatus === 'error' ? t('music.error_message') : t('music.unavailable_message') }}
+        </p>
+      </div>
+      <button
+        v-if="playbackStatus === 'error'"
+        type="button"
+        :disabled="isAudioLoading"
+        class="btn btn-sm btn-primary rounded-full font-bold cursor-pointer"
+        @click="retryTrack(activeSong)"
+      >
+        {{ t('music.retry_button') }}
+      </button>
+    </div>
 
     <!-- Authentic Square 7-Inch Vinyl Single Sleeves Showcase Grid (Strictly Single-Row on Desktop/Tablet) -->
     <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-4 lg:gap-6 w-full">

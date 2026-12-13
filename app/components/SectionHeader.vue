@@ -38,7 +38,7 @@ withDefaults(
         :href="ctaHref"
         target="_blank"
         rel="noopener noreferrer"
-        class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0"
+        class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shrink-0"
       >
         <span>{{ ctaLabel }}</span>
         <SectionArrow :external="external" />
@@ -46,7 +46,7 @@ withDefaults(
       <NuxtLink
         v-else-if="ctaTo && ctaLabel"
         :to="ctaTo"
-        class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0"
+        class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shrink-0"
       >
         <span>{{ ctaLabel }}</span>
         <SectionArrow :external="external" />

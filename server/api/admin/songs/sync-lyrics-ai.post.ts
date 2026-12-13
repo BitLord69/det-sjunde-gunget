@@ -1,21 +1,9 @@
 import { requireAdminAuth } from '../../../utils/auth'
 import { resolveGeminiApiKey } from '../../../utils/aiImageStudio'
+import { isTrustedMediaUrl } from '../../../utils/storage'
 
 function isTrustedRemoteAudioUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'https:') return false
-    const host = parsed.hostname.toLowerCase()
-    return (
-      host.endsWith('.public.blob.vercel-storage.com') ||
-      host === 'sjundegunget.se' ||
-      host.endsWith('.sjundegunget.se') ||
-      host === 'detsjundegunget.se' ||
-      host.endsWith('.detsjundegunget.se')
-    )
-  } catch {
-    return false
-  }
+  return isTrustedMediaUrl(rawUrl)
 }
 
 export default defineEventHandler(async (event) => {

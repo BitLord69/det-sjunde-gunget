@@ -58,12 +58,13 @@ const submitBooking = async () => {
     } else {
       formError.value = res?.message || 'Ett fel uppstod när förfrågan skickades.'
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[BookingForm] Error:', err)
     fieldErrors.value = {}
+    const payload = getFetchErrorPayload(err)
 
     // Extrahera fältspecifika fel från serverns Zod-validering
-    const rawFieldErrors = err?.data?.data?.fieldErrors
+    const rawFieldErrors = payload?.fieldErrors
     if (rawFieldErrors && typeof rawFieldErrors === 'object') {
       const messages: string[] = []
       for (const [key, list] of Object.entries(rawFieldErrors)) {
@@ -78,13 +79,13 @@ const submitBooking = async () => {
       }
     }
 
-    const errCode = err?.data?.data?.code
+    const errCode = payload?.code
     if (errCode === 'RATE_LIMIT_EXCEEDED') {
       formError.value = t('contact.error_rate_limit')
     } else if (errCode === 'BOOKING_SAVE_FAILED') {
       formError.value = t('contact.error_failed')
     } else {
-      formError.value = err?.data?.message || t('contact.error_validation')
+      formError.value = payload?.message || t('contact.error_validation')
     }
   } finally {
     formLoading.value = false
@@ -111,7 +112,7 @@ const resetForm = () => {
 </script>
 
 <template>
-  <div class="p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#140e0b] dark:to-[#0a0705] border-2 border-primary/35 shadow-xl">
+  <div class="p-6 sm:p-8 rounded-3xl bg-linear-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#140e0b] dark:to-[#0a0705] border-2 border-primary/35 shadow-xl">
     <form v-if="!formSubmitted" class="space-y-4" @submit.prevent="submitBooking">
       <!-- Honeypot (bot trap — hidden from keyboard & assistive tech) -->
       <input
@@ -147,7 +148,7 @@ const resetForm = () => {
             :aria-describedby="fieldErrors.name ? `${idPrefix}-name-error` : undefined"
             :placeholder="t('contact.name_placeholder')"
             class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.name }"
+            :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.name }"
             @input="clearFieldError('name')"
           >
           <p v-if="fieldErrors.name" :id="`${idPrefix}-name-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -172,7 +173,7 @@ const resetForm = () => {
             :aria-describedby="fieldErrors.email ? `${idPrefix}-email-error` : undefined"
             :placeholder="t('contact.email_placeholder')"
             class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-            :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.email }"
+            :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.email }"
             @input="clearFieldError('email')"
           >
           <p v-if="fieldErrors.email" :id="`${idPrefix}-email-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -224,7 +225,7 @@ const resetForm = () => {
           :aria-describedby="fieldErrors.city ? `${idPrefix}-city-error` : undefined"
           :placeholder="t('contact.city_placeholder')"
           class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-          :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.city }"
+          :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.city }"
           @input="clearFieldError('city')"
         >
         <p v-if="fieldErrors.city" :id="`${idPrefix}-city-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -247,7 +248,7 @@ const resetForm = () => {
           :aria-describedby="fieldErrors.message ? `${idPrefix}-message-error` : undefined"
           :placeholder="t('contact.message_placeholder')"
           class="textarea textarea-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-          :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.message }"
+          :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.message }"
           @input="clearFieldError('message')"
         />
         <p v-if="fieldErrors.message" :id="`${idPrefix}-message-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -267,7 +268,7 @@ const resetForm = () => {
           :aria-label="locale === 'en' ? 'Optional details (phone, venue, address, website)' : 'Valfria uppgifter (telefon, spelställe, adress, webbplats)'"
         >
         <div class="collapse-title text-xs font-bold text-primary flex items-center gap-2 py-3 min-h-0">
-          <IconMapPin class="w-4 h-4 text-primary flex-shrink-0" aria-hidden="true" />
+          <IconMapPin class="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
           <span>
             {{
               locale === 'en'
@@ -292,7 +293,7 @@ const resetForm = () => {
                 :aria-describedby="fieldErrors.phone ? `${idPrefix}-phone-error` : undefined"
                 :placeholder="t('contact.phone_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.phone }"
+                :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.phone }"
                 @input="clearFieldError('phone')"
               >
               <p v-if="fieldErrors.phone" :id="`${idPrefix}-phone-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -313,7 +314,7 @@ const resetForm = () => {
                 :aria-describedby="fieldErrors.venue ? `${idPrefix}-venue-error` : undefined"
                 :placeholder="t('contact.venue_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.venue }"
+                :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.venue }"
                 @input="clearFieldError('venue')"
               >
               <p v-if="fieldErrors.venue" :id="`${idPrefix}-venue-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -337,7 +338,7 @@ const resetForm = () => {
                 :aria-describedby="fieldErrors.streetAddress ? `${idPrefix}-street-address-error` : undefined"
                 :placeholder="t('contact.street_address_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.streetAddress }"
+                :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.streetAddress }"
                 @input="clearFieldError('streetAddress')"
               >
               <p v-if="fieldErrors.streetAddress" :id="`${idPrefix}-street-address-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -358,7 +359,7 @@ const resetForm = () => {
                 :aria-describedby="fieldErrors.postalCode ? `${idPrefix}-postal-code-error` : undefined"
                 :placeholder="t('contact.postal_code_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-                :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.postalCode }"
+                :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.postalCode }"
                 @input="clearFieldError('postalCode')"
               >
               <p v-if="fieldErrors.postalCode" :id="`${idPrefix}-postal-code-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
@@ -384,7 +385,7 @@ const resetForm = () => {
               :aria-describedby="fieldErrors.website ? `${idPrefix}-website-error` : undefined"
               :placeholder="t('contact.website_placeholder')"
               class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
-              :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.website }"
+              :class="{ 'border-error! focus:border-error! ring-1 ring-error/50': fieldErrors.website }"
               @input="clearFieldError('website')"
             >
             <p v-if="fieldErrors.website" :id="`${idPrefix}-website-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">

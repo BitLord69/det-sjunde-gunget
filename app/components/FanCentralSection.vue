@@ -2,8 +2,28 @@
 const { t } = useI18n()
 const localePath = useLocalePath()
 
+interface FanPreviewPhoto {
+  id: string
+  mediaUrl: string
+  caption?: string | null
+  location?: string | null
+  rotation?: number | null
+  pinColor?: string | null
+  takenWhen?: string | null
+  uploaderName?: string | null
+  isMachineFan?: boolean | null
+  fastenerType?: string | null
+}
+
+interface LightboxPhoto {
+  id: string
+  mediaUrl: string
+  altTextSv: string
+  captionSv: string
+}
+
 // Fetch real approved photos from Fan Central
-const { data: previewPhotos } = await useFetch<any[]>('/api/fan-central/photos', {
+const { data: previewPhotos } = await useFetch<FanPreviewPhoto[]>('/api/fan-central/photos', {
   default: () => [],
 })
 
@@ -30,17 +50,17 @@ const displayedPhotos = computed(() => {
     },
   ]
 })
-const selectedPhoto = ref<any | null>(null)
-const lightboxPhotos = computed(() =>
-  displayedPhotos.value.map((p: any) => ({
+const selectedPhoto = ref<LightboxPhoto | null>(null)
+const lightboxPhotos = computed<LightboxPhoto[]>(() =>
+  displayedPhotos.value.map((p) => ({
     id: p.id,
     mediaUrl: p.mediaUrl,
-    altTextSv: p.caption,
+    altTextSv: p.caption || '',
     captionSv: [p.caption, p.location].filter(Boolean).join(' • '),
   })),
 )
-const openLightbox = (photo: any) => {
-  selectedPhoto.value = lightboxPhotos.value.find((p: any) => p.id === photo.id) || null
+const openLightbox = (photo: Pick<FanPreviewPhoto, 'id'>) => {
+  selectedPhoto.value = lightboxPhotos.value.find((p) => p.id === photo.id) || null
 }
 </script>
 
@@ -60,7 +80,7 @@ const openLightbox = (photo: any) => {
           <p class="text-sm text-base-content/80 max-w-md">
             {{ t('fan_central.desc') }}
           </p>
-          <NuxtLink :to="localePath('/fancentral')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 flex-shrink-0 cursor-pointer">
+          <NuxtLink :to="localePath('/fancentral')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
             <span>{{ t('fan_central.to_cork_board') }}</span>
             <SectionArrow />
           </NuxtLink>
@@ -75,7 +95,7 @@ const openLightbox = (photo: any) => {
               v-for="photo in displayedPhotos"
               :key="photo.id"
               :photo="photo"
-              :rotation="photo.rotation"
+              :rotation="photo.rotation ?? undefined"
               size="sm"
               class="cursor-pointer"
               @click="openLightbox(photo)"

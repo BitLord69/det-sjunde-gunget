@@ -1,23 +1,10 @@
 import fs from 'node:fs'
 import sharp from 'sharp'
 import { resolveSafePublicImage } from '../../utils/url-validation'
-
-const ALLOWED_EXTERNAL_HOSTS = new Set([
-  'sjundegunget.se',
-  'www.sjundegunget.se',
-  'detsjundegunget.se',
-  'www.detsjundegunget.se',
-])
+import { isTrustedMediaUrl } from '../../utils/storage'
 
 function isAllowedRemoteImageUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'https:') return false
-    const host = parsed.hostname.toLowerCase()
-    return ALLOWED_EXTERNAL_HOSTS.has(host) || host.endsWith('.public.blob.vercel-storage.com')
-  } catch {
-    return false
-  }
+  return isTrustedMediaUrl(rawUrl)
 }
 
 export default defineEventHandler(async (event) => {

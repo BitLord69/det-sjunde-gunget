@@ -234,13 +234,13 @@ const sortedSetlist = computed(() => {
           <!-- Card Header: Sort Order & Title -->
           <div class="flex items-start justify-between gap-2 border-b border-primary/15 pb-2.5">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="badge badge-primary font-mono font-black text-xs px-2 py-0.5 rounded-lg flex-shrink-0">
+              <span class="badge badge-primary font-mono font-black text-xs px-2 py-0.5 rounded-lg shrink-0">
                 #{{ item.sortOrder || '—' }}
               </span>
               <span class="font-bold text-primary text-sm truncate">{{ item.title }}</span>
             </div>
             <span
-              class="badge badge-xs font-bold uppercase text-[9px] flex-shrink-0 whitespace-nowrap"
+              class="badge badge-xs font-bold uppercase text-[9px] shrink-0 whitespace-nowrap"
               :class="item.isOriginal ? 'badge-primary' : 'badge-secondary'"
             >
               {{ item.isOriginal ? 'Original' : item.artist || 'Cover' }}

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { BandMember } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -10,7 +12,7 @@ useSeoMeta({
 
 const { showToast } = useAdminToast()
 
-const { data: bandMembers, refresh: refreshBand } = await useFetch<any[]>('/api/band', {
+const { data: bandMembers, refresh: refreshBand } = await useFetch<BandMember[]>('/api/band', {
   default: () => [],
   headers: { 'Cache-Control': 'no-cache' },
 })
@@ -28,15 +30,15 @@ const uploadFile = async (event: Event, targetCallback: (url: string) => void) =
     const url = await uploadAdminFile(file)
     targetCallback(url)
     showToast('✓ Bilden har laddats upp!')
-  } catch (err: any) {
-    showToast(`⚠️ Uppladdning misslyckades: ${err?.message || 'Fel vid uppladdning'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
   } finally {
     input.value = ''
   }
 }
 
 // ---------------- BAND MEMBER LORE ----------------
-const editingMember = ref<any | null>(null)
+const editingMember = ref<string | null>(null)
 const memberForm = reactive({
   id: '',
   name: '',
@@ -60,7 +62,7 @@ const { isDirty: isMemberDirty, markClean: markMemberClean } = useFormDirty(
   computed(() => editingMember.value !== null),
 )
 
-const openEditMember = (m: any) => {
+const openEditMember = (m: BandMember) => {
   if (isMemberDirty.value && editingMember.value !== m.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i medlemsprofilen.\n\nVill du avbryta och redigera denna medlem istället?')
     if (!ok) return
@@ -115,16 +117,16 @@ const saveMember = async () => {
       body: { ...memberForm },
     })
     if (bandMembers.value) {
-      const idx = bandMembers.value.findIndex((m: any) => m.id === memberForm.id)
-      if (idx !== -1) {
+      const idx = bandMembers.value.findIndex((m) => m.id === memberForm.id)
+      if (idx !== -1 && bandMembers.value[idx]) {
         bandMembers.value[idx] = { ...bandMembers.value[idx], ...memberForm }
       }
     }
     editingMember.value = null
     await refreshBand()
     showToast('✓ Medlemsprofilen har uppdaterats!')
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spara: ${err?.data?.message || err?.message || 'Ett fel uppstod'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte spara: ${getErrorMessage(err, 'Ett fel uppstod')}`)
   }
 }
 </script>
@@ -164,13 +166,13 @@ const saveMember = async () => {
             <img
               :src="memberForm.photoUrl || '/media/brand/Logotyp_mini.webp'"
               :alt="memberForm.name"
-              class="w-20 h-24 object-cover rounded-lg border border-primary/40 shadow-md flex-shrink-0 bg-base-300"
+              class="w-20 h-24 object-cover rounded-lg border border-primary/40 shadow-md shrink-0 bg-base-300"
               @error="(e: any) => (e.target.src = '/media/brand/Logotyp_mini.webp')"
             >
-            <div class="flex-grow space-y-2 w-full">
+            <div class="grow space-y-2 w-full">
               <label class="block text-xs font-bold text-secondary">Profilfoto</label>
               <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input v-model="memberForm.photoUrl" type="text" placeholder="/media/band/namn.jpg" class="input input-bordered w-full flex-grow bg-base-200 input-sm font-mono text-xs" >
+                <input v-model="memberForm.photoUrl" type="text" placeholder="/media/band/namn.jpg" class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs" >
                 <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center w-full sm:w-auto" :class="isUploading ? 'loading' : ''">
                   <span>📁 Ladda upp</span>
                   <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => memberForm.photoUrl = url)" >

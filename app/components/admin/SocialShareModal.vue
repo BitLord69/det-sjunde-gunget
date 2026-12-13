@@ -1,18 +1,20 @@
 <script setup lang="ts">
+import type { SocialBroadcastOutcome, SocialHashtag, SocialShareItem } from '~/types'
+
 interface Props {
   modelValue: boolean
   type: 'gig' | 'gallery' | 'song' | 'video' | 'news'
-  item: any
+  item: SocialShareItem | null
 }
 
 const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'update:modelValue', val: boolean): void
-  (e: 'published', result: any): void
+  (e: 'published', result: SocialBroadcastOutcome): void
 }>()
 
-const { data: hashtagsData } = await useFetch<any[]>('/api/admin/hashtags', { default: () => [] })
-const allHashtags = computed<any[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
+const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
+const allHashtags = computed<SocialHashtag[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
 
 const selectedTags = ref<string[]>([])
 const customNotes = ref('')
@@ -67,7 +69,7 @@ const previewText = computed(() => {
     return formatGigSocialPost({
       venue: props.item.venue,
       city: props.item.city,
-      date: props.item.date,
+      date: typeof props.item.date === 'number' ? new Date(props.item.date) : props.item.date,
       notes: customNotes.value,
       ticketUrl: props.item.ticketUrl,
       tags: selectedTags.value,
@@ -117,7 +119,7 @@ const doPublish = async () => {
   publishResult.value = null
 
   try {
-    const res = await $fetch<{ success: boolean; social: any }>('/api/admin/social/broadcast', {
+    const res = await $fetch<{ success: boolean; social?: SocialBroadcastOutcome }>('/api/admin/social/broadcast', {
       method: 'POST',
       body: {
         type: props.type,
@@ -142,11 +144,7 @@ const doPublish = async () => {
       }
     }
   } catch (err: unknown) {
-    const errorMsg = err && typeof err === 'object' && 'data' in err && (err as any).data?.message
-      ? (err as any).data.message
-      : err instanceof Error
-        ? err.message
-        : 'Ett serverfel uppstod'
+    const errorMsg = getErrorMessage(err, 'Ett serverfel uppstod')
     publishResult.value = {
       success: false,
       message: `⚠️ ${errorMsg}`,
@@ -203,7 +201,7 @@ useModalFocusTrap(isModalOpen, dialogRef, {
       </div>
 
       <!-- Modal Body -->
-      <div class="p-6 overflow-y-auto space-y-5 flex-grow text-xs sm:text-sm">
+      <div class="p-6 overflow-y-auto space-y-5 grow text-xs sm:text-sm">
         <!-- Result Alert Box -->
         <div
           v-if="publishResult"
@@ -281,7 +279,7 @@ useModalFocusTrap(isModalOpen, dialogRef, {
 
         <!-- Live Preview of Post -->
         <div class="space-y-1.5">
-          <label class="block font-bold text-secondary text-xs flex items-center justify-between">
+          <label class="flex items-center justify-between font-bold text-secondary text-xs">
             <span>Förhandsgranskning:</span>
             <span class="badge badge-outline text-[10px] font-mono">
               {{ isStory ? 'FB & IG Stories (9:16)' : 'Facebook Page Feed' }}

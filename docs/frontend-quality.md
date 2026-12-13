@@ -4,9 +4,12 @@ Denna guide dokumenterar hur kvalitet, responsivitet, tillgänglighet och visuel
 
 ## 1. Testmiljö & Säkerhet
 
-- Alla lokala tester körs **uteslutande** mot lokal SQLite (`TURSO_DATABASE_URL=file:local.db`) med `E2E_SKIP_EMAIL=1` och `E2E_SKIP_DISCORD=1`.
-- Formulärinlämningar i E2E-tester mockas med `page.route('**/api/contact', ...)` så inga riktiga meddelanden eller databasposter skapas.
-- Kör aldrig tunga sviter, formulärtester eller belastningstester mot `https://www.sjundegunget.se/`.
+- Alla lokala tester körs **uteslutande** mot lokal SQLite (`TURSO_DATABASE_URL=file:local.db` eller en engångskopia som `file:test-isolated-cms.db`) med `E2E_SKIP_EMAIL=1`, `E2E_SKIP_DISCORD=1`, `E2E_SKIP_SOCIAL=1` och `E2E_LOCAL_STORAGE=1`.
+- `playwright.config.ts` vägrar starta lokala E2E-sviter om `TURSO_DATABASE_URL` inte är en lokal `file:`-databas.
+- `server/utils/blob.ts`, `server/utils/brevo.ts`, `server/utils/discord.ts` och `server/utils/social.ts` blockerar externa produktionsanrop i icke-produktionsläge när ovanstående E2E-flaggor är satta.
+- Formulärinlämningar i publika E2E-tester mockas med `page.route('**/api/contact', ...)` så inga riktiga meddelanden eller databasposter skapas.
+- Autentiserade CMS-tester (`pnpm test:ui:admin`) skapar temporära sessioner i den lokala databasen (`playwright/.auth/admin.json`, gitignorerad) och kör mot engångsdatabas vid full isolering.
+- Kör aldrig tunga sviter, formulärtester eller belastningstester mot `https://www.sjundegunget.se/`. Endast strikt läsbara (read-only) verifieringar är tillåtna mot produktion.
 
 ## 2. Obligatorisk Viewport-matris
 
@@ -29,8 +32,10 @@ Responsiva hjälpfunktioner i `tests/e2e/helpers/layout-assertions.ts` verifiera
 | `pnpm test:responsive` | Dokument-overflow (`MOB-02`), smal mobilheader (`NEW-02`), EPK-pressfotokort (`NEW-01`), mobiljukebox (`MOB-01`) och desktop-nav (`NAV-01`) |
 | `FULL_VIEWPORT_MATRIX=1 pnpm test:responsive` | Kör samtliga obligatoriska viewports + `305px` effektiv bredd + alla brytpunktsgränser & EPK-bredder |
 | `pnpm test:a11y` | Bokningsformulär (`BOOK-02`), bokningssnabbknappsfokus (`NEW-03`), nyhetskarusell (`A11Y-01`), musiklänkar (`MUSIC-01`) + `@axe-core/playwright` |
-| `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan, eventarrangör) på desktop & mobil |
-| `pnpm test:visual` | Visuell skärmdumpsregression (3 nyckelkomponenter) mot godkända PNG-baslinjer (körs ej i CI; kräver att godkända baslinjer genererats) |
+| `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan med deterministiska syntetiska WAV-fixturer, eventarrangör) + komplett deterministisk jukebox-ljudregression på desktop, mobil & surfplatta |
+| `pnpm test:media:external` | Strikt läsbar (read-only) extern mediaintegrationskontroll mot konfigurerade ljud-URL:er i `/api/songs` (hålls separat så externa lagringsfel aldrig döljs av deterministiska tester) |
+| `pnpm test:ui:admin` | Autentiserad CMS-verifiering (alla 18 adminsidor, CRUD, persistens efter omladdning, Fan Central, Idébank, Meddelanden, uppladdningsvalidering, utloggning & responsivitet 320–1366 px) |
+| `pnpm test:visual` | Visuell skärmdumpsregression (3 nyckelkomponenter) mot godkända PNG-baslinjer (körs ej i CI; kräver manuellt granskade & godkända baslinjer) |
 | `pnpm test:frontend` | Kör `responsive`, `a11y` och `journeys` samlat på Chromium (snabbmatris om ej `FULL_VIEWPORT_MATRIX=1`) |
 | `pnpm test:release` | Kör `test:unit` + `typecheck` + `public` + `responsive` + `a11y` + `journeys` (aktiverar ej automatiskt `FULL_VIEWPORT_MATRIX=1`, `lint`, `build`, `visual` eller `admin`) |
 

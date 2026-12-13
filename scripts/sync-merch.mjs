@@ -87,7 +87,9 @@ async function run() {
       if (row.type_sv && !mapSv[id]) mapSv[id] = String(row.type_sv)
       if (row.type_en && !mapEn[id]) mapEn[id] = String(row.type_en)
     }
-  } catch {}
+  } catch (err) {
+    console.warn('Kunde inte läsa befintliga produkttyper från DB (fortsätter med standardmappning):', err instanceof Error ? err.message : String(err))
+  }
 
   console.log('Hämtar artiklar från Spreadshop...')
   const res = await fetch('https://det-7e-gunget.myspreadshop.se/api/v1/shops/1553619/sellables', {

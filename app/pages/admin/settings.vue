@@ -189,8 +189,8 @@ const syncYouTubeNow = async () => {
     } else {
       showToast(`✓ YouTube är redan uppdaterad (${res.totalFound || 0} videor hittades).`)
     }
-  } catch (err: any) {
-    const msg = err?.data?.message || err?.message || 'Ett fel uppstod vid YouTube-synk'
+  } catch (err: unknown) {
+    const msg = getErrorMessage(err, 'Ett fel uppstod vid YouTube-synk')
     showToast(`⚠️ ${msg}`)
   } finally {
     isSyncingYouTube.value = false
@@ -305,11 +305,11 @@ const resetSettings = () => {
                   v-model="settingsForm.discordWebhookUrl"
                   type="url"
                   placeholder="https://discord.com/api/webhooks/..."
-                  class="input input-bordered input-sm w-full min-w-0 sm:flex-grow bg-base-200 font-mono text-xs"
+                  class="input input-bordered input-sm w-full min-w-0 sm:grow bg-base-200 font-mono text-xs"
                 >
                 <button
                   type="button"
-                  class="btn btn-outline btn-accent btn-sm rounded-lg font-bold flex items-center gap-1 cursor-pointer flex-shrink-0"
+                  class="btn btn-outline btn-accent btn-sm rounded-lg font-bold flex items-center gap-1 cursor-pointer shrink-0"
                   :disabled="isTestingDiscord || !settingsForm.discordWebhookUrl.trim()"
                   @click="testDiscordWebhook"
                 >
@@ -348,7 +348,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.discordNotifyBookings"
                   type="checkbox"
-                  class="toggle toggle-primary toggle-sm flex-shrink-0 mt-0.5"
+                  class="toggle toggle-primary toggle-sm shrink-0 mt-0.5"
                 >
               </label>
 
@@ -365,7 +365,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.discordNotifyFanPhotos"
                   type="checkbox"
-                  class="toggle toggle-secondary toggle-sm flex-shrink-0 mt-0.5"
+                  class="toggle toggle-secondary toggle-sm shrink-0 mt-0.5"
                 >
               </label>
 
@@ -382,7 +382,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.discordNotifyGuestbook"
                   type="checkbox"
-                  class="toggle toggle-accent toggle-sm flex-shrink-0 mt-0.5"
+                  class="toggle toggle-accent toggle-sm shrink-0 mt-0.5"
                 >
               </label>
 
@@ -400,7 +400,7 @@ const resetSettings = () => {
                   <input
                     v-model="settingsForm.discordNotifyDailyStats"
                     type="checkbox"
-                    class="toggle toggle-primary toggle-sm flex-shrink-0 mt-0.5"
+                    class="toggle toggle-primary toggle-sm shrink-0 mt-0.5"
                   >
                 </label>
 
@@ -448,14 +448,14 @@ const resetSettings = () => {
           <div class="stage-card p-6 rounded-3xl border border-primary/30 shadow-xl space-y-4 bg-base-100/95">
             <div class="flex items-center justify-between gap-3 border-b border-primary/20 pb-3">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-xl flex-shrink-0">📢</span>
+                <span class="text-xl shrink-0">📢</span>
                 <div class="min-w-0">
                   <h3 class="font-heading text-base text-primary font-bold flex items-center gap-1.5 min-w-0"><span class="truncate">Sociala Medier — Testläge</span><AdminHelpTooltip topic="settings-mock-mode" /></h3>
                   <p class="text-[11px] text-base-content/70 truncate">Simulerad eller skarp delning</p>
                 </div>
               </div>
               <span
-                class="badge badge-sm font-mono font-bold text-[11px] whitespace-nowrap flex-shrink-0 px-2.5 py-1"
+                class="badge badge-sm font-mono font-bold text-[11px] whitespace-nowrap shrink-0 px-2.5 py-1"
                 :class="settingsForm.socialMockMode ? 'badge-warning text-warning-content' : 'badge-success text-success-content'"
               >
                 {{ settingsForm.socialMockMode ? '🟡 Testläge Aktivt' : '🟢 Skarp publicering' }}
@@ -475,7 +475,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.socialMockMode"
                   type="checkbox"
-                  class="toggle toggle-warning toggle-md flex-shrink-0 mt-1"
+                  class="toggle toggle-warning toggle-md shrink-0 mt-1"
                 >
               </label>
             </div>
@@ -485,14 +485,14 @@ const resetSettings = () => {
           <div class="stage-card p-6 rounded-3xl border border-primary/30 shadow-xl space-y-4 bg-base-100/95">
             <div class="flex items-center justify-between gap-3 border-b border-primary/20 pb-3">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-xl flex-shrink-0">🎬</span>
+                <span class="text-xl shrink-0">🎬</span>
                 <div class="min-w-0">
                   <h3 class="font-heading text-base text-primary font-bold truncate">YouTube-integrering & Synk</h3>
                   <p class="text-[11px] text-base-content/70 truncate">Automatisk videoimport och delning</p>
                 </div>
               </div>
               <span
-                class="badge badge-sm font-mono font-bold text-[11px] whitespace-nowrap flex-shrink-0 px-2.5 py-1"
+                class="badge badge-sm font-mono font-bold text-[11px] whitespace-nowrap shrink-0 px-2.5 py-1"
                 :class="settingsForm.youtubeAutoImport ? 'badge-success text-success-content' : 'badge-ghost text-base-content/60'"
               >
                 {{ settingsForm.youtubeAutoImport ? '🟢 Auto-import På' : '⚪ Auto-import Av' }}
@@ -529,7 +529,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.youtubeAutoImport"
                   type="checkbox"
-                  class="toggle toggle-primary toggle-sm flex-shrink-0 mt-1"
+                  class="toggle toggle-primary toggle-sm shrink-0 mt-1"
                 >
               </label>
 
@@ -546,7 +546,7 @@ const resetSettings = () => {
                 <input
                   v-model="settingsForm.youtubeAutoSocial"
                   type="checkbox"
-                  class="toggle toggle-secondary toggle-sm flex-shrink-0 mt-1"
+                  class="toggle toggle-secondary toggle-sm shrink-0 mt-1"
                 >
               </label>
 

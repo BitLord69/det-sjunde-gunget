@@ -50,7 +50,7 @@ const triggerSpeed = (id: string, rate: number) => {
 <template>
   <div class="space-y-4">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-base-200/60 p-3 rounded-2xl border border-primary/20">
-      <div class="flex-grow max-w-md">
+      <div class="grow max-w-md">
         <input
           :value="searchQuery"
           type="text"
@@ -154,7 +154,7 @@ const triggerSpeed = (id: string, rate: number) => {
           </div>
 
           <div class="flex flex-wrap items-center justify-between text-xs pt-1 gap-2">
-            <div class="flex items-center gap-1 text-[10px] font-mono flex-shrink-0">
+            <div class="flex items-center gap-1 text-[10px] font-mono shrink-0">
               <span class="text-base-content/50">Tempo:</span>
               <button
                 type="button"
@@ -182,7 +182,7 @@ const triggerSpeed = (id: string, rate: number) => {
               </button>
             </div>
 
-            <div class="flex items-center gap-1 flex-shrink-0">
+            <div class="flex items-center gap-1 shrink-0">
               <a
                 :href="idea.audioUrl"
                 download

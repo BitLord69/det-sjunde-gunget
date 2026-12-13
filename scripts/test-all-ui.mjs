@@ -39,7 +39,7 @@ async function ensureServer() {
     if (res.status === 200) {
       return
     }
-  } catch (_) {
+  } catch {
     // Server is not running
   }
 
@@ -60,7 +60,9 @@ async function ensureServer() {
         console.log(`✓ Test-server är igång och svarar på ${BASE_URL}.\n`)
         return
       }
-    } catch (_) {}
+    } catch {
+      // Server not ready yet; retry until maxAttempts (throws after loop if unreachable)
+    }
   }
 
   throw new Error(`Kunde inte starta test-servern inom 60 sekunder.`)

@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { db } from '../db/client'
 import { siteSettings, videos } from '../db/schema'
 import { publishToSocialMedia } from './social'
+import { getServerErrorMessage } from './error-message'
 
 export interface ParsedYouTubeVideo {
   videoId: string
@@ -74,8 +75,8 @@ export async function resolveChannelId(input: string): Promise<string> {
     if (idMatch && idMatch[1]) {
       return idMatch[1]
     }
-  } catch (err: any) {
-    console.warn(`[YouTube] Kunde inte slå upp kanal-ID från @${handle}:`, err?.message || err)
+  } catch (err: unknown) {
+    console.warn(`[YouTube] Kunde inte slå upp kanal-ID från @${handle}:`, getServerErrorMessage(err, String(err)))
   }
 
   // Fallback to raw input if resolution fails
@@ -201,8 +202,8 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
   const existingIds = new Set(existingRows.map((r) => r.youtubeId))
 
   const newVideos = feedVideos.filter((v) => !existingIds.has(v.videoId))
-  const addedVideos: any[] = []
-  const socialResults: any[] = []
+  const addedVideos: Array<typeof videos.$inferInsert> = []
+  const socialResults: Array<{ videoId: string; socialRes: Awaited<ReturnType<typeof publishToSocialMedia>> }> = []
 
   const now = new Date()
 
@@ -237,8 +238,8 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
           notes: item.description ? item.description.slice(0, 250) : undefined,
         })
         socialResults.push({ videoId: item.videoId, socialRes })
-      } catch (err: any) {
-        console.error(`[Social] Fel vid auto-postning av YouTube-video ${item.videoId}:`, err?.message || err)
+      } catch (err: unknown) {
+        console.error(`[Social] Fel vid auto-postning av YouTube-video ${item.videoId}:`, getServerErrorMessage(err, String(err)))
       }
     }
   }

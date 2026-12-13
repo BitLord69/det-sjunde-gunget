@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { attachErrorWatchers } from '../helpers/ui-assert'
+import { mountDeterministicJukeboxFixtures } from '../helpers/audio-fixtures'
 import {
   assertNoDocumentOverflow,
   dismissCookieBannerNecessaryOnly,
@@ -62,33 +63,84 @@ for (const variant of VARIANTS) {
 
     test(`2. Musikfan (${variant.name})`, async ({ page }) => {
       const tracker = attachErrorWatchers(page)
+      const { requestedAudioUrls } = await mountDeterministicJukeboxFixtures(page)
 
       await page.goto('/music', { waitUntil: 'domcontentloaded' })
       await dismissCookieBannerNecessaryOnly(page)
-      await page.waitForTimeout(300)
 
+      const cabinet = page.getByTestId('jukebox-cabinet')
+      await expect(cabinet).toBeVisible()
       await assertNoDocumentOverflow(page, `${variant.name} /music`)
 
-      // Exercise playback controls (play/pause, next track, mute)
+      // Initial state: not autoplaying, first track loaded
+      await expect(cabinet).toHaveAttribute('data-audio-playing', 'false')
+      const initialSongId = await cabinet.getAttribute('data-song-id')
+      expect(initialSongId, 'Expected initial song ID to be populated').toBeTruthy()
+
+      // Play and verify actual HTML5 file playback progression past the 1.6s vinyl lead-in
       const playBtn = page
         .locator('button[aria-label*="Spela"], button[aria-label*="Pausa"], button[aria-label*="Play"], button[aria-label*="Pause"]')
         .first()
       await expect(playBtn).toBeVisible()
       await playBtn.click()
-      await page.waitForTimeout(200)
 
+      await expect(cabinet).toHaveAttribute('data-audio-status', 'playing', { timeout: 10_000 })
+      await expect(cabinet).toHaveAttribute('data-audio-playing', 'true')
+      await expect(cabinet).not.toContainText('Blues Preview Groove')
+      await expect
+        .poll(async () => Number(await cabinet.getAttribute('data-audio-duration')), { timeout: 6000 })
+        .toBeLessThan(10)
+      await expect
+        .poll(async () => Number(await cabinet.getAttribute('data-audio-time')), {
+          timeout: 8000,
+          message: 'Expected real HTML5 audio playback currentTime to advance past 0.3s',
+        })
+        .toBeGreaterThan(0.3)
+
+      // Pause and verify playback time stops advancing
+      await playBtn.click()
+      await expect(cabinet).toHaveAttribute('data-audio-playing', 'false')
+      const pausedAt = Number(await cabinet.getAttribute('data-audio-time'))
+      await page.waitForTimeout(450)
+      const afterPauseWait = Number(await cabinet.getAttribute('data-audio-time'))
+      expect(Math.abs(afterPauseWait - pausedAt)).toBeLessThanOrEqual(0.15)
+
+      // Resume and verify playback continues advancing
+      await playBtn.click()
+      await expect(cabinet).toHaveAttribute('data-audio-playing', 'true')
+      await expect
+        .poll(async () => Number(await cabinet.getAttribute('data-audio-time')), {
+          timeout: 6000,
+          message: 'Expected resumed playback time to advance beyond paused position',
+        })
+        .toBeGreaterThan(pausedAt + 0.25)
+
+      // Next track: verify track identity changes, new audio URL requested, and playback progresses
       const nextBtn = page
         .locator('button[aria-label*="Nästa"], button[aria-label*="Next"]')
         .first()
       await nextBtn.click()
-      await page.waitForTimeout(150)
-      await nextBtn.click()
-      await page.waitForTimeout(150)
+      await expect
+        .poll(async () => await cabinet.getAttribute('data-song-id'), { timeout: 4000 })
+        .not.toBe(initialSongId)
+      await expect
+        .poll(async () => Number(await cabinet.getAttribute('data-audio-time')), {
+          timeout: 8000,
+          message: 'Expected track 2 playback time to advance past 0.25s',
+        })
+        .toBeGreaterThan(0.25)
+      expect(new Set(requestedAudioUrls).size).toBeGreaterThanOrEqual(2)
 
+      // Mute & unmute state verification
       const muteBtn = page
-        .locator('button[aria-label*="Ljud"], button[aria-label*="Sound"], button[aria-label*="Mute"]')
+        .locator('button[aria-label*="ljud" i], button[aria-label*="sound" i], button[aria-label*="mute" i]')
         .first()
       await muteBtn.click()
+      await expect(cabinet).toHaveAttribute('data-audio-muted', 'true')
+      await expect(muteBtn).toHaveAttribute('aria-pressed', 'true')
+      await muteBtn.click()
+      await expect(cabinet).toHaveAttribute('data-audio-muted', 'false')
+      await expect(muteBtn).toHaveAttribute('aria-pressed', 'false')
 
       // Navigate to Lyrics, Videos, Fan Central
       for (const route of ['/lyrics', '/videos', '/fancentral']) {

@@ -25,6 +25,7 @@
     "test:a11y": "playwright test --project=a11y",
     "test:journeys": "playwright test --project=journeys",
     "test:visual": "playwright test --project=visual",
+    "test:media:external": "playwright test --project=external-media",
     "test:frontend": "playwright test --project=responsive --project=a11y --project=journeys",
     "test:release": "pnpm test:unit && pnpm typecheck && playwright test --project=public --project=responsive --project=a11y --project=journeys",
     "test:ui:report": "playwright show-report",

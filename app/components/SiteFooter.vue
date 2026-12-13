@@ -27,9 +27,9 @@ const handleNewsletter = async () => {
     if (res.success) {
       newsletterSubmitted.value = true
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Newsletter subscription error:', err)
-    const errCode = err?.data?.data?.code
+    const errCode = getFetchErrorPayload(err)?.code
     if (errCode === 'INVALID_EMAIL') {
       newsletterError.value = t('newsletter.error_invalid')
     } else if (errCode === 'RATE_LIMIT_EXCEEDED') {
@@ -45,7 +45,7 @@ const handleNewsletter = async () => {
 
 <template>
   <footer class="border-t border-primary/20 bg-neutral text-neutral-content pt-16 pb-28 lg:pb-12 px-6 lg:px-10 relative overflow-hidden">
-    <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#e2bd72_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
+    <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#e2bd72_1px,transparent_1px)] bg-size-[16px_16px] pointer-events-none" />
 
     <div
       class="mx-auto max-w-7xl grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-12 relative z-10"

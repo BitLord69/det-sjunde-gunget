@@ -3,6 +3,16 @@ const { locale, t } = useI18n()
 const { getGoogleCalendarUrl, downloadIcsFile } = useCalendarExport()
 const { trackPublicEvent } = usePublicAnalytics()
 
+export interface GigSetlistTrack {
+  id?: string
+  songId?: string | null
+  title: string
+  artist?: string | null
+  isOriginal?: boolean
+  setName?: string | null
+  notes?: string | null
+}
+
 export interface GigItem {
   id: string
   date: number | string | Date
@@ -13,7 +23,7 @@ export interface GigItem {
   notesSv?: string | null
   notesEn?: string | null
   posterUrl?: string | null
-  setlist?: any
+  setlist?: string | GigSetlistTrack[] | null
 }
 
 interface Props {
@@ -53,21 +63,21 @@ const formatGigDate = (dateVal: number | string | Date) => {
   }
 }
 
-const parseGigSetlist = (setlistRaw: any) => {
+const parseGigSetlist = (setlistRaw: GigItem['setlist']): GigSetlistTrack[] => {
   if (!setlistRaw) return []
   if (Array.isArray(setlistRaw)) return setlistRaw
   try {
-    const parsed = JSON.parse(setlistRaw)
-    return Array.isArray(parsed) ? parsed : []
+    const parsed: unknown = JSON.parse(setlistRaw)
+    return Array.isArray(parsed) ? (parsed as GigSetlistTrack[]) : []
   } catch {
     return []
   }
 }
 
-const groupGigSetlist = (setlistRaw: any) => {
+const groupGigSetlist = (setlistRaw: GigItem['setlist']): Record<string, GigSetlistTrack[]> => {
   const tracks = parseGigSetlist(setlistRaw)
   if (!tracks.length) return {}
-  const groups: Record<string, any[]> = {}
+  const groups: Record<string, GigSetlistTrack[]> = {}
   for (const track of tracks) {
     const setName = track.setName || 'Set 1'
     if (!groups[setName]) {
@@ -110,7 +120,7 @@ const exportGigSetlistAsTxt = () => {
       output += `[${sName.toUpperCase()}] (${tracks.length} låtar)\r\n`
       output += `------------------------------------------------------------\r\n`
 
-      tracks.forEach((track: any, idx: number) => {
+      tracks.forEach((track, idx: number) => {
         const num = String(idx + 1).padStart(2, '0')
         const originalTag = track.isOriginal ? ' [Egen låt]' : (track.artist ? ` (${track.artist})` : '')
         output += `${num}. ${track.title}${originalTag}\r\n`
@@ -151,11 +161,11 @@ const exportGigSetlistAsTxt = () => {
     <div class="flex flex-col md:flex-row items-stretch">
       <!-- LEFT STUB: Date Perforation & Calendar Stamp -->
       <div
-        class="w-full md:w-36 flex-shrink-0 p-5 sm:p-6 flex flex-col items-center justify-center text-center relative border-b-2 md:border-b-0 md:border-r-2 border-dashed select-none"
+        class="w-full md:w-36 shrink-0 p-5 sm:p-6 flex flex-col items-center justify-center text-center relative border-b-2 md:border-b-0 md:border-r-2 border-dashed select-none"
         :class="
           isTorn
             ? 'border-accent/30 bg-accent/10'
-            : 'border-primary/30 bg-gradient-to-b from-primary via-primary/90 to-amber-700'
+            : 'border-primary/30 bg-linear-to-b from-primary via-primary/90 to-amber-700'
         "
       >
         <!-- Perforation holes -->
@@ -187,7 +197,7 @@ const exportGigSetlistAsTxt = () => {
 
       <!-- RIGHT STUB: Venue, Details, Actions -->
       <div
-        class="flex-grow p-5 sm:p-6 flex flex-col justify-between relative"
+        class="grow p-5 sm:p-6 flex flex-col justify-between relative"
         :class="isTorn ? '' : 'text-stone-900'"
       >
         <!-- Status stamp -->
@@ -321,7 +331,7 @@ const exportGigSetlistAsTxt = () => {
                 <span>{{ t('gigs.save_date') }}</span>
                 <span class="text-[9px] opacity-70">▼</span>
               </button>
-              <ul tabindex="0" class="dropdown-content z-[20] menu p-2 shadow-2xl bg-base-100 rounded-box w-52 text-xs border border-primary/30 mt-1 space-y-1">
+              <ul tabindex="0" class="dropdown-content z-20 menu p-2 shadow-2xl bg-base-100 rounded-box w-52 text-xs border border-primary/30 mt-1 space-y-1">
                 <li>
                   <a
                     :href="getGoogleCalendarUrl(gig)"
@@ -418,7 +428,7 @@ const exportGigSetlistAsTxt = () => {
                       <span v-if="track.artist" class="text-[10px] text-stone-500 truncate">({{ track.artist }})</span>
                     </div>
 
-                    <div class="flex items-center gap-1 flex-shrink-0">
+                    <div class="flex items-center gap-1 shrink-0">
                       <span
                         v-if="track.isOriginal"
                         class="badge badge-xs bg-[#801b1c] text-white border-none font-bold"
@@ -439,7 +449,7 @@ const exportGigSetlistAsTxt = () => {
     <Teleport to="body">
       <div
         v-if="showOfficialPosterModal && gig.posterUrl"
-        class="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+        class="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
         @click.self="showOfficialPosterModal = false"
       >
         <div class="stage-card p-5 sm:p-7 rounded-3xl border border-primary/40 shadow-2xl max-w-lg w-full bg-base-100 space-y-4 my-auto flex flex-col items-center">

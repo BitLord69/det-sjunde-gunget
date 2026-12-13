@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
             >
               <div
                 v-if="post.coverImageUrl"
-                class="aspect-[16/9] bg-base-300/60 overflow-hidden border-b border-primary/15 cursor-pointer group"
+                class="aspect-video bg-base-300/60 overflow-hidden border-b border-primary/15 cursor-pointer group"
                 @click="selectedLightbox = { id: post.id, mediaUrl: post.coverImageUrl, altTextSv: getNewsTitle(post, locale), captionSv: getNewsTitle(post, locale) }"
               >
                 <NuxtImg
@@ -346,7 +346,7 @@ onBeforeUnmount(() => {
                   :alt="getNewsTitle(post, locale)"
                   sizes="xs:100vw sm:640px lg:600px"
                   loading="lazy"
-                  class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-102"
                 />
               </div>
 
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
                   {{ getNewsTitle(post, locale) }}
                 </h3>
 
-                <p class="text-sm text-base-content/85 leading-relaxed whitespace-pre-line flex-1 break-words">
+                <p class="text-sm text-base-content/85 leading-relaxed whitespace-pre-line flex-1 wrap-break-word">
                   <template v-for="(seg, sIdx) in parseNewsBodySegments(getNewsBody(post, locale))" :key="sIdx">
                     <a
                       v-if="seg.type === 'link'"

@@ -65,21 +65,21 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
       <div class="mx-auto max-w-7xl flex items-center justify-between gap-2 min-[360px]:gap-4">
         <!-- Left: Live Next Gig Ticker -->
         <div class="flex items-center gap-2 font-mono text-[11px] min-w-0 truncate">
-          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           <NuxtLink v-if="nextGig" :to="localePath('/gigs')" class="hover:text-primary transition-colors flex items-center gap-1.5 min-w-0 truncate">
-            <span class="text-secondary font-bold uppercase tracking-wider flex-shrink-0">{{ t('ticker.next_gig') }}</span>
+            <span class="text-secondary font-bold uppercase tracking-wider shrink-0">{{ t('ticker.next_gig') }}</span>
             <span class="text-primary font-bold truncate">{{ nextGig.venue }}, {{ nextGig.city }}</span>
-            <span class="text-base-content/60 hidden md:inline font-sans flex-shrink-0">
+            <span class="text-base-content/60 hidden md:inline font-sans shrink-0">
               ({{ new Date(nextGig.date).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { day: 'numeric', month: 'short' }) }})
             </span>
-            <span class="text-secondary font-bold flex-shrink-0">→</span>
+            <span class="text-secondary font-bold shrink-0">→</span>
           </NuxtLink>
           <span v-else class="text-base-content/80 truncate">
             <span class="text-primary font-bold">Det 7:e Gunget</span> • {{ t('tagline') }}
           </span>
         </div>
 
-        <div class="flex items-center gap-1.5 min-[360px]:gap-3 sm:gap-4 flex-shrink-0">
+        <div class="flex items-center gap-1.5 min-[360px]:gap-3 sm:gap-4 shrink-0">
           <!-- Light / Dark Mode Sun/Moon Toggle -->
           <ClientOnly>
             <button
@@ -155,7 +155,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         <!-- Wordmark -->
         <NuxtLink
           :to="localePath('/')"
-          class="tooltip tooltip-bottom group flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded cursor-guitar min-w-0 shrink sm:flex-shrink-0"
+          class="tooltip tooltip-bottom group flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded cursor-guitar min-w-0 shrink sm:shrink-0"
           data-tip="There's no place like 127.0.0.1"
           aria-label="Det 7:e Gunget — Till startsidan"
         >
@@ -176,7 +176,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         >
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/news')"
             :data-tip="t('nav.hints.news')"
           >
@@ -184,7 +184,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/gigs')"
             :data-tip="t('nav.hints.gigs')"
           >
@@ -192,7 +192,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/music')"
             :data-tip="t('nav.hints.music')"
           >
@@ -200,7 +200,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/lyrics')"
             :data-tip="t('nav.hints.lyrics')"
           >
@@ -208,7 +208,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/about')"
             :data-tip="t('nav.hints.band')"
           >
@@ -216,7 +216,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/gallery')"
             :data-tip="t('nav.hints.gallery')"
           >
@@ -224,7 +224,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/videos')"
             :data-tip="t('nav.hints.videos')"
           >
@@ -232,7 +232,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </NuxtLink>
           <NuxtLink
             class="tooltip tooltip-bottom group transition-colors hover:text-primary py-1 border-b-2 border-transparent hover:border-primary cursor-fan inline-flex items-center whitespace-nowrap"
-            active-class="!text-primary !border-primary"
+            active-class="text-primary! border-primary!"
             :to="localePath('/fancentral')"
             :data-tip="t('nav.hints.fan_central')"
           >
@@ -252,7 +252,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         </nav>
 
         <!-- Interactive Volume Knob, Booking CTA, and Hamburger Button -->
-        <div class="flex items-center gap-1.5 min-[360px]:gap-2 sm:gap-2.5 xl:gap-3.5 flex-shrink-0">
+        <div class="flex items-center gap-1.5 min-[360px]:gap-2 sm:gap-2.5 xl:gap-3.5 shrink-0">
           <!-- Master Volume Knob (exact same h-8 height & px/text-xs weight as Boka oss) -->
           <div class="inline-flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-2 bg-base-200 dark:bg-neutral h-8 px-2 min-[360px]:px-2.5 sm:px-3.5 rounded-full border border-primary/50 shadow-sm box-border">
             <div class="flex items-baseline gap-1">
@@ -262,7 +262,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             <span class="tooltip tooltip-left inline-flex items-center" :data-tip="t('common.volume_knob_hint')">
               <button
                 type="button"
-                class="relative w-5 h-5 rounded-full bg-gradient-to-br from-base-300 via-base-200 to-base-300 dark:from-[#332b24] dark:via-[#1a1512] dark:to-[#0d0a08] border border-primary/80 shadow flex items-center justify-center transition-transform hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
+                class="relative w-5 h-5 rounded-full bg-linear-to-br from-base-300 via-base-200 to-base-300 dark:from-[#332b24] dark:via-[#1a1512] dark:to-[#0d0a08] border border-primary/80 shadow flex items-center justify-center transition-transform hover:scale-110 active:scale-95 focus:outline-none cursor-pointer"
                 :aria-label="t('common.volume_knob_hint')"
                 @click="increaseVolume"
               >

@@ -428,7 +428,7 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           </div>
           <button
             type="button"
-            class="btn btn-primary btn-xs sm:btn-sm rounded-full font-bold gap-1.5 cursor-pointer flex-shrink-0"
+            class="btn btn-primary btn-xs sm:btn-sm rounded-full font-bold gap-1.5 cursor-pointer shrink-0"
             :disabled="isGeneratingAi"
             @click="generateNewsAiImage"
           >
@@ -439,7 +439,7 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-          <label class="flex items-center gap-2 cursor-pointer text-xs text-base-content/85 flex-shrink-0">
+          <label class="flex items-center gap-2 cursor-pointer text-xs text-base-content/85 shrink-0">
             <input v-model="includeBandInAi" type="checkbox" class="checkbox checkbox-primary checkbox-xs">
             <span>🎸 Inkludera bandet (4 medlemmar)</span>
           </label>

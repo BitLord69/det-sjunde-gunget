@@ -60,7 +60,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
     <div>
       <!-- Date Banner -->
       <div class="flex items-center gap-4 mb-4 pb-4 border-b border-white/10">
-        <div class="bg-primary text-neutral text-center px-3.5 py-2 rounded-xl font-heading font-black shadow leading-none flex flex-col items-center justify-center flex-shrink-0">
+        <div class="bg-primary text-neutral text-center px-3.5 py-2 rounded-xl font-heading font-black shadow leading-none flex flex-col items-center justify-center shrink-0">
           <span class="text-2xl leading-none">{{ formatGigDate(gig.date).day }}</span>
           <span class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }}</span>
         </div>

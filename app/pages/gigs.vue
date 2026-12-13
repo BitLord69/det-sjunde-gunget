@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { GigItem } from '~/components/GigTicketStub.vue'
+
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
@@ -30,10 +32,10 @@ const upcomingGigs = computed(() => gigsData.value?.upcoming || [])
 const pastGigs = computed(() => gigsData.value?.past || [])
 
 // Vintage Poster Studio Modal State
-const selectedPosterGig = ref<Gig | null>(null)
+const selectedPosterGig = ref<GigItem | null>(null)
 const isPosterModalOpen = ref(false)
 
-const openPoster = (gig: any) => {
+const openPoster = (gig: GigItem) => {
   selectedPosterGig.value = gig
   isPosterModalOpen.value = true
 }
@@ -154,9 +156,9 @@ const formatGigDate = (dateVal: number | string | Date) => {
         class="w-full h-full object-cover opacity-15 filter blur-sm scale-105"
         priority
       />
-      <div class="absolute inset-0 bg-gradient-to-b from-base-100 via-base-100/90 to-base-100" />
-      <div class="absolute top-20 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-primary/10 rounded-full blur-[140px]" />
-      <div class="absolute top-40 right-1/4 w-[400px] h-[400px] bg-secondary/10 rounded-full blur-[100px]" />
+      <div class="absolute inset-0 bg-linear-to-b from-base-100 via-base-100/90 to-base-100" />
+      <div class="absolute top-20 left-1/2 -translate-x-1/2 w-200 h-125 bg-primary/10 rounded-full blur-[140px]" />
+      <div class="absolute top-40 right-1/4 w-100 h-100 bg-secondary/10 rounded-full blur-[100px]" />
     </div>
 
     <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-6 sm:space-y-8">
@@ -170,9 +172,9 @@ const formatGigDate = (dateVal: number | string | Date) => {
       <!-- TICKET BOOTH WINDOW / COUNTER -->
       <div class="max-w-5xl mx-auto">
         <!-- Booth Window Frame -->
-        <div class="rounded-[32px] sm:rounded-[48px] bg-gradient-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 px-4 sm:px-8 pb-4 sm:pb-8 pt-5 sm:pt-6 shadow-2xl dark:shadow-[0_0_60px_rgba(200,121,63,0.2)] relative">
+        <div class="rounded-4xl sm:rounded-[48px] bg-linear-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 px-4 sm:px-8 pb-4 sm:pb-8 pt-5 sm:pt-6 shadow-2xl dark:shadow-[0_0_60px_rgba(200,121,63,0.2)] relative">
           <!-- Outer glow -->
-          <div class="absolute -inset-1 rounded-[34px] sm:rounded-[50px] bg-gradient-to-r from-secondary/20 via-primary/30 to-secondary/20 blur-sm pointer-events-none -z-10" />
+          <div class="absolute -inset-1 rounded-[34px] sm:rounded-[50px] bg-linear-to-r from-secondary/20 via-primary/30 to-secondary/20 blur-sm pointer-events-none -z-10" />
 
           <!-- Glass Window Header with "TICKETS" sign -->
           <div class="flex flex-col items-center justify-center mb-6 relative">
@@ -205,7 +207,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
             </div>
 
             <!-- Biljettluckan sign with symmetric spacing from ÖPPEN -->
-            <div class="mt-5 sm:mt-6 inline-flex items-center gap-3 px-8 py-2.5 rounded-full bg-gradient-to-r from-base-300 via-base-200 to-base-300 dark:from-[#1a1310] dark:via-[#3a2618] dark:to-[#1a1310] border-2 border-primary/60 shadow-lg">
+            <div class="mt-5 sm:mt-6 inline-flex items-center gap-3 px-8 py-2.5 rounded-full bg-linear-to-r from-base-300 via-base-200 to-base-300 dark:from-[#1a1310] dark:via-[#3a2618] dark:to-[#1a1310] border-2 border-primary/60 shadow-lg">
               <span class="text-primary text-sm">🎫</span>
               <span class="font-heading text-xl sm:text-2xl text-primary dark:text-secondary uppercase tracking-[0.25em] font-black">
                 {{ t('gigs.ticket_booth') }}
@@ -283,7 +285,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
                 </div>
                 <button
                   type="button"
-                  class="btn btn-outline btn-secondary btn-sm rounded-full font-bold flex-shrink-0 cursor-pointer"
+                  class="btn btn-outline btn-secondary btn-sm rounded-full font-bold shrink-0 cursor-pointer"
                   @click="currentTab = 'past'"
                 >
                   {{ locale === 'en' ? 'See archive →' : 'Visa arkiv →' }}
@@ -304,12 +306,12 @@ const formatGigDate = (dateVal: number | string | Date) => {
               >
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                   <!-- Faded date stub -->
-                  <div class="bg-base-300 text-base-content/70 text-center px-4 py-2 rounded-lg font-mono text-xs font-bold min-w-[90px] border border-base-content/10">
+                  <div class="bg-base-300 text-base-content/70 text-center px-4 py-2 rounded-lg font-mono text-xs font-bold min-w-22.5 border border-base-content/10">
                     <div class="text-lg font-heading font-black">{{ formatGigDate(gig.date).day }}</div>
                     <div class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }} {{ formatGigDate(gig.date).year }}</div>
                   </div>
 
-                  <div class="flex-grow">
+                  <div class="grow">
                     <h3 class="font-heading text-lg text-primary font-bold">{{ gig.venue }}</h3>
                     <span class="text-xs text-base-content/60">{{ gig.city }}</span>
                   </div>
@@ -392,7 +394,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
             {{ t('contact.desc') }}
           </p>
         </div>
-        <div class="aura aura-lg text-primary rounded-full inline-block flex-shrink-0">
+        <div class="aura aura-lg text-primary rounded-full inline-block shrink-0">
           <NuxtLink :to="localePath('/contact')" class="btn btn-primary rounded-full px-8 font-bold shadow-lg shadow-primary/20">
             {{ t('contact.send_button') }}
           </NuxtLink>

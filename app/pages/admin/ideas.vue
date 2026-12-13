@@ -1,4 +1,22 @@
 <script setup lang="ts">
+import type { Song } from '~/types'
+
+type BandIdea = {
+  id: string
+  title: string
+  audioUrl: string
+  duration?: number | null
+  key?: string | null
+  bpm?: number | null
+  tags?: string | null
+  notes?: string | null
+  recordedBy?: string | null
+  linkedSongId?: string | null
+  linkedSongTitle?: string | null
+  createdAt: string | number
+  updatedAt?: string | number | Date
+}
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -13,12 +31,12 @@ const { adminUser } = useAdminAuth()
 const { showToast } = useAdminToast()
 
 // Fetch all ideas / voice memos
-const { data: ideasData, refresh: refreshIdeas, status: ideasStatus } = await useFetch<any[]>('/api/admin/ideas', {
+const { data: ideasData, refresh: refreshIdeas } = await useFetch<BandIdea[]>('/api/admin/ideas', {
   default: () => [],
 })
 
 // Fetch all songs for linking
-const { data: songsData } = await useFetch<any[]>('/api/songs', {
+const { data: songsData } = await useFetch<Song[]>('/api/songs', {
   default: () => [],
 })
 
@@ -26,7 +44,7 @@ const { data: songsData } = await useFetch<any[]>('/api/songs', {
 const isRecording = ref(false)
 const isPaused = ref(false)
 const recordSeconds = ref(0)
-let recordTimerInterval: any = null
+let recordTimerInterval: ReturnType<typeof setInterval> | null = null
 let mediaRecorder: MediaRecorder | null = null
 let audioChunks: Blob[] = []
 let audioStream: MediaStream | null = null
@@ -123,13 +141,18 @@ const startRecording = async () => {
 
     // Setup Web Audio API visualizer
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
-      audioContext = new AudioCtx()
-      const source = audioContext.createMediaStreamSource(audioStream)
-      analyser = audioContext.createAnalyser()
-      analyser.fftSize = 128
-      source.connect(analyser)
-      drawVisualizer()
+      const AudioCtx =
+        window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (AudioCtx) {
+        audioContext = new AudioCtx()
+      }
+      if (audioContext) {
+        const source = audioContext.createMediaStreamSource(audioStream)
+        analyser = audioContext.createAnalyser()
+        analyser.fftSize = 128
+        source.connect(analyser)
+        drawVisualizer()
+      }
     } catch (e) {
       console.warn('Web Audio visualizer failed to initialize', e)
     }
@@ -183,9 +206,9 @@ const startRecording = async () => {
         showToast('⏱️ Maxgräns (2 min) nådd — inspelning sparad som utkast!')
       }
     }, 1000)
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error starting recording:', err)
-    showToast(`⚠️ Kunde inte starta mikrofonen: ${err?.message || 'Kontrollera mikrofontillstånd.'}`)
+    showToast(`⚠️ Kunde inte starta mikrofonen: ${getErrorMessage(err, 'Kontrollera mikrofontillstånd.')}`)
     cleanupMediaStream()
   }
 }
@@ -278,8 +301,8 @@ const uploadRecordedBlob = async (): Promise<string | null> => {
   try {
     const url = await uploadAdminFile(file)
     return url
-  } catch (err: any) {
-    showToast(`⚠️ Uppladdning av inspelning misslyckades: ${err?.message || 'Serverfel'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Uppladdning av inspelning misslyckades: ${getErrorMessage(err, 'Serverfel')}`)
     return null
   } finally {
     isUploadingAudio.value = false
@@ -302,8 +325,8 @@ const handleFileUpload = async (event: Event) => {
       ideaForm.value.title = file.name.replace(/\.[^/.]+$/, '')
     }
     showToast('✓ Ljudfilen har laddats upp!')
-  } catch (err: any) {
-    showToast(`⚠️ Filuppladdning misslyckades: ${err?.message || 'Kunde inte ladda upp filen'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Filuppladdning misslyckades: ${getErrorMessage(err, 'Kunde inte ladda upp filen')}`)
   } finally {
     isUploadingAudio.value = false
     input.value = ''
@@ -376,19 +399,19 @@ const saveIdea = async () => {
     tapTimes.value = []
 
     await refreshIdeas()
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error saving idea:', err)
-    showToast(`⚠️ Kunde inte spara idén: ${err?.data?.statusMessage || err?.message}`)
+    showToast(`⚠️ Kunde inte spara idén: ${getErrorMessage(err)}`)
   } finally {
     isSavingIdea.value = false
   }
 }
 
 // ----------------- EDITING MODAL -----------------
-const editingIdea = ref<any | null>(null)
+const editingIdea = ref<BandIdea | null>(null)
 const isUpdatingIdea = ref(false)
 
-const openEditModal = (idea: any) => {
+const openEditModal = (idea: BandIdea) => {
   editingIdea.value = { ...idea }
 }
 
@@ -416,8 +439,8 @@ const updateIdea = async () => {
     showToast('✓ Idén har uppdaterats!')
     closeEditModal()
     await refreshIdeas()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte uppdatera: ${err?.data?.statusMessage || err?.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte uppdatera: ${getErrorMessage(err)}`)
   } finally {
     isUpdatingIdea.value = false
   }
@@ -434,8 +457,8 @@ const deleteIdea = async (id: string, title: string) => {
     })
     showToast('🗑️ Idén raderades.')
     await refreshIdeas()
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte radera: ${err?.data?.statusMessage || err?.message}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte radera: ${getErrorMessage(err)}`)
   }
 }
 
@@ -476,14 +499,13 @@ const formatTime = (seconds: number) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
 }
 
-const formatDate = (timestamp: any) => {
+const formatDate = (timestamp: string | number | Date | null | undefined) => {
   if (!timestamp) return ''
-  const d = new Date(typeof timestamp === 'number' ? timestamp : Number(timestamp))
+  const d = timestamp instanceof Date ? timestamp : new Date(typeof timestamp === 'number' ? timestamp : Number(timestamp))
   return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 // Custom player per card
-const activeAudioCard = ref<string | null>(null)
 const playbackSpeed = ref<Record<string, number>>({})
 
 const setSpeed = (id: string, speed: number, audioEl: HTMLAudioElement) => {

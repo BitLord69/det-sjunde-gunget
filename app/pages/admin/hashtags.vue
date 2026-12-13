@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SocialHashtag } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -10,16 +12,16 @@ useSeoMeta({
 
 const { showToast } = useAdminToast()
 
-const { data: hashtagsData, refresh: refreshHashtags } = await useFetch<any[]>('/api/admin/hashtags', {
+const { data: hashtagsData, refresh: refreshHashtags } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', {
   default: () => [],
 })
 
-const allHashtags = computed<any[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
+const allHashtags = computed<SocialHashtag[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
 
 // Filter categories: 'all' | 'gig' | 'song' | 'news' | 'photo'
 const activeTagTabFilter = ref<string>('all')
 
-const tagHasCategory = (tag: any, cat: string) => {
+const tagHasCategory = (tag: SocialHashtag, cat: string) => {
   if (!tag || !tag.category) return false
   if (tag.category === 'all') return true
   return tag.category.split(',').map((s: string) => s.trim()).includes(cat)
@@ -71,7 +73,7 @@ const resetHashtagForm = () => {
   hashtagForm.isAll = false
 }
 
-const openEditHashtag = (tag: any) => {
+const openEditHashtag = (tag: SocialHashtag) => {
   if (isHashtagDirty.value && editingHashtagId.value !== tag.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i hashtag-formuläret.\n\nVill du avbryta och redigera denna tagg istället?')
     if (!ok) return
@@ -131,7 +133,7 @@ const saveHashtag = async () => {
   showToast(isEdit ? '✓ Taggen och dess kategorier har uppdaterats!' : '✓ Ny tagg sparades!')
 }
 
-const toggleHashtagActive = async (tag: any) => {
+const toggleHashtagActive = async (tag: SocialHashtag) => {
   await $fetch('/api/admin/hashtags', {
     method: 'POST',
     body: {
@@ -319,7 +321,7 @@ const deleteHashtag = async (id: string) => {
           <!-- Card Header: Tag & Active Switch -->
           <div class="flex items-center justify-between gap-2 border-b border-primary/15 pb-2.5">
             <span class="font-bold text-primary font-mono text-base tracking-wide">{{ tag.tag }}</span>
-            <label class="cursor-pointer inline-flex items-center gap-2 select-none flex-shrink-0">
+            <label class="cursor-pointer inline-flex items-center gap-2 select-none shrink-0">
               <input
                 type="checkbox"
                 :checked="tag.isActive"

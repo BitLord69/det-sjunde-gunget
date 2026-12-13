@@ -202,7 +202,7 @@ onBeforeUnmount(() => {
             :key="`${post.id}-${idx}`"
             :inert="idx !== activeIndex || idx >= posts.length"
             :aria-hidden="idx !== activeIndex || idx >= posts.length ? 'true' : undefined"
-            class="carousel-item w-full flex-shrink-0 grid items-stretch lg:h-[180px]"
+            class="carousel-item w-full shrink-0 grid items-stretch lg:h-[180px]"
             :class="post.coverImageUrl ? 'lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]' : ''"
           >
             <!-- Compact Image Side (only rendered when coverImageUrl exists) -->

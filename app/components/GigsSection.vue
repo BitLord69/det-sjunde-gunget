@@ -75,7 +75,7 @@ const openPoster = (gig: Gig) => {
     <div v-else class="space-y-4">
       <div class="stage-card p-6 sm:p-8 rounded-2xl border border-primary/20 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div class="flex items-start gap-4">
-          <span class="text-3xl sm:text-4xl flex-shrink-0 mt-0.5">🎸</span>
+          <span class="text-3xl sm:text-4xl shrink-0 mt-0.5">🎸</span>
           <div class="space-y-1.5">
             <h3 class="text-xl sm:text-2xl font-heading text-primary font-bold">{{ t('gigs.new_dates_soon') }}</h3>
             <p class="text-sm text-base-content/75 max-w-2xl">
@@ -84,7 +84,7 @@ const openPoster = (gig: Gig) => {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
           <NuxtLink v-if="pastGigs.length > 0" :to="localePath('/gigs')" class="group btn btn-outline btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5">
             <span>{{ t('gigs.archive_title') }}</span>
             <SectionArrow />
@@ -105,7 +105,7 @@ const openPoster = (gig: Gig) => {
           <button
             v-if="pastGigs[0].posterUrl"
             type="button"
-            class="tooltip tooltip-top w-16 h-20 rounded-xl overflow-hidden border border-primary/30 shadow-md flex-shrink-0 hover:scale-105 transition-transform cursor-pointer"
+            class="tooltip tooltip-top w-16 h-20 rounded-xl overflow-hidden border border-primary/30 shadow-md shrink-0 hover:scale-105 transition-transform cursor-pointer"
             :data-tip="locale === 'en' ? 'Open gig poster' : 'Öppna konsertaffisch'"
             :aria-label="locale === 'en' ? 'Open gig poster' : 'Öppna konsertaffisch'"
             @click="openPoster(pastGigs[0])"
@@ -114,7 +114,7 @@ const openPoster = (gig: Gig) => {
           </button>
           <div
             v-else
-            class="w-16 h-16 rounded-xl bg-base-300/90 border border-primary/20 flex flex-col items-center justify-center flex-shrink-0 font-mono text-primary"
+            class="w-16 h-16 rounded-xl bg-base-300/90 border border-primary/20 flex flex-col items-center justify-center shrink-0 font-mono text-primary"
           >
             <span class="text-lg font-black leading-none">{{ new Date(pastGigs[0].date).getDate() }}</span>
             <span class="text-[10px] uppercase tracking-wider opacity-80">{{ new Date(pastGigs[0].date).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { month: 'short' }) }}</span>
@@ -133,7 +133,7 @@ const openPoster = (gig: Gig) => {
         </div>
         <NuxtLink
           :to="localePath('/gigs')"
-          class="group btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 flex-shrink-0 inline-flex items-center gap-1.5"
+          class="group btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 shrink-0 inline-flex items-center gap-1.5"
         >
           <span>{{ locale === 'en' ? 'See previous gigs' : 'Se tidigare spelningar' }}</span>
           <SectionArrow />

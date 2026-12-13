@@ -1,39 +1,59 @@
 /**
  * Deterministic Jukebox Audio Engine (client-only core)
  *
+ * Responsibilities are strictly separated:
+ *  - Real Music Engine: plays exclusively actual configured audio recordings via HTMLAudioElement.
+ *  - Jukebox Effects Engine: authentic vinyl crackle, needle drop, and mechanical coin chime SFX.
+ *  - Playback State: accurately reflects idle, loading, playing, paused, ended, error, and unavailable.
+ *
  * Uses monotonic operation IDs (`playbackOpId`) so stale timers, detached HTMLAudioElement
  * events, and superseded play() promise rejections can never affect the currently active track.
  */
+
+export type JukeboxPlaybackStatus =
+  | 'idle'
+  | 'loading'
+  | 'playing'
+  | 'paused'
+  | 'ended'
+  | 'error'
+  | 'unavailable'
+
+export type JukeboxAudioErrorCode =
+  | 'unavailable'
+  | 'load_failed'
+  | 'decode_failed'
+  | 'autoplay_blocked'
+  | 'playback_failed'
 
 export interface JukeboxTrackInput {
   id: string
   code?: string
   title: string
   audioUrl?: string | null
+  duration?: number | null
 }
 
 export interface JukeboxEngineState {
+  status: JukeboxPlaybackStatus
   isAudioPlaying: boolean
+  isLoading: boolean
   currentSongId: string | null
   currentTime: number
   duration: number
   volume: number
   isMuted: boolean
   isRepeatEnabled: boolean
-  audioSourceType: 'synth' | 'file'
-  lastError: string | null
+  lastError: JukeboxAudioErrorCode | null
 }
 
 export type TimerHandle = ReturnType<typeof setTimeout>
-export type IntervalHandle = ReturnType<typeof setInterval>
 
 export interface JukeboxAudioDeps {
   createAudio?: (src: string) => HTMLAudioElement
   createAudioContext?: () => AudioContext | null
   setTimeoutFn?: (fn: () => void, ms: number) => TimerHandle
   clearTimeoutFn?: (id: TimerHandle) => void
-  setIntervalFn?: (fn: () => void, ms: number) => IntervalHandle
-  clearIntervalFn?: (id: IntervalHandle) => void
   onStateChange?: (state: JukeboxEngineState) => void
   onTrackPlay?: (song: JukeboxTrackInput) => void
 }
@@ -58,41 +78,54 @@ function isNotAllowedError(err: unknown): boolean {
   )
 }
 
+function sanitizeDuration(value?: number | null): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+function classifyMediaError(mediaErr: MediaError | null | undefined): JukeboxAudioErrorCode {
+  // MediaError.MEDIA_ERR_DECODE === 3
+  if (mediaErr && mediaErr.code === 3) {
+    return 'decode_failed'
+  }
+  return 'load_failed'
+}
+
 export class JukeboxAudioController {
   private state: JukeboxEngineState
-  private deps: Required<Pick<JukeboxAudioDeps, 'setTimeoutFn' | 'clearTimeoutFn' | 'setIntervalFn' | 'clearIntervalFn'>> &
-    Omit<JukeboxAudioDeps, 'setTimeoutFn' | 'clearTimeoutFn' | 'setIntervalFn' | 'clearIntervalFn'>
+  private deps: Required<Pick<JukeboxAudioDeps, 'setTimeoutFn' | 'clearTimeoutFn'>> &
+    Omit<JukeboxAudioDeps, 'setTimeoutFn' | 'clearTimeoutFn'>
 
+  // Mechanical / vinyl SFX resources (never used for musical replacement)
   private audioCtx: AudioContext | null = null
-  private synthInterval: ReturnType<typeof setInterval> | null = null
-  private synthGainNode: GainNode | null = null
   private crackleAudio: HTMLAudioElement | null = null
+  private crackleFadeTimeout: TimerHandle | null = null
+
+  // Real music HTMLAudioElement resources
   private htmlAudio: HTMLAudioElement | null = null
   private htmlAudioListeners: AudioEventEntry[] = []
-  private crackleFadeTimeout: ReturnType<typeof setTimeout> | null = null
-  private leadInTimeout: ReturnType<typeof setTimeout> | null = null
+  private leadInTimeout: TimerHandle | null = null
   private currentPlayingSong: JukeboxTrackInput | null = null
   private playbackOpId = 0
   private inLeadInPhase = false
+  private playConfirmed = false
 
   constructor(initial: Partial<JukeboxEngineState> = {}, deps: JukeboxAudioDeps = {}) {
     this.state = {
+      status: 'idle',
       isAudioPlaying: false,
+      isLoading: false,
       currentSongId: null,
       currentTime: 0,
-      duration: 30,
+      duration: 0,
       volume: initial.volume ?? 0.8,
       isMuted: initial.isMuted ?? false,
       isRepeatEnabled: initial.isRepeatEnabled ?? false,
-      audioSourceType: 'synth',
       lastError: null,
     }
     this.deps = {
       ...deps,
       setTimeoutFn: deps.setTimeoutFn ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)),
       clearTimeoutFn: deps.clearTimeoutFn ?? ((id: TimerHandle) => clearTimeout(id)),
-      setIntervalFn: deps.setIntervalFn ?? ((fn: () => void, ms: number) => setInterval(fn, ms)),
-      clearIntervalFn: deps.clearIntervalFn ?? ((id: IntervalHandle) => clearInterval(id)),
     }
   }
 
@@ -101,6 +134,8 @@ export class JukeboxAudioController {
   }
 
   private emitState() {
+    this.state.isAudioPlaying = this.state.status === 'playing'
+    this.state.isLoading = this.state.status === 'loading'
     this.deps.onStateChange?.({ ...this.state })
   }
 
@@ -108,7 +143,10 @@ export class JukeboxAudioController {
     if (this.deps.createAudio) {
       return this.deps.createAudio(src)
     }
-    return new Audio(src)
+    const audio = new Audio()
+    audio.preload = 'none'
+    audio.src = src
+    return audio
   }
 
   private getAudioContext(): AudioContext | null {
@@ -158,28 +196,26 @@ export class JukeboxAudioController {
     this.htmlAudioListeners = []
 
     if (this.htmlAudio) {
+      const oldAudio = this.htmlAudio
+      this.htmlAudio = null
       try {
-        this.htmlAudio.pause()
+        oldAudio.pause()
       } catch {
         // Ignore pause error during cleanup
       }
-      this.htmlAudio = null
-    }
-  }
-
-  private stopSynth() {
-    if (this.synthInterval !== null) {
-      this.deps.clearIntervalFn(this.synthInterval)
-      this.synthInterval = null
-    }
-    if (this.synthGainNode) {
+      // Abort any in-flight network download on the discarded element
       try {
-        this.synthGainNode.gain.setValueAtTime(0, this.audioCtx?.currentTime || 0)
+        if (typeof oldAudio.removeAttribute === 'function') {
+          oldAudio.removeAttribute('src')
+        }
+        if (typeof oldAudio.load === 'function') {
+          oldAudio.load()
+        }
       } catch {
-        // Ignore audio context timing errors when stopping synth
+        // Ignore cleanup errors on mock or detached audio elements
       }
-      this.synthGainNode = null
     }
+    this.playConfirmed = false
   }
 
   private stopCrackle() {
@@ -200,7 +236,11 @@ export class JukeboxAudioController {
     return this.state.isMuted ? 0 : Math.max(0, Math.min(1, this.state.volume))
   }
 
-  // 1. Coin Insert Chime SFX
+  // =========================================================================
+  // JUKEBOX EFFECTS ENGINE (Mechanical Coin Chime, Needle Drop, Vinyl Crackle)
+  // =========================================================================
+
+  /** Mechanical coin insert chime SFX */
   playCoinChime() {
     const ctx = this.getAudioContext()
     if (!ctx) return
@@ -243,8 +283,8 @@ export class JukeboxAudioController {
     }
   }
 
-  // Web Audio fallback for needle drop
-  private playSynthNeedleDrop(durationSeconds = 1.5) {
+  /** Mechanical needle-drop acoustic thump fallback if local crackle MP3 cannot play */
+  private playMechanicalNeedleDropFallback(durationSeconds = 1.5) {
     const ctx = this.getAudioContext()
     if (!ctx) return
     const vol = this.effectiveVolume()
@@ -278,11 +318,11 @@ export class JukeboxAudioController {
       gain.connect(ctx.destination)
       noise.start(now)
     } catch (err) {
-      console.warn('[JukeboxAudio] playSynthNeedleDrop failed:', err)
+      console.warn('[JukeboxAudio] playMechanicalNeedleDropFallback failed:', err)
     }
   }
 
-  // 2. Authentic Real Vinyl Needle Drop & Continuous Background Groove Crackle
+  /** Authentic local vinyl needle drop & groove crackle SFX (/audio/vinyl-crackle.mp3) */
   playNeedleDrop(expectedOpId: number = this.playbackOpId) {
     try {
       if (this.crackleFadeTimeout !== null) {
@@ -292,7 +332,7 @@ export class JukeboxAudioController {
       if (!this.crackleAudio) {
         this.crackleAudio = this.createAudioElement(CRACKLE_AUDIO_URL)
         this.crackleAudio.loop = true
-        this.crackleAudio.preload = 'auto'
+        this.crackleAudio.preload = 'none'
       }
       this.crackleAudio.currentTime = 0
       this.crackleAudio.volume = Math.min(1, this.effectiveVolume())
@@ -301,14 +341,19 @@ export class JukeboxAudioController {
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch((err) => {
           if (expectedOpId !== this.playbackOpId || isAbortError(err)) return
-          console.warn('[JukeboxAudio] crackleAudio.play failed, falling back to synth needle drop:', err)
-          this.playSynthNeedleDrop()
+          console.warn('[JukeboxAudio] crackleAudio.play failed, using mechanical needle drop:', err)
+          this.playMechanicalNeedleDropFallback()
         })
       }
 
       this.crackleFadeTimeout = this.deps.setTimeoutFn(() => {
         this.crackleFadeTimeout = null
-        if (expectedOpId !== this.playbackOpId || !this.state.isAudioPlaying) return
+        if (
+          expectedOpId !== this.playbackOpId ||
+          (this.state.status !== 'playing' && this.state.status !== 'loading')
+        ) {
+          return
+        }
         if (this.crackleAudio) {
           this.crackleAudio.volume = Math.min(1, this.effectiveVolume() * CRACKLE_BED_RATIO)
         }
@@ -316,263 +361,245 @@ export class JukeboxAudioController {
     } catch (err) {
       if (expectedOpId !== this.playbackOpId) return
       console.warn('[JukeboxAudio] playNeedleDrop caught error:', err)
-      this.playSynthNeedleDrop()
+      this.playMechanicalNeedleDropFallback()
     }
   }
 
-  // 3. Web Audio 12-Bar Blues Synthesizer Preview Riff
-  private startBluesSynth(seedKey: string, opId: number) {
-    if (opId !== this.playbackOpId || !this.state.isAudioPlaying) return
-    this.stopSynth()
+  // =========================================================================
+  // REAL MUSIC ENGINE (Actual Recordings Only — No Synthetic Fallback)
+  // =========================================================================
 
-    const ctx = this.getAudioContext()
-    if (!ctx) {
-      this.state.isAudioPlaying = false
-      this.state.lastError = 'audio_context_unavailable'
-      this.emitState()
+  private activateAudiblePlayback(audioEl: HTMLAudioElement, opId: number, resetToStart: boolean) {
+    if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
+    if (this.state.status === 'paused' || this.state.status === 'error' || this.state.status === 'unavailable') {
       return
     }
-
-    this.state.audioSourceType = 'synth'
-    this.state.duration = 30
-    this.state.currentTime = 0
-    this.emitState()
-
-    this.synthGainNode = ctx.createGain()
-    this.synthGainNode.gain.setValueAtTime(this.effectiveVolume() * 0.22, ctx.currentTime)
-    this.synthGainNode.connect(ctx.destination)
-
-    const baseFreq = seedKey.includes('B') ? 98.0 : 110.0
-    const bassRiff = [
-      baseFreq,
-      baseFreq * 1.25,
-      baseFreq * 1.5,
-      baseFreq * 1.68,
-      baseFreq * 1.78,
-      baseFreq * 1.68,
-      baseFreq * 1.5,
-      baseFreq * 1.25,
-    ]
-
-    let step = 0
-    const tempoMs = 280
-
-    const playStep = () => {
-      if (opId !== this.playbackOpId || !this.state.isAudioPlaying || !this.synthGainNode || !this.audioCtx) {
-        return
+    this.inLeadInPhase = false
+    if (resetToStart) {
+      try {
+        audioEl.currentTime = 0
+      } catch {
+        // Ignore seek error before metadata is available
       }
-
-      if (this.state.currentTime >= this.state.duration) {
-        if (this.state.isRepeatEnabled) {
-          this.state.currentTime = 0
-          step = 0
-        } else {
-          this.pauseTrack()
-          this.state.currentTime = 0
-          this.emitState()
-          return
-        }
-      }
-
-      const now = this.audioCtx.currentTime
-      const bassNote = bassRiff[step % bassRiff.length] ?? baseFreq
-
-      const bassOsc = this.audioCtx.createOscillator()
-      const bassGain = this.audioCtx.createGain()
-      bassOsc.type = 'triangle'
-      bassOsc.frequency.setValueAtTime(bassNote / 2, now)
-      bassGain.gain.setValueAtTime(0.4, now)
-      bassGain.gain.exponentialRampToValueAtTime(0.01, now + 0.25)
-      bassOsc.connect(bassGain)
-      bassGain.connect(this.synthGainNode)
-      bassOsc.start(now)
-      bassOsc.stop(now + 0.26)
-
-      if (step % 2 === 0) {
-        const chordPitches = [bassNote, bassNote * 1.25, bassNote * 1.5, bassNote * 1.78]
-        for (const freq of chordPitches) {
-          if (!this.audioCtx || !this.synthGainNode || !freq) continue
-          const chordOsc = this.audioCtx.createOscillator()
-          const chordGain = this.audioCtx.createGain()
-          chordOsc.type = 'sawtooth'
-          chordOsc.frequency.setValueAtTime(freq * 2, now)
-
-          const chordFilter = this.audioCtx.createBiquadFilter()
-          chordFilter.type = 'lowpass'
-          chordFilter.frequency.setValueAtTime(1400, now)
-
-          chordGain.gain.setValueAtTime(0.12, now)
-          chordGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
-
-          chordOsc.connect(chordFilter)
-          chordFilter.connect(chordGain)
-          chordGain.connect(this.synthGainNode)
-
-          chordOsc.start(now)
-          chordOsc.stop(now + 0.2)
-        }
-      }
-
-      const snareBuffer = this.audioCtx.createBuffer(
-        1,
-        Math.max(1, Math.floor(this.audioCtx.sampleRate * 0.08)),
-        this.audioCtx.sampleRate,
-      )
-      const sData = snareBuffer.getChannelData(0)
-      for (let i = 0; i < sData.length; i++) {
-        sData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.audioCtx.sampleRate * 0.02))
-      }
-      const snareSource = this.audioCtx.createBufferSource()
-      snareSource.buffer = snareBuffer
-      const sFilter = this.audioCtx.createBiquadFilter()
-      sFilter.type = step % 4 === 2 ? 'bandpass' : 'highpass'
-      sFilter.frequency.setValueAtTime(step % 4 === 2 ? 2200 : 6000, now)
-      const sGain = this.audioCtx.createGain()
-      sGain.gain.setValueAtTime(step % 4 === 2 ? 0.25 : 0.08, now)
-      snareSource.connect(sFilter)
-      sFilter.connect(sGain)
-      sGain.connect(this.synthGainNode)
-      snareSource.start(now)
-
-      step++
-      this.state.currentTime = this.state.currentTime + tempoMs / 1000
-      this.emitState()
+      this.state.currentTime = 0
     }
-
-    playStep()
-    this.synthInterval = this.deps.setIntervalFn(playStep, tempoMs)
+    audioEl.volume = this.effectiveVolume()
+    if (this.crackleAudio) {
+      this.crackleAudio.volume = Math.min(1, this.effectiveVolume() * CRACKLE_BED_RATIO)
+    }
+    this.state.status = 'playing'
+    this.state.lastError = null
+    this.emitState()
   }
 
-  // 4. Direct Audio Playback & Transport Controls
+  private handlePlaybackFailure(opId: number, errorCode: JukeboxAudioErrorCode, nextStatus: JukeboxPlaybackStatus = 'error') {
+    if (opId !== this.playbackOpId) return
+    this.clearTimers()
+    this.stopCrackle()
+    if (nextStatus === 'error' || nextStatus === 'unavailable') {
+      this.detachHtmlAudio()
+    } else if (this.htmlAudio) {
+      try {
+        this.htmlAudio.pause()
+      } catch {
+        // Ignore pause error
+      }
+    }
+    this.state.status = nextStatus
+    this.state.currentTime = 0
+    this.state.lastError = errorCode
+    this.emitState()
+  }
+
   playTrack(song: JukeboxTrackInput) {
     // Advance operation ID FIRST so every previous timer, listener, and promise is invalidated
     const opId = ++this.playbackOpId
 
     this.clearTimers()
-    this.stopSynth()
+    this.stopCrackle()
     this.detachHtmlAudio()
 
     this.currentPlayingSong = song
     this.state.currentSongId = song.id
     this.state.currentTime = 0
+    this.state.duration = sanitizeDuration(song.duration)
     this.state.lastError = null
-    this.state.isAudioPlaying = true
+
+    const trimmedUrl = typeof song.audioUrl === 'string' ? song.audioUrl.trim() : ''
+    if (!trimmedUrl) {
+      this.state.status = 'unavailable'
+      this.state.lastError = 'unavailable'
+      this.emitState()
+      return
+    }
+
+    // Enter LOADING state — never report PLAYING until real recording playback is confirmed
+    this.state.status = 'loading'
     this.inLeadInPhase = true
+    this.playConfirmed = false
     this.emitState()
 
     this.deps.onTrackPlay?.(song)
 
-    // Play tactile needle drop & continuous vinyl rasp immediately
+    // Play tactile needle drop & vinyl groove lead-in
     this.playNeedleDrop(opId)
 
-    if (song.audioUrl) {
-      this.state.audioSourceType = 'file'
-      const audioEl = this.createAudioElement(song.audioUrl)
-      audioEl.preload = 'auto'
-      // Start muted at 0 volume during the 1.6s lead-in so play() still runs synchronously inside user gesture
-      audioEl.volume = 0
-      this.htmlAudio = audioEl
+    const audioEl = this.createAudioElement(trimmedUrl)
+    audioEl.preload = 'none'
+    // Start muted at 0 volume during the 1.6s lead-in so play() still runs synchronously inside user gesture
+    audioEl.volume = 0
+    this.htmlAudio = audioEl
 
-      const onTimeUpdate: EventListener = () => {
-        if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
-        if (!this.inLeadInPhase) {
-          this.state.currentTime = audioEl.currentTime
-        }
-        if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
-          this.state.duration = audioEl.duration
-        }
+    const onLoadedMetadata: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        this.state.duration = audioEl.duration
         this.emitState()
       }
+    }
 
-      const onEnded: EventListener = () => {
-        if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
-        if (this.state.isRepeatEnabled) {
-          audioEl.currentTime = 0
-          const repeatPromise = audioEl.play()
-          if (repeatPromise && typeof repeatPromise.catch === 'function') {
-            repeatPromise.catch((err) => {
-              if (opId !== this.playbackOpId || isAbortError(err)) return
-              console.warn('[JukeboxAudio] Repeat playback failed:', err)
-              this.pauseTrack()
-              this.state.lastError = isNotAllowedError(err) ? 'autoplay_blocked' : 'playback_failed'
-              this.emitState()
-            })
+    const onPlaying: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      this.playConfirmed = true
+      if (!this.inLeadInPhase && this.state.status !== 'playing') {
+        this.activateAudiblePlayback(audioEl, opId, false)
+      }
+    }
+
+    const onWaiting: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (this.state.status === 'playing') {
+        this.state.status = 'loading'
+        this.emitState()
+      }
+    }
+
+    const onTimeUpdate: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (!this.inLeadInPhase && this.state.status === 'playing') {
+        this.state.currentTime = audioEl.currentTime
+      }
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        this.state.duration = audioEl.duration
+      }
+      this.emitState()
+    }
+
+    const onEnded: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      const endedOpId = this.playbackOpId
+      if (this.state.isRepeatEnabled) {
+        audioEl.currentTime = 0
+        const repeatPromise = audioEl.play()
+        if (repeatPromise && typeof repeatPromise.catch === 'function') {
+          repeatPromise.catch((err) => {
+            if (endedOpId !== this.playbackOpId || isAbortError(err)) return
+            console.warn('[JukeboxAudio] Repeat playback failed:', err)
+            if (isNotAllowedError(err)) {
+              this.handlePlaybackFailure(endedOpId, 'autoplay_blocked', 'paused')
+            } else {
+              this.handlePlaybackFailure(endedOpId, 'playback_failed', 'error')
+            }
+          })
+        }
+      } else {
+        this.clearTimers()
+        this.stopCrackle()
+        try {
+          audioEl.pause()
+        } catch {
+          // Ignore pause error
+        }
+        this.state.status = 'ended'
+        this.state.currentTime = 0
+        this.emitState()
+      }
+    }
+
+    const onError: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      const mediaErr = audioEl.error
+      console.error('[JukeboxAudio] HTML5 audio error loading song:', trimmedUrl, {
+        code: mediaErr?.code ?? null,
+        message: mediaErr?.message || null,
+        readyState: audioEl.readyState,
+        networkState: audioEl.networkState,
+      })
+      this.handlePlaybackFailure(opId, classifyMediaError(mediaErr), 'error')
+    }
+
+    audioEl.addEventListener('loadedmetadata', onLoadedMetadata)
+    audioEl.addEventListener('playing', onPlaying)
+    audioEl.addEventListener('waiting', onWaiting)
+    audioEl.addEventListener('timeupdate', onTimeUpdate)
+    audioEl.addEventListener('ended', onEnded)
+    audioEl.addEventListener('error', onError)
+    this.htmlAudioListeners = [
+      { el: audioEl, type: 'loadedmetadata', handler: onLoadedMetadata },
+      { el: audioEl, type: 'playing', handler: onPlaying },
+      { el: audioEl, type: 'waiting', handler: onWaiting },
+      { el: audioEl, type: 'timeupdate', handler: onTimeUpdate },
+      { el: audioEl, type: 'ended', handler: onEnded },
+      { el: audioEl, type: 'error', handler: onError },
+    ]
+
+    // Capture browser gesture permission immediately inside user action
+    const playPromise = audioEl.play()
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(
+        () => {
+          if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
+          this.playConfirmed = true
+          if (!this.inLeadInPhase && this.state.status !== 'playing') {
+            this.activateAudiblePlayback(audioEl, opId, true)
           }
-        } else {
-          this.pauseTrack()
-          this.state.currentTime = 0
-          this.emitState()
-        }
-      }
-
-      const onError: EventListener = (err) => {
-        if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
-        console.error('[JukeboxAudio] HTML5 audio error loading song:', song.audioUrl, err)
-        this.detachHtmlAudio()
-        if (this.state.isAudioPlaying) {
-          this.inLeadInPhase = false
-          this.startBluesSynth(song.code || 'A1', opId)
-        }
-      }
-
-      audioEl.addEventListener('timeupdate', onTimeUpdate)
-      audioEl.addEventListener('ended', onEnded)
-      audioEl.addEventListener('error', onError)
-      this.htmlAudioListeners = [
-        { el: audioEl, type: 'timeupdate', handler: onTimeUpdate },
-        { el: audioEl, type: 'ended', handler: onEnded },
-        { el: audioEl, type: 'error', handler: onError },
-      ]
-
-      // Capture browser gesture permission immediately
-      const playPromise = audioEl.play()
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch((err) => {
+        },
+        (err) => {
           if (opId !== this.playbackOpId || isAbortError(err)) return
           if (isNotAllowedError(err)) {
             console.warn('[JukeboxAudio] Browser autoplay restriction blocked playback:', err)
-            this.clearTimers()
-            this.stopCrackle()
-            this.state.isAudioPlaying = false
-            this.state.lastError = 'autoplay_blocked'
-            this.emitState()
+            this.handlePlaybackFailure(opId, 'autoplay_blocked', 'paused')
             return
           }
-          console.warn('[JukeboxAudio] HTML5 audio direct play failed, falling back to synth:', err)
-          this.detachHtmlAudio()
-          this.inLeadInPhase = false
-          this.startBluesSynth(song.code || 'A1', opId)
-        })
-      }
-
-      this.leadInTimeout = this.deps.setTimeoutFn(() => {
-        this.leadInTimeout = null
-        if (opId !== this.playbackOpId || !this.state.isAudioPlaying || this.htmlAudio !== audioEl) {
-          return
-        }
-        this.inLeadInPhase = false
-        audioEl.currentTime = 0
-        audioEl.volume = this.effectiveVolume()
-        this.state.currentTime = 0
-        this.emitState()
-      }, LEAD_IN_DELAY_MS)
+          console.warn('[JukeboxAudio] HTML5 audio playback failed:', err)
+          this.handlePlaybackFailure(opId, classifyMediaError(audioEl.error), 'error')
+        },
+      )
     } else {
-      this.state.audioSourceType = 'synth'
-      this.emitState()
-      this.leadInTimeout = this.deps.setTimeoutFn(() => {
-        this.leadInTimeout = null
-        if (opId !== this.playbackOpId || !this.state.isAudioPlaying) return
-        this.inLeadInPhase = false
-        this.startBluesSynth(song.code || 'A1', opId)
-      }, LEAD_IN_DELAY_MS)
+      // Non-promise play() (legacy environments)
+      this.playConfirmed = true
     }
+
+    this.leadInTimeout = this.deps.setTimeoutFn(() => {
+      this.leadInTimeout = null
+      if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
+      if (this.state.status !== 'loading') return
+      this.inLeadInPhase = false
+      if (this.playConfirmed) {
+        this.activateAudiblePlayback(audioEl, opId, true)
+      }
+      // If play() has not resolved yet (e.g. slow network / buffering), stay in 'loading'
+      // until the play() promise resolves or 'playing' event fires.
+    }, LEAD_IN_DELAY_MS)
+  }
+
+  /**
+   * Deliberate visitor-initiated retry for the currently selected song.
+   * Ignores duplicate clicks while a loading attempt is already in progress.
+   */
+  retryTrack(song?: JukeboxTrackInput) {
+    const targetSong = song || this.currentPlayingSong
+    if (!targetSong) return
+    if (this.state.status === 'loading' && this.currentPlayingSong?.id === targetSong.id) {
+      return
+    }
+    this.playTrack(targetSong)
   }
 
   pauseTrack() {
     // Invalidate any pending lead-in / fade timers so they can never restart sound after pause
     this.playbackOpId++
     this.clearTimers()
-    this.stopSynth()
     this.stopCrackle()
     if (this.htmlAudio) {
       try {
@@ -581,7 +608,9 @@ export class JukeboxAudioController {
         // Ignore pause errors
       }
     }
-    this.state.isAudioPlaying = false
+    if (this.state.status === 'playing' || this.state.status === 'loading') {
+      this.state.status = 'paused'
+    }
     this.emitState()
   }
 
@@ -589,58 +618,166 @@ export class JukeboxAudioController {
     const targetSong = song || this.currentPlayingSong
     if (!targetSong) return
 
-    // If no audio element is loaded for a file track, or track changed, or paused before lead-in finished, do a clean start
-    if (
-      (targetSong.audioUrl && (!this.htmlAudio || this.currentPlayingSong?.id !== targetSong.id)) ||
-      (this.currentPlayingSong?.id !== targetSong.id)
-    ) {
+    const trimmedUrl = typeof targetSong.audioUrl === 'string' ? targetSong.audioUrl.trim() : ''
+    if (!trimmedUrl) {
+      this.playTrack(targetSong)
+      return
+    }
+
+    // Prevent duplicate simultaneous loads when already loading the same song
+    if (this.state.status === 'loading' && this.currentPlayingSong?.id === targetSong.id) {
+      return
+    }
+
+    // Reuse existing buffered HTMLAudioElement when resuming a paused or ended track
+    const canReuseElement =
+      Boolean(this.htmlAudio) &&
+      this.currentPlayingSong?.id === targetSong.id &&
+      (this.state.status === 'paused' || this.state.status === 'ended') &&
+      this.playConfirmed
+
+    if (!canReuseElement || !this.htmlAudio) {
       this.playTrack(targetSong)
       return
     }
 
     const opId = ++this.playbackOpId
+    const audioEl = this.htmlAudio
     this.currentPlayingSong = targetSong
     this.state.currentSongId = targetSong.id
     this.state.lastError = null
-    this.state.isAudioPlaying = true
     this.inLeadInPhase = false
+
+    // Re-bind active element listeners to the new opId without discarding buffered media
+    for (const entry of this.htmlAudioListeners) {
+      try {
+        entry.el.removeEventListener(entry.type, entry.handler)
+      } catch {
+        // Ignore
+      }
+    }
+    this.htmlAudioListeners = []
+
+    const onLoadedMetadata: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        this.state.duration = audioEl.duration
+        this.emitState()
+      }
+    }
+
+    const onPlaying: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (this.state.status !== 'playing') {
+        this.state.status = 'playing'
+        this.emitState()
+      }
+    }
+
+    const onWaiting: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (this.state.status === 'playing') {
+        this.state.status = 'loading'
+        this.emitState()
+      }
+    }
+
+    const onTimeUpdate: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      if (this.state.status === 'playing') {
+        this.state.currentTime = audioEl.currentTime
+      }
+      if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+        this.state.duration = audioEl.duration
+      }
+      this.emitState()
+    }
+
+    const onEnded: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      const endedOpId = this.playbackOpId
+      if (this.state.isRepeatEnabled) {
+        audioEl.currentTime = 0
+        const repeatPromise = audioEl.play()
+        if (repeatPromise && typeof repeatPromise.catch === 'function') {
+          repeatPromise.catch((err) => {
+            if (endedOpId !== this.playbackOpId || isAbortError(err)) return
+            this.handlePlaybackFailure(
+              endedOpId,
+              isNotAllowedError(err) ? 'autoplay_blocked' : 'playback_failed',
+              isNotAllowedError(err) ? 'paused' : 'error',
+            )
+          })
+        }
+      } else {
+        this.clearTimers()
+        this.stopCrackle()
+        try {
+          audioEl.pause()
+        } catch {
+          // Ignore
+        }
+        this.state.status = 'ended'
+        this.state.currentTime = 0
+        this.emitState()
+      }
+    }
+
+    const onError: EventListener = () => {
+      if (this.htmlAudio !== audioEl || opId !== this.playbackOpId) return
+      this.handlePlaybackFailure(opId, classifyMediaError(audioEl.error), 'error')
+    }
+
+    audioEl.addEventListener('loadedmetadata', onLoadedMetadata)
+    audioEl.addEventListener('playing', onPlaying)
+    audioEl.addEventListener('waiting', onWaiting)
+    audioEl.addEventListener('timeupdate', onTimeUpdate)
+    audioEl.addEventListener('ended', onEnded)
+    audioEl.addEventListener('error', onError)
+    this.htmlAudioListeners = [
+      { el: audioEl, type: 'loadedmetadata', handler: onLoadedMetadata },
+      { el: audioEl, type: 'playing', handler: onPlaying },
+      { el: audioEl, type: 'waiting', handler: onWaiting },
+      { el: audioEl, type: 'timeupdate', handler: onTimeUpdate },
+      { el: audioEl, type: 'ended', handler: onEnded },
+      { el: audioEl, type: 'error', handler: onError },
+    ]
+
+    if (this.state.status === 'ended') {
+      audioEl.currentTime = 0
+      this.state.currentTime = 0
+    }
+    audioEl.volume = this.effectiveVolume()
+    this.state.status = 'loading'
     this.emitState()
 
-    if (this.htmlAudio && this.state.audioSourceType === 'file') {
-      const audioEl = this.htmlAudio
-      audioEl.volume = this.effectiveVolume()
-      const playPromise = audioEl.play()
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch((err) => {
+    const playPromise = audioEl.play()
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(
+        () => {
+          if (opId !== this.playbackOpId || this.htmlAudio !== audioEl) return
+          this.state.status = 'playing'
+          this.emitState()
+          if (this.crackleAudio) {
+            this.crackleAudio.volume = Math.min(1, this.effectiveVolume() * CRACKLE_BED_RATIO)
+            Promise.resolve(this.crackleAudio.play()).catch(() => {
+              // Auxiliary crackle failure should never interrupt real music playback
+            })
+          }
+        },
+        (err) => {
           if (opId !== this.playbackOpId || isAbortError(err)) return
           if (isNotAllowedError(err)) {
-            this.state.isAudioPlaying = false
-            this.state.lastError = 'autoplay_blocked'
-            this.stopCrackle()
-            this.emitState()
+            this.handlePlaybackFailure(opId, 'autoplay_blocked', 'paused')
             return
           }
-          console.warn('[JukeboxAudio] Error resuming HTML5 audio, falling back to synth:', err)
-          this.detachHtmlAudio()
-          this.startBluesSynth(targetSong.code || 'A1', opId)
-        })
-      }
-      if (this.crackleAudio) {
-        this.crackleAudio.volume = Math.min(1, this.effectiveVolume() * CRACKLE_BED_RATIO)
-        Promise.resolve(this.crackleAudio.play()).catch(() => {
-          // Auxiliary crackle failure should never interrupt music playback
-        })
-      }
-    } else if (targetSong.audioUrl) {
-      this.playTrack(targetSong)
+          console.warn('[JukeboxAudio] Error resuming HTML5 audio:', err)
+          this.handlePlaybackFailure(opId, classifyMediaError(audioEl.error), 'error')
+        },
+      )
     } else {
-      this.startBluesSynth(targetSong.code || 'A1', opId)
-      if (this.crackleAudio) {
-        this.crackleAudio.volume = Math.min(1, this.effectiveVolume() * CRACKLE_BED_RATIO)
-        Promise.resolve(this.crackleAudio.play()).catch(() => {
-          // Auxiliary crackle failure should never interrupt music playback
-        })
-      }
+      this.state.status = 'playing'
+      this.emitState()
     }
   }
 
@@ -670,18 +807,19 @@ export class JukeboxAudioController {
   }
 
   seek(seconds: number) {
-    const safeSeconds = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
-    this.state.currentTime = safeSeconds
-    if (this.htmlAudio && this.state.audioSourceType === 'file') {
-      this.htmlAudio.currentTime = safeSeconds
+    if (!this.htmlAudio || this.state.status === 'error' || this.state.status === 'unavailable') {
+      return
     }
+    const maxDur = this.state.duration > 0 ? this.state.duration : Number.POSITIVE_INFINITY
+    const safeSeconds = Math.max(0, Math.min(maxDur, Number.isFinite(seconds) ? seconds : 0))
+    this.state.currentTime = safeSeconds
+    this.htmlAudio.currentTime = safeSeconds
     this.emitState()
   }
 
   dispose() {
     this.playbackOpId++
     this.clearTimers()
-    this.stopSynth()
     this.detachHtmlAudio()
     if (this.crackleAudio) {
       try {
@@ -691,7 +829,9 @@ export class JukeboxAudioController {
       }
       this.crackleAudio = null
     }
-    this.state.isAudioPlaying = false
+    this.state.status = 'idle'
+    this.state.currentTime = 0
+    this.state.lastError = null
     this.emitState()
   }
 
@@ -702,13 +842,6 @@ export class JukeboxAudioController {
     }
     if (this.crackleAudio) {
       this.crackleAudio.volume = Math.min(1, vol * (this.inLeadInPhase ? 1 : CRACKLE_BED_RATIO))
-    }
-    if (this.synthGainNode && this.audioCtx) {
-      try {
-        this.synthGainNode.gain.setValueAtTime(vol * 0.22, this.audioCtx.currentTime)
-      } catch {
-        // Ignore timing errors
-      }
     }
   }
 }

@@ -193,7 +193,7 @@ const publishStatsToDiscord = async () => {
     </div>
 
     <!-- Header & Range Filter -->
-    <div class="stage-card p-5 sm:p-7 rounded-3xl border border-primary/30 bg-gradient-to-br from-base-200 via-base-100 to-base-200 shadow-xl">
+    <div class="stage-card p-5 sm:p-7 rounded-3xl border border-primary/30 bg-linear-to-br from-base-200 via-base-100 to-base-200 shadow-xl">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="space-y-1.5">
           <div class="flex items-center gap-2.5 flex-wrap">
@@ -473,7 +473,7 @@ const publishStatsToDiscord = async () => {
                 <span class="font-bold text-base-content truncate">{{ page.label }}</span>
                 <span class="font-mono text-[10px] text-secondary opacity-75">{{ page.path }}</span>
               </div>
-              <div class="font-mono font-bold text-primary flex-shrink-0">
+              <div class="font-mono font-bold text-primary shrink-0">
                 {{ page.views }} <span class="text-base-content/50 font-normal">({{ page.uniqueVisitors }})</span>
               </div>
             </div>
@@ -683,7 +683,7 @@ const publishStatsToDiscord = async () => {
               <span class="badge badge-xs badge-primary font-mono font-bold">{{ idx + 1 }}</span>
               <span class="font-bold truncate">{{ song.title }}</span>
             </div>
-            <div class="font-mono text-right flex-shrink-0 ml-2">
+            <div class="font-mono text-right shrink-0 ml-2">
               <span class="text-primary font-bold">▶ {{ song.plays }}</span>
               <span v-if="song.lyricsViews" class="text-[10px] text-base-content/60 ml-1.5">
                 (🎤 {{ song.lyricsViews }})
@@ -820,7 +820,7 @@ const publishStatsToDiscord = async () => {
             >
             <button
               type="button"
-              class="btn btn-primary btn-sm rounded-xl font-bold flex-shrink-0 cursor-pointer"
+              class="btn btn-primary btn-sm rounded-xl font-bold shrink-0 cursor-pointer"
               @click="copyCampaignUrl"
             >
               📋 Kopiera

@@ -564,7 +564,7 @@ const sortedSongs = computed(() => {
                 v-model="songForm.audioUrl"
                 type="text"
                 placeholder="/media/uploads/min-lat.mp3 eller klistra in URL"
-                class="input input-bordered w-full flex-grow bg-base-200 input-sm font-mono text-xs"
+                class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs"
               >
               <label class="btn btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center w-full sm:w-auto" :class="isUploading ? 'loading' : ''">
                 <span v-if="isUploading && uploadProgress > 0">⏳ Laddar upp ({{ uploadProgress }}%)...</span>
@@ -597,10 +597,10 @@ const sortedSongs = computed(() => {
                 v-model="songForm.coverImage"
                 type="text"
                 placeholder="/images/records/mitt-omslag.jpg eller klicka på Omslagsstudio"
-                class="input input-bordered w-full flex-grow bg-base-200 input-sm font-mono text-xs"
+                class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs"
               >
 
-              <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 flex-shrink-0 w-full sm:w-auto">
+              <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
                 <!-- Cover Studio Trigger Button -->
                 <button
                   type="button"
@@ -634,7 +634,7 @@ const sortedSongs = computed(() => {
             <div v-if="songForm.coverImage" class="flex items-center gap-4 pt-2">
               <button
                 type="button"
-                class="w-16 h-16 object-cover rounded-lg border border-primary/40 shadow cursor-pointer overflow-hidden group relative flex-shrink-0"
+                class="w-16 h-16 object-cover rounded-lg border border-primary/40 shadow cursor-pointer overflow-hidden group relative shrink-0"
                 title="Klicka för att justera eller slumpa ny stil i studion"
                 @click="openAiCoverGenerator(songForm.coverImage)"
               >

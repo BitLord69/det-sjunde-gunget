@@ -209,7 +209,7 @@ const startBatchUpload = async () => {
 
     <div class="stage-card p-5 sm:p-8 rounded-3xl border border-primary/40 shadow-2xl max-w-4xl w-full bg-base-100 space-y-6 my-6 max-h-[90vh] flex flex-col">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b border-primary/20 pb-4 flex-shrink-0">
+      <div class="flex items-center justify-between border-b border-primary/20 pb-4 shrink-0">
         <div>
           <h3 class="font-heading text-xl sm:text-2xl text-primary font-bold flex items-center gap-2">
             <span>⚡</span>
@@ -352,7 +352,7 @@ const startBatchUpload = async () => {
               <img
                 :src="item.previewUrl"
                 :alt="item.name"
-                class="w-14 h-14 object-cover rounded-lg border border-primary/30 flex-shrink-0"
+                class="w-14 h-14 object-cover rounded-lg border border-primary/30 shrink-0"
               >
 
               <!-- Details -->
@@ -390,7 +390,7 @@ const startBatchUpload = async () => {
               <button
                 v-if="!isBatchProcessing && item.status !== 'done'"
                 type="button"
-                class="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error flex-shrink-0"
+                class="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error shrink-0"
                 @click="removeBatchItem(idx)"
               >
                 ✕
@@ -414,7 +414,7 @@ const startBatchUpload = async () => {
       </div>
 
       <!-- Footer Actions -->
-      <div class="flex items-center justify-between pt-4 border-t border-primary/20 flex-shrink-0">
+      <div class="flex items-center justify-between pt-4 border-t border-primary/20 shrink-0">
         <button
           type="button"
           class="btn btn-ghost btn-sm rounded-xl font-bold cursor-pointer"

@@ -126,9 +126,9 @@ const submitUpload = async () => {
 
     uploadSuccess.value = true
     emit('uploaded')
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Upload error:', err)
-    const errCode = err.data?.data?.code
+    const errCode = getFetchErrorPayload(err)?.code
     if (errCode === 'RATE_LIMIT_EXCEEDED') {
       uploadErrorMessage.value = t('fan_central.modal_error_rate_limit')
     } else if (errCode === 'FILE_TOO_LARGE') {
@@ -146,7 +146,7 @@ const submitUpload = async () => {
     } else if (errCode === 'UPLOAD_SAVE_FAILED') {
       uploadErrorMessage.value = t('fan_central.modal_error_save_failed')
     } else {
-      uploadErrorMessage.value = err.data?.message || t('fan_central.modal_error_generic')
+      uploadErrorMessage.value = getFetchErrorPayload(err)?.message || t('fan_central.modal_error_generic')
     }
   } finally {
     isSubmitting.value = false

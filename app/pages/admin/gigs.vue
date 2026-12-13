@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Gig, GigsApiResponse, SocialBroadcastOutcome, SocialHashtag, Song } from '~/types'
+
 definePageMeta({
   layout: 'admin',
   middleware: 'admin-auth',
@@ -10,19 +12,19 @@ useSeoMeta({
 
 const { showToast } = useAdminToast()
 
-const { data: gigsData, refresh: refreshGigs } = await useFetch<{ upcoming: any[]; past: any[]; all: any[] }>('/api/gigs', {
+const { data: gigsData, refresh: refreshGigs } = await useFetch<GigsApiResponse>('/api/gigs', {
   headers: { 'Cache-Control': 'no-cache' },
 })
-const { data: songsData } = await useFetch<any[]>('/api/songs', {
+const { data: songsData } = await useFetch<Song[]>('/api/songs', {
   default: () => [],
   headers: { 'Cache-Control': 'no-cache' },
 })
-const { data: hashtagsData } = await useFetch<any[]>('/api/admin/hashtags', { default: () => [] })
+const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
 
 const { translateField, isFieldTranslating } = useTranslation()
 
 // ---------------- GIGS CRUD ----------------
-const editingGig = ref<any | null>(null)
+const editingGig = ref<string | null>(null)
 const gigForm = reactive({
   id: '',
   venue: '',
@@ -37,7 +39,10 @@ const gigForm = reactive({
   setlistTracks: [] as { title: string; artist?: string; isOriginal?: boolean; notes?: string; setName?: string }[],
 })
 
-const addGigSetlistTrack = (songOrTitle?: string | any, targetSet?: string) => {
+const addGigSetlistTrack = (
+  songOrTitle?: string | { title: string; originalArtist?: string | null; isOriginal?: boolean },
+  targetSet?: string,
+) => {
   const sName = targetSet || 'Set 1'
   if (typeof songOrTitle === 'object' && songOrTitle?.title) {
     gigForm.setlistTracks.push({
@@ -63,9 +68,9 @@ const removeGigSetlistTrack = (index: number) => {
 }
 
 // ---------------- POST-LEVEL HASHTAG SELECTION ----------------
-const allHashtags = computed<any[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
+const allHashtags = computed<SocialHashtag[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
 
-const tagHasCategory = (tag: any, cat: string) => {
+const tagHasCategory = (tag: SocialHashtag, cat: string) => {
   if (!tag || !tag.category) return false
   if (tag.category === 'all') return true
   return tag.category.split(',').map((s: string) => s.trim()).includes(cat)
@@ -116,7 +121,7 @@ const openAddGig = () => {
   })
 }
 
-const openEditGig = (gig: any) => {
+const openEditGig = (gig: Gig) => {
   if (isGigDirty.value && editingGig.value !== gig.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i gigformuläret.\n\nVill du avbryta och redigera detta gig istället?')
     if (!ok) return
@@ -192,7 +197,7 @@ const saveGig = async () => {
     const mm = timeParts[1] ?? 0
     const targetDate = new Date(y, m - 1, d, hh, mm, 0)
 
-    const res = await $fetch<{ success: boolean; social?: any }>('/api/admin/gigs', {
+    const res = await $fetch<{ success: boolean; social?: SocialBroadcastOutcome & { error?: string } }>('/api/admin/gigs', {
       method: 'POST',
       body: {
         id: gigForm.id || undefined,
@@ -231,22 +236,22 @@ const saveGig = async () => {
 
 // ---------------- SOCIAL SHARE MODAL ----------------
 const shareModalOpen = ref(false)
-const selectedShareGig = ref<any | null>(null)
+const selectedShareGig = ref<Gig | null>(null)
 
-const openShareGig = (gig: any) => {
+const openShareGig = (gig: Gig) => {
   selectedShareGig.value = gig
   shareModalOpen.value = true
 }
 
-const onSocialPublished = (social: any) => {
+const onSocialPublished = (social: SocialBroadcastOutcome) => {
   showToast(`✓ ${social.message || 'Inlägget har publicerats på Facebook!'}`)
 }
 
 // ---------------- POSTER MODAL STATE ----------------
 const posterModalOpen = ref(false)
-const selectedPosterGig = ref<any | null>(null)
+const selectedPosterGig = ref<Gig | null>(null)
 
-const openPosterModal = (gig: any) => {
+const openPosterModal = (gig: Gig) => {
   selectedPosterGig.value = gig
   posterModalOpen.value = true
 }
@@ -546,7 +551,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
               </p>
             </div>
             <span
-              class="badge badge-sm uppercase text-[9px] flex-shrink-0"
+              class="badge badge-sm uppercase text-[9px] shrink-0"
               :class="getGigStatusBadgeClass(gig.status)"
             >
               {{ getGigStatusLabel(gig.status) }}

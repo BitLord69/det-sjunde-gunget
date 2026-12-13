@@ -90,7 +90,7 @@ const filteredVideos = computed(() => {
         </div>
 
         <!-- Video Details -->
-        <div class="p-5 flex flex-col flex-grow justify-between space-y-3">
+        <div class="p-5 flex flex-col grow justify-between space-y-3">
           <div>
             <h3 class="font-heading text-lg font-bold text-primary group-hover:text-secondary transition-colors line-clamp-2 leading-snug">
               {{ video.title }}
@@ -140,7 +140,7 @@ const filteredVideos = computed(() => {
     <!-- YouTube Channel Callout Banner (Längst ner på sidan) -->
     <div class="stage-card p-6 sm:p-8 rounded-3xl border border-primary/30 flex flex-col sm:flex-row items-center justify-between gap-5 bg-base-100/90 shadow-xl">
       <div class="flex items-center gap-4 text-left">
-        <div class="w-14 h-14 rounded-2xl bg-red-600/10 border border-red-500/30 flex items-center justify-center text-3xl shadow-inner flex-shrink-0">
+        <div class="w-14 h-14 rounded-2xl bg-red-600/10 border border-red-500/30 flex items-center justify-center text-3xl shadow-inner shrink-0">
           🎬
         </div>
         <div>
@@ -164,7 +164,7 @@ const filteredVideos = computed(() => {
         href="https://youtube.com/@det7egunget"
         target="_blank"
         rel="noopener noreferrer"
-        class="btn btn-outline btn-secondary btn-sm sm:btn-md rounded-full font-bold flex items-center gap-2 flex-shrink-0 shadow-md hover:scale-105 transition-all"
+        class="btn btn-outline btn-secondary btn-sm sm:btn-md rounded-full font-bold flex items-center gap-2 shrink-0 shadow-md hover:scale-105 transition-all"
       >
         <span>{{ t('videos.subscribe_channel') }}</span>
       </a>
@@ -189,7 +189,7 @@ const filteredVideos = computed(() => {
           </div>
           <button
             type="button"
-            class="btn btn-ghost btn-sm btn-circle text-xl hover:bg-primary/20 flex-shrink-0"
+            class="btn btn-ghost btn-sm btn-circle text-xl hover:bg-primary/20 shrink-0"
             :title="t('videos.close_video')"
             @click="closePlayer"
           >
@@ -214,7 +214,7 @@ const filteredVideos = computed(() => {
           <p v-if="getVideoDescription(selectedVideo)" class="leading-relaxed text-xs sm:text-sm text-base-content/80 max-w-2xl whitespace-pre-line">
             {{ getVideoDescription(selectedVideo) }}
           </p>
-          <div class="flex items-center gap-3 flex-shrink-0 self-end sm:self-center">
+          <div class="flex items-center gap-3 shrink-0 self-end sm:self-center">
             <a
               :href="selectedVideo.url"
               target="_blank"

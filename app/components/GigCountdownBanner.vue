@@ -110,7 +110,7 @@ const formatGigTime = (dateVal: number | string | Date) => {
     <!-- STATE A: HAS UPCOMING GIG -->
     <div
       v-if="nextGig"
-      class="relative overflow-hidden rounded-3xl border-2 border-primary/40 bg-gradient-to-r from-base-200/95 via-base-100 to-base-200/95 p-5 sm:p-7 shadow-2xl shadow-primary/10"
+      class="relative overflow-hidden rounded-3xl border-2 border-primary/40 bg-linear-to-r from-base-200/95 via-base-100 to-base-200/95 p-5 sm:p-7 shadow-2xl shadow-primary/10"
     >
       <!-- Vintage Amp Glow Backdrop -->
       <div class="absolute -right-20 -top-20 h-48 w-48 rounded-full bg-secondary/15 blur-3xl pointer-events-none" />
@@ -138,7 +138,7 @@ const formatGigTime = (dateVal: number | string | Date) => {
         </div>
 
         <!-- Countdown Clock Middle -->
-        <div v-if="!isLiveNow" class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+        <div v-if="!isLiveNow" class="flex items-center gap-2 sm:gap-3 shrink-0">
           <!-- Days -->
           <div class="flex flex-col items-center">
             <div class="w-14 sm:w-16 h-16 sm:h-18 rounded-2xl bg-base-300/90 border border-primary/30 flex items-center justify-center shadow-inner relative overflow-hidden">
@@ -199,13 +199,13 @@ const formatGigTime = (dateVal: number | string | Date) => {
         </div>
 
         <!-- Live Now Badge if on stage -->
-        <div v-else class="flex-shrink-0 flex items-center gap-3 px-6 py-4 rounded-2xl bg-secondary/15 border-2 border-secondary text-secondary font-black animate-pulse">
+        <div v-else class="shrink-0 flex items-center gap-3 px-6 py-4 rounded-2xl bg-secondary/15 border-2 border-secondary text-secondary font-black animate-pulse">
           <span class="text-2xl">🔥</span>
           <span class="font-heading tracking-wider">{{ t('gigs.countdown_live_now') }}</span>
         </div>
 
         <!-- Actions Right -->
-        <div class="flex items-center gap-3 flex-shrink-0">
+        <div class="flex items-center gap-3 shrink-0">
           <div class="aura aura-lg text-primary rounded-full inline-block">
             <NuxtLink
               :to="localePath('/gigs')"
@@ -238,7 +238,7 @@ const formatGigTime = (dateVal: number | string | Date) => {
 
       <NuxtLink
         :to="localePath('/contact')"
-        class="btn btn-outline btn-primary btn-sm rounded-full font-bold flex-shrink-0"
+        class="btn btn-outline btn-primary btn-sm rounded-full font-bold shrink-0"
       >
         {{ t('gigs.countdown_book_tip') }}
       </NuxtLink>

@@ -79,7 +79,7 @@ const displayedProducts = computed(() => {
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="tooltip tooltip-left group btn btn-xs btn-primary font-bold rounded-full px-3 flex-shrink-0 text-[11px] inline-flex items-center gap-1"
+            class="tooltip tooltip-left group btn btn-xs btn-primary font-bold rounded-full px-3 shrink-0 text-[11px] inline-flex items-center gap-1"
             :data-tip="locale === 'en' ? 'Buy on Spreadshop' : 'Köp på Spreadshop'"
             @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
           >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VideoItem } from '~/types'
+import type { VideoItem, YouTubeOEmbedData } from '~/types'
 
 definePageMeta({
   layout: 'admin',
@@ -17,7 +17,12 @@ const { translateField, isFieldTranslating } = useTranslation()
 const { data: videosList, refresh: refreshVideos, pending: isLoadingVideos } = await useFetch<VideoItem[]>('/api/admin/videos', {
   default: () => [],
 })
-const { data: adminSettings, refresh: refreshSettings } = await useFetch<any>('/api/admin/settings')
+const { data: adminSettings, refresh: refreshSettings } = await useFetch<{
+  youtubeChannelId?: string
+  youtubeLastSynced?: number | null
+  youtubeAutoImport?: boolean
+  youtubeAutoSocial?: boolean
+}>('/api/admin/settings')
 
 // Social Share Modal State
 const isSocialModalOpen = ref(false)
@@ -42,8 +47,8 @@ const syncYouTube = async () => {
     } else {
       showToast(`✓ YouTube är redan uppdaterad (${res.totalFound || 0} videor hittades på kanalen).`)
     }
-  } catch (err: any) {
-    const msg = err?.data?.message || err?.message || 'Ett fel uppstod vid YouTube-synk'
+  } catch (err: unknown) {
+    const msg = getErrorMessage(err, 'Ett fel uppstod vid YouTube-synk')
     showToast(`⚠️ ${msg}`)
   } finally {
     isSyncing.value = false
@@ -130,14 +135,14 @@ const handleUrlChange = async () => {
 
   isFetchingOEmbed.value = true
   try {
-    const res = await $fetch<{ success: boolean; data: any }>(`/api/admin/youtube/oembed?url=${encodeURIComponent(url)}`)
+    const res = await $fetch<{ success: boolean; data: YouTubeOEmbedData }>(`/api/admin/youtube/oembed?url=${encodeURIComponent(url)}`)
     if (res.data) {
       if (!form.title) form.title = res.data.title
       form.youtubeId = res.data.videoId
       if (!form.thumbnailUrl) form.thumbnailUrl = res.data.thumbnailUrl
       showToast('✓ Videoinformation hämtad från YouTube!')
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.warn('oEmbed lookup error:', err)
   } finally {
     isFetchingOEmbed.value = false
@@ -187,8 +192,8 @@ const saveVideo = async () => {
     await refreshVideos()
     closeModal()
     showToast(editingVideo.value ? '✓ Videon har uppdaterats!' : '🎬 Ny YouTube-video sparad!')
-  } catch (err: any) {
-    showToast(`⚠️ Kunde inte spara: ${err?.data?.message || err?.message || 'Fel'}`)
+  } catch (err: unknown) {
+    showToast(`⚠️ Kunde inte spara: ${getErrorMessage(err, 'Fel')}`)
   } finally {
     isSaving.value = false
   }
@@ -308,7 +313,7 @@ const filteredVideos = computed(() => {
 
     <!-- Search Bar -->
     <div class="flex items-center justify-between gap-4">
-      <div class="relative flex-grow max-w-md">
+      <div class="relative grow max-w-md">
         <input
           v-model="searchQuery"
           type="text"
@@ -370,7 +375,7 @@ const filteredVideos = computed(() => {
         </div>
 
         <!-- Video Card Body -->
-        <div class="p-4 flex flex-col flex-grow justify-between space-y-3">
+        <div class="p-4 flex flex-col grow justify-between space-y-3">
           <div>
             <h3 class="font-heading text-base font-bold text-primary line-clamp-2 leading-snug" :title="video.title">
               {{ video.title }}
@@ -486,13 +491,13 @@ const filteredVideos = computed(() => {
                 v-model="form.url"
                 type="url"
                 placeholder="https://www.youtube.com/watch?v=... eller https://youtu.be/..."
-                class="input input-bordered input-sm flex-grow bg-base-200 font-mono text-xs"
+                class="input input-bordered input-sm grow bg-base-200 font-mono text-xs"
                 required
                 @blur="handleUrlChange"
               >
               <button
                 type="button"
-                class="btn btn-outline btn-primary btn-sm rounded-lg font-bold flex-shrink-0"
+                class="btn btn-outline btn-primary btn-sm rounded-lg font-bold shrink-0"
                 :disabled="isFetchingOEmbed || !form.url.trim()"
                 title="Hämta titel och tumnagel automatiskt"
                 @click="handleUrlChange"
@@ -513,7 +518,7 @@ const filteredVideos = computed(() => {
               alt="Förhandsgranskning"
               class="w-24 aspect-video object-cover rounded-lg border border-primary/30"
             >
-            <div class="min-w-0 flex-grow">
+            <div class="min-w-0 grow">
               <span class="text-[10px] text-secondary font-bold block uppercase tracking-wider">Förhandsgranskning</span>
               <p class="font-bold text-base-content truncate">{{ form.title || 'Namnlös video' }}</p>
               <span class="text-[10px] font-mono text-base-content/60">ID: {{ form.youtubeId || 'Ej spikat' }}</span>

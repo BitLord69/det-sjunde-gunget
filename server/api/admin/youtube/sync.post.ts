@@ -1,5 +1,6 @@
 import { requireAdminAuth } from '../../../utils/auth'
 import { syncYouTubeVideos } from '../../../utils/youtubeSync'
+import { getServerErrorMessage } from '../../../utils/error-message'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -10,11 +11,11 @@ export default defineEventHandler(async (event) => {
       ...result,
       syncedCount: result.addedCount,
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     throw createError({
       statusCode: 500,
       statusMessage: 'YouTube Sync Error',
-      message: err?.message || 'Ett fel uppstod vid synkning från YouTube',
+      message: getServerErrorMessage(err, 'Ett fel uppstod vid synkning från YouTube'),
     })
   }
 })

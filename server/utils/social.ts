@@ -201,18 +201,23 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
     message: 'Inlägg förberett.',
   }
 
-  let isMockMode = process.env.SOCIAL_MOCK_MODE === 'true' || process.env.SOCIAL_DRY_RUN === 'true'
-  try {
-    const settingRow = await db
-      .select()
-      .from(siteSettings)
-      .where(eq(siteSettings.key, 'social_mock_mode'))
-      .limit(1)
-    if (settingRow[0]) {
-      isMockMode = settingRow[0].value === 'true'
+  let isMockMode =
+    process.env.SOCIAL_MOCK_MODE === 'true' ||
+    process.env.SOCIAL_DRY_RUN === 'true' ||
+    (process.env.E2E_SKIP_SOCIAL === '1' && process.env.NODE_ENV !== 'production')
+  if (!(process.env.E2E_SKIP_SOCIAL === '1' && process.env.NODE_ENV !== 'production')) {
+    try {
+      const settingRow = await db
+        .select()
+        .from(siteSettings)
+        .where(eq(siteSettings.key, 'social_mock_mode'))
+        .limit(1)
+      if (settingRow[0]) {
+        isMockMode = settingRow[0].value === 'true'
+      }
+    } catch {
+      // Fallback to env variable
     }
-  } catch {
-    // Fallback to env variable
   }
 
   if (isMockMode) {

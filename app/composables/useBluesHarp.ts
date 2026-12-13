@@ -12,7 +12,8 @@ export function useBluesHarp() {
   const getAudioContext = () => {
     if (import.meta.server) return null
     if (!audioCtx) {
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext
+      const AudioCtxClass =
+        window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (AudioCtxClass) {
         audioCtx = new AudioCtxClass()
       }

@@ -205,7 +205,7 @@ const printSetlist = () => {
                 class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 py-1 border-b border-[#efe6d5]/80 hover:bg-[#ede3d1]/50 px-2 rounded transition-colors"
               >
                 <div class="flex items-baseline gap-2.5 min-w-0">
-                  <span class="font-mono font-bold text-xs text-[#8c745c] w-5 text-right flex-shrink-0">
+                  <span class="font-mono font-bold text-xs text-[#8c745c] w-5 text-right shrink-0">
                     {{ (idx + 1) < 10 ? `0${idx + 1}` : idx + 1 }}.
                   </span>
                   <span class="font-heading font-bold text-sm sm:text-base text-[#1c150e] tracking-tight truncate">
@@ -214,7 +214,7 @@ const printSetlist = () => {
                   <NuxtLink
                     v-if="track.isOriginal"
                     :to="localePath('/lyrics')"
-                    class="tooltip tooltip-top text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-[#ebd1be] hover:bg-primary hover:text-neutral text-[#801b1c] border border-[#a8484a]/40 flex-shrink-0 transition-colors no-print"
+                    class="tooltip tooltip-top text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-[#ebd1be] hover:bg-primary hover:text-neutral text-[#801b1c] border border-[#a8484a]/40 shrink-0 transition-colors no-print"
                     data-tip="Se låttext & ackord i låttextboken"
                   >
                     📜 Egen text
@@ -228,7 +228,7 @@ const printSetlist = () => {
                 </div>
 
                 <!-- Live Performance Cue / Notes -->
-                <div v-if="track.notes" class="text-[11px] font-mono italic text-[#70563e] pl-7 sm:pl-0 sm:text-right flex-shrink-0">
+                <div v-if="track.notes" class="text-[11px] font-mono italic text-[#70563e] pl-7 sm:pl-0 sm:text-right shrink-0">
                   ✎ {{ track.notes }}
                 </div>
               </div>

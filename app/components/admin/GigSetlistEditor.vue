@@ -100,7 +100,7 @@ const onSelectRepertoireSong = (e: Event) => {
           v-model="track.title"
           type="text"
           placeholder="Låttitel..."
-          class="input input-bordered input-xs flex-grow bg-base-200"
+          class="input input-bordered input-xs grow bg-base-200"
         >
         <input
           v-model="track.artist"

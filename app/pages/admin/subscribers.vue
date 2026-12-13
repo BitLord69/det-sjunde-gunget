@@ -99,7 +99,7 @@ class="p-6 rounded-2xl border stage-card shadow-lg flex flex-col md:flex-row ite
 
         <button
           type="button"
-          class="btn btn-sm rounded-full font-bold px-6 shadow-md transition-all flex items-center gap-2 cursor-pointer flex-shrink-0"
+          class="btn btn-sm rounded-full font-bold px-6 shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0"
           :class="newsletterEnabledSetting ? 'btn-warning' : 'btn-success'"
           :disabled="isSavingSettings"
           @click="toggleNewsletterSetting"
@@ -118,7 +118,7 @@ class="p-6 rounded-2xl border stage-card shadow-lg flex flex-col md:flex-row ite
           <div class="flex items-start justify-between gap-2">
             <span class="font-bold text-primary font-mono text-xs break-all">{{ sub.email }}</span>
             <span
-              class="badge badge-xs font-bold uppercase text-[9px] flex-shrink-0"
+              class="badge badge-xs font-bold uppercase text-[9px] shrink-0"
               :class="sub.status === 'subscribed' ? 'badge-success' : 'badge-ghost'"
             >
               {{ sub.status === 'subscribed' ? 'Aktiv' : 'Avregistrerad' }}

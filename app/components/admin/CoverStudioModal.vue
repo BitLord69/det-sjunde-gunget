@@ -391,7 +391,7 @@ const applyGeneratedCover = async () => {
   >
     <div class="stage-card max-w-5xl w-full max-h-[94vh] flex flex-col rounded-3xl border-2 border-primary/40 shadow-2xl bg-base-100 relative overflow-hidden">
       <!-- 1. Header -->
-      <div class="flex items-center justify-between gap-3 border-b border-primary/20 p-3 sm:px-5 sm:py-3.5 flex-shrink-0 bg-base-100">
+      <div class="flex items-center justify-between gap-3 border-b border-primary/20 p-3 sm:px-5 sm:py-3.5 shrink-0 bg-base-100">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <span class="text-xl animate-pulse">✨</span>
@@ -464,7 +464,7 @@ const applyGeneratedCover = async () => {
                     • DET 7:e GUNGET
                   </span>
                 </div>
-                <span class="badge badge-xs font-mono flex-shrink-0" :class="isOriginal ? 'badge-primary font-bold' : 'badge-outline border-secondary text-secondary'">
+                <span class="badge badge-xs font-mono shrink-0" :class="isOriginal ? 'badge-primary font-bold' : 'badge-outline border-secondary text-secondary'">
                   {{ isOriginal ? 'SIDA A (Original)' : 'SIDA B (Cover)' }}
                 </span>
               </div>
@@ -496,7 +496,7 @@ const applyGeneratedCover = async () => {
                     >
                     <button
                       type="button"
-                      class="btn btn-xs btn-outline btn-secondary font-mono text-[10px] px-2 h-6 min-h-0 cursor-pointer flex items-center gap-1 shadow-sm flex-shrink-0"
+                      class="btn btn-xs btn-outline btn-secondary font-mono text-[10px] px-2 h-6 min-h-0 cursor-pointer flex items-center gap-1 shadow-sm shrink-0"
                       title="Slumpa ett nytt vintage katalognummer"
                       @click="randomizeCatalogNumber"
                     >
@@ -718,7 +718,7 @@ const applyGeneratedCover = async () => {
                   <div class="absolute inset-0 rounded-full bg-primary/20 animate-ping opacity-60 pointer-events-none" />
                   <div class="absolute inset-1 rounded-full border-2 border-primary/40 animate-spin opacity-80" style="animation-duration: 4s;" />
                   <div class="w-14 h-14 rounded-full bg-[#0d0b0a] border-2 border-amber-900/60 shadow-2xl flex items-center justify-center relative overflow-hidden animate-spin" style="animation-duration: 2.5s;">
-                    <div class="w-5 h-5 rounded-full bg-gradient-to-tr from-secondary via-primary to-secondary flex flex-col items-center justify-center p-0.5 text-[5px] font-black text-neutral shadow-inner">
+                    <div class="w-5 h-5 rounded-full bg-linear-to-tr from-secondary via-primary to-secondary flex flex-col items-center justify-center p-0.5 text-[5px] font-black text-neutral shadow-inner">
                       <span>45</span>
                     </div>
                   </div>
@@ -738,7 +738,7 @@ const applyGeneratedCover = async () => {
                   </h4>
                   <div class="w-44 bg-base-300 rounded-full h-1.5 overflow-hidden border border-primary/20 mt-1">
                     <div
-                      class="bg-gradient-to-r from-secondary to-primary h-full transition-all duration-700 rounded-full"
+                      class="bg-linear-to-r from-secondary to-primary h-full transition-all duration-700 rounded-full"
                       :style="{ width: `${aiCoverProgressStep * 25}%` }"
                     />
                   </div>
@@ -748,7 +748,7 @@ const applyGeneratedCover = async () => {
               <!-- STATE 2: Färdigt resultat -->
               <div v-else-if="generatedCoverResult" class="flex items-center justify-center gap-3.5 w-full py-0.5">
                 <div
-                  class="relative w-36 sm:w-40 aspect-square flex-shrink-0 group cursor-pointer"
+                  class="relative w-36 sm:w-40 aspect-square shrink-0 group cursor-pointer"
                   title="🔍 Klicka för att granska omslaget i full storlek!"
                   @click="showCoverZoomModal = true"
                 >
@@ -902,7 +902,7 @@ const applyGeneratedCover = async () => {
       </div>
 
       <!-- 3. Action Footer -->
-      <div class="border-t border-primary/20 p-3.5 sm:p-4 bg-base-200/95 backdrop-blur-md flex-shrink-0 flex items-center justify-between gap-2">
+      <div class="border-t border-primary/20 p-3.5 sm:p-4 bg-base-200/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-2">
         <template v-if="!isGeneratingCover && !generatedCoverResult">
           <button
             type="button"

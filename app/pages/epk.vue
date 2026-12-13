@@ -415,7 +415,7 @@ const exportTechRiderAsTxt = () => {
           </div>
           <button
             type="button"
-            class="btn btn-sm btn-outline btn-primary rounded-full self-start gap-1.5 text-xs font-bold"
+            class="btn btn-sm btn-outline btn-primary rounded-full self-start gap-1.5 text-xs font-bold max-w-full whitespace-normal h-auto py-1.5"
             @click="copyToClipboard(t('epk.bio_short_text'), t('epk.copied_toast'))"
           >
             <span>📋</span>
@@ -438,7 +438,7 @@ const exportTechRiderAsTxt = () => {
           </div>
           <button
             type="button"
-            class="btn btn-sm btn-outline btn-primary rounded-full self-start gap-1.5 text-xs font-bold"
+            class="btn btn-sm btn-outline btn-primary rounded-full self-start gap-1.5 text-xs font-bold max-w-full whitespace-normal h-auto py-1.5"
             @click="copyToClipboard(t('epk.bio_long_text'), t('epk.copied_toast'))"
           >
             <span>📋</span>
@@ -459,11 +459,12 @@ const exportTechRiderAsTxt = () => {
           </div>
         </div>
 
-        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div data-epk-press-photos class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           <div
             v-for="photo in displayPressPhotos"
             :key="photo.id"
-            class="stage-card rounded-2xl overflow-hidden bg-base-200/90 border border-primary/25 shadow-lg group hover:border-primary/60 transition-all flex flex-col justify-between"
+            data-epk-photo-card
+            class="@container stage-card rounded-2xl overflow-hidden bg-base-200/90 border border-primary/25 shadow-lg group hover:border-primary/60 transition-all flex flex-col justify-between min-w-0"
           >
             <div class="relative aspect-[4/3] overflow-hidden bg-black">
               <NuxtImg
@@ -477,29 +478,35 @@ const exportTechRiderAsTxt = () => {
               </span>
             </div>
 
-            <div class="p-4 space-y-3">
-              <div>
+            <div class="p-4 space-y-3 min-w-0">
+              <div class="min-w-0">
                 <h4 class="font-heading font-bold text-sm text-primary line-clamp-1">
                   {{ locale === 'en' ? photo.titleEn : photo.title }}
                 </h4>
                 <span class="text-[11px] text-base-content/60 font-sans block">{{ photo.orientation }}</span>
               </div>
 
-              <div class="flex items-center justify-between gap-2 pt-2 border-t border-primary/10">
+              <div
+                data-epk-photo-actions
+                class="flex flex-col @[305px]:flex-row @[305px]:flex-wrap items-stretch @[305px]:items-center justify-between gap-2 pt-2 border-t border-primary/10 min-w-0"
+              >
                 <a
                   :href="photo.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="btn btn-xs btn-ghost text-xs text-base-content/70 hover:text-primary"
+                  data-epk-action="preview"
+                  class="btn btn-xs btn-ghost text-xs text-base-content/70 hover:text-primary max-w-full whitespace-normal h-auto min-h-7 py-1 leading-tight justify-center @[305px]:justify-start"
                 >
-                  🔍 Förhandsgranska
+                  <span aria-hidden="true">🔍</span>
+                  <span>{{ locale === 'en' ? 'Preview' : 'Förhandsgranska' }}</span>
                 </a>
                 <a
                   :href="photo.url"
                   :download="photo.title + '.jpg'"
-                  class="btn btn-xs btn-primary rounded-full font-bold gap-1 shadow"
+                  data-epk-action="download"
+                  class="btn btn-xs btn-primary rounded-full font-bold gap-1 shadow max-w-full whitespace-normal h-auto min-h-7 py-1 px-3 leading-tight justify-center"
                 >
-                  <span>⬇️</span>
+                  <span aria-hidden="true">⬇️</span>
                   <span>{{ t('epk.download_photo_btn') }}</span>
                 </a>
               </div>
@@ -535,9 +542,9 @@ const exportTechRiderAsTxt = () => {
               <a
                 :href="logo.url"
                 :download="logo.title + '.webp'"
-                class="btn btn-sm btn-outline btn-primary rounded-full font-bold gap-1 text-xs shadow inline-flex"
+                class="btn btn-sm btn-outline btn-primary rounded-full font-bold gap-1 text-xs shadow inline-flex max-w-full whitespace-normal h-auto min-h-8 py-1.5 leading-tight"
               >
-                <span>⬇️</span>
+                <span aria-hidden="true">⬇️</span>
                 <span>{{ t('epk.download_photo_btn') }}</span>
               </a>
             </div>
@@ -591,21 +598,22 @@ const exportTechRiderAsTxt = () => {
               </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2 pt-3 border-t border-primary/10">
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-primary/10 min-w-0">
               <a
                 :href="doc.fileUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-xs btn-ghost text-xs text-base-content/70 hover:text-primary"
+                class="btn btn-xs btn-ghost text-xs text-base-content/70 hover:text-primary max-w-full whitespace-normal h-auto min-h-7 py-1 leading-tight"
               >
-                🔍 {{ locale === 'en' ? 'Preview' : 'Förhandsgranska' }}
+                <span aria-hidden="true">🔍</span>
+                <span>{{ locale === 'en' ? 'Preview' : 'Förhandsgranska' }}</span>
               </a>
               <a
                 :href="doc.fileUrl"
                 :download="(locale === 'en' && doc.titleEn ? doc.titleEn : doc.titleSv) + '.pdf'"
-                class="btn btn-xs btn-primary rounded-full font-bold gap-1.5 shadow"
+                class="btn btn-xs btn-primary rounded-full font-bold gap-1.5 shadow max-w-full whitespace-normal h-auto min-h-7 py-1 px-3 leading-tight"
               >
-                <span>⬇️</span>
+                <span aria-hidden="true">⬇️</span>
                 <span>{{ locale === 'en' ? 'Download' : 'Ladda ner' }}</span>
               </a>
             </div>

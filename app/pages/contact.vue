@@ -3,6 +3,21 @@ const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { contactEmail } = useSiteSettings()
 
+const bookingFormSection = ref<HTMLElement | null>(null)
+
+const focusBookingSection = () => {
+  if (import.meta.server) return
+  requestAnimationFrame(() => {
+    bookingFormSection.value?.focus({ preventScroll: true })
+  })
+}
+
+onMounted(() => {
+  if (window.location.hash === '#booking-form') {
+    focusBookingSection()
+  }
+})
+
 useSeoMeta({
   title: () => `${t('seo.contact_title')}`,
   description: () => t('seo.contact_desc'),
@@ -22,6 +37,7 @@ useSeoMeta({
       <a
         href="#booking-form"
         class="btn btn-primary w-full rounded-full font-bold text-sm shadow-lg shadow-primary/25 flex items-center justify-center gap-2"
+        @click="focusBookingSection"
       >
         <span aria-hidden="true">✉️</span>
         <span>{{ locale === 'en' ? 'Jump to booking form' : 'Gå direkt till bokningsförfrågan' }}</span>
@@ -161,9 +177,15 @@ useSeoMeta({
       </div>
 
       <!-- Right: Reusable Booking Form -->
-      <div id="booking-form" class="scroll-mt-24">
+      <section
+        id="booking-form"
+        ref="bookingFormSection"
+        tabindex="-1"
+        :aria-label="locale === 'en' ? 'Booking enquiry form' : 'Bokningsförfrågan'"
+        class="scroll-mt-24 rounded-3xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
+      >
         <BookingForm />
-      </div>
+      </section>
     </div>
   </div>
 </template>

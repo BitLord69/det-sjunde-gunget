@@ -76,6 +76,101 @@ test.describe('BOOK-02: Bokningsformulärets tillgänglighet', () => {
   })
 })
 
+test.describe('NEW-03: Bokningssnabbknappens tangentbordsfokus på /contact', () => {
+  for (const route of ['/contact', '/en/contact']) {
+    test(`Enter på mobil snabbknapp flyttar fokus till #booking-form och nästa Tab når namn-fältet (${route})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(route, { waitUntil: 'load' })
+      await dismissCookieBannerNecessaryOnly(page)
+      await page.waitForTimeout(200)
+
+      // Pre-fill a synthetic value to verify shortcut does not reset or submit the form
+      const nameInput = page.locator('#booking-form input[name="name"]')
+      await nameInput.fill('Synthetic Organiser')
+
+      // Scroll back to top and activate shortcut via keyboard Enter
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const jumpLink = page.locator('a[href="#booking-form"]').first()
+      await expect(jumpLink).toBeVisible()
+      await jumpLink.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(350)
+
+      const state = await page.evaluate(() => {
+        const active = document.activeElement
+        const target = document.getElementById('booking-form')
+        const header = document.querySelector('header')
+        const rect = target?.getBoundingClientRect()
+        const hRect = header?.getBoundingClientRect()
+        return {
+          hash: window.location.hash,
+          activeId: active?.id || null,
+          activeTag: active?.tagName || null,
+          targetTop: rect ? Math.round(rect.top) : null,
+          headerBottom: hRect ? Math.round(hRect.bottom) : null,
+        }
+      })
+
+      expect(state.hash).toBe('#booking-form')
+      expect(state.activeId, 'Aktivt element ska vara #booking-form (inte BODY)').toBe('booking-form')
+      expect(state.activeTag, 'Fokus ska landa på <section> (inte <input> som öppnar mobilt tangentbord)').toBe('SECTION')
+      expect(state.targetTop ?? 0, 'Bokningsformuläret ska ligga under sticky header').toBeGreaterThanOrEqual(
+        (state.headerBottom ?? 60) - 8,
+      )
+
+      // Next Tab lands logically on the first booking form input (not restarting at page header)
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(100)
+      const afterTab = await page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        name: document.activeElement?.getAttribute('name'),
+        insideBookingForm: Boolean(document.activeElement?.closest('#booking-form')),
+      }))
+      expect(afterTab.insideBookingForm).toBe(true)
+      expect(afterTab.name).toBe('name')
+
+      // Shift+Tab moves back predictably without jumping to page top
+      await page.keyboard.press('Shift+Tab')
+      await page.waitForTimeout(100)
+      const afterShiftTab = await page.evaluate(() => Boolean(document.activeElement?.closest('header')))
+      expect(afterShiftTab, 'Shift+Tab ska inte hoppa till sidhuvudet').toBe(false)
+
+      // Synthetic form data remained intact and form was not submitted
+      await expect(nameInput).toHaveValue('Synthetic Organiser')
+
+      // Browser Back returns cleanly without hash
+      await page.goBack()
+      await page.waitForTimeout(150)
+      expect(await page.evaluate(() => window.location.hash)).toBe('')
+    })
+  }
+
+  test('Direktlänk till /contact#booking-form och prefers-reduced-motion fungerar på mobil och desktop', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+
+    // Dismiss cookie banner once on / so it does not steal focus during direct fragment load
+    await page.goto('/', { waitUntil: 'load' })
+    await dismissCookieBannerNecessaryOnly(page)
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1366, height: 768 },
+    ]) {
+      await page.setViewportSize(vp)
+      await page.goto('/contact#booking-form', { waitUntil: 'load' })
+      await page.waitForTimeout(250)
+
+      const activeId = await page.evaluate(() => document.activeElement?.id || null)
+      expect(activeId, `Direkt fragment-navigering ska fokusera #booking-form (${vp.width}px)`).toBe('booking-form')
+      await expect(page.locator('#booking-form')).toBeInViewport()
+    }
+  })
+})
+
 test.describe('A11Y-01: Nyhetskarusellens tillgänglighet', () => {
   test('Exponerar exakt en uppsättning navigeringskontroller och märker inaktiva/klonade slides som inert', async ({
     page,

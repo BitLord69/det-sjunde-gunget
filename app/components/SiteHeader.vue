@@ -50,15 +50,19 @@ const increaseVolume = () => {
   }
 }
 
-const { data: gigsData } = await useFetch<{ upcoming: any[]; past: any[]; all: any[] }>('/api/gigs')
+const { data: gigsData } = await useFetch<{
+  upcoming: Array<{ venue?: string; city?: string; date: string }>
+  past: unknown[]
+  all: unknown[]
+}>('/api/gigs')
 const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
 </script>
 
 <template>
   <div class="contents">
     <!-- Top Announcement / Next Gig Ticker Bar (Seamless with Header background) -->
-    <div class="bg-base-100/95 text-xs text-base-content/75 border-b border-primary/10 py-2 px-4 sm:px-8 relative z-50">
-      <div class="mx-auto max-w-7xl flex items-center justify-between gap-4">
+    <div class="bg-base-100/95 text-xs text-base-content/75 border-b border-primary/10 py-2 px-2.5 min-[360px]:px-4 sm:px-8 relative z-50">
+      <div class="mx-auto max-w-7xl flex items-center justify-between gap-2 min-[360px]:gap-4">
         <!-- Left: Live Next Gig Ticker -->
         <div class="flex items-center gap-2 font-mono text-[11px] min-w-0 truncate">
           <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
@@ -75,7 +79,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           </span>
         </div>
 
-        <div class="flex items-center gap-3 sm:gap-4 flex-shrink-0">
+        <div class="flex items-center gap-1.5 min-[360px]:gap-3 sm:gap-4 flex-shrink-0">
           <!-- Light / Dark Mode Sun/Moon Toggle -->
           <ClientOnly>
             <button
@@ -147,19 +151,19 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
 
     <!-- Main Navigation Header -->
     <header class="sticky top-0 z-40 bg-base-100/95 backdrop-blur-md border-b border-primary/15 shadow-xl">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 lg:gap-4 px-4 sm:px-6 py-4 lg:px-6 xl:px-10">
+      <div class="mx-auto flex max-w-7xl items-center justify-between gap-1.5 min-[360px]:gap-2 lg:gap-4 px-2.5 min-[360px]:px-4 sm:px-6 py-4 lg:px-6 xl:px-10">
         <!-- Wordmark -->
         <NuxtLink
           :to="localePath('/')"
-          class="tooltip tooltip-bottom group flex items-center gap-3 focus:outline-none cursor-guitar flex-shrink-0"
+          class="tooltip tooltip-bottom group flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded cursor-guitar min-w-0 shrink sm:flex-shrink-0"
           data-tip="There's no place like 127.0.0.1"
           aria-label="Det 7:e Gunget — Till startsidan"
         >
-          <div class="flex flex-col">
-            <span class="font-heading text-xl sm:text-3xl lg:text-2xl xl:text-3xl text-primary tracking-wide drop-shadow transition-transform group-hover:scale-102 whitespace-nowrap">
+          <div class="flex flex-col min-w-0">
+            <span class="font-heading text-lg min-[360px]:text-xl sm:text-3xl lg:text-2xl xl:text-3xl text-primary tracking-wide drop-shadow transition-transform group-hover:scale-102 whitespace-nowrap">
               Det 7:e Gunget
             </span>
-            <span class="text-[10px] uppercase font-bold tracking-[0.2em] xl:tracking-[0.25em] text-secondary -mt-1 font-sans whitespace-nowrap">
+            <span class="text-[9.5px] min-[360px]:text-[10px] uppercase font-bold tracking-[0.12em] min-[360px]:tracking-[0.2em] xl:tracking-[0.25em] text-secondary -mt-1 font-sans whitespace-nowrap">
               Blues & Rock 'n' Roll
             </span>
           </div>
@@ -248,9 +252,9 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         </nav>
 
         <!-- Interactive Volume Knob, Booking CTA, and Hamburger Button -->
-        <div class="flex items-center gap-2 sm:gap-2.5 xl:gap-3.5 flex-shrink-0">
+        <div class="flex items-center gap-1.5 min-[360px]:gap-2 sm:gap-2.5 xl:gap-3.5 flex-shrink-0">
           <!-- Master Volume Knob (exact same h-8 height & px/text-xs weight as Boka oss) -->
-          <div class="inline-flex items-center gap-1.5 sm:gap-2 bg-base-200 dark:bg-neutral h-8 px-2.5 sm:px-3.5 rounded-full border border-primary/50 shadow-sm box-border">
+          <div class="inline-flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-2 bg-base-200 dark:bg-neutral h-8 px-2 min-[360px]:px-2.5 sm:px-3.5 rounded-full border border-primary/50 shadow-sm box-border">
             <div class="flex items-baseline gap-1">
               <span class="text-[10px] font-mono uppercase tracking-wider text-secondary font-bold leading-none">{{ t('volume_knob.short_label') }}</span>
               <span class="text-xs font-mono font-bold text-primary leading-none">{{ volume }}</span>
@@ -284,8 +288,9 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           <!-- Mobile Hamburger Toggle Button -->
           <button
             type="button"
-            class="p-2 rounded-lg bg-base-200 text-primary border border-primary/30 hover:bg-base-300 dark:bg-neutral dark:hover:bg-neutral/80 focus:outline-none lg:hidden flex items-center justify-center cursor-pointer"
+            class="p-2 rounded-lg bg-base-200 text-primary border border-primary/30 hover:bg-base-300 dark:bg-neutral dark:hover:bg-neutral/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden flex items-center justify-center cursor-pointer shrink-0"
             aria-label="Meny"
+            :aria-expanded="isMobileMenuOpen"
             @click="isMobileMenuOpen = !isMobileMenuOpen"
           >
             <span v-if="!isMobileMenuOpen" class="text-lg leading-none">☰</span>

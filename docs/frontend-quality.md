@@ -12,20 +12,23 @@ Denna guide dokumenterar hur kvalitet, responsivitet, tillgänglighet och visuel
 
 Definierad i `tests/e2e/helpers/viewport-matrix.ts`:
 
+- **Effektiv smal bredd (emulerad konventionell rullist):** `305px` (emulerar `320px` viewport minus ~15px rullist i headless Chromium som använder overlay-rullister)
 - **Mobil porträtt:** `320×568`, `360×800`, `375×812`, `390×844`, `430×932`
-- **Mobil landskap:** `844×390`
+- **Mobil landskap:** `568×320`, `844×390`
 - **Surfplatta / mellanbredd:** `768×1024`, `1024×768`
 - **Desktop:** `1280×720`, `1366×768`, `1440×900`, `1920×1080`
-- **Tailwind-brytpunkter:** `639/640/641`, `767/768/769`, `1023/1024/1025`, `1279/1280/1281`, `1535/1536/1537`
+- **Tailwind-brytpunkter & kortkolumn-brytpunkter:** `639/640/641`, `767/768/769`, `1023/1024/1025`, `1279/1280/1281`, `1535/1536/1537`
+
+Responsiva hjälpfunktioner i `tests/e2e/helpers/layout-assertions.ts` verifierar fyra nivåer: (1) dokumentnivå-passning inkl. effektiv rullistsbredd, (2) komponentnivå-klippning över samtliga renderade kort i upprepade samlingar (`assertCollectionControlsFit`), (3) klickbarhet/hit-testing utan skymning (`assertControlHitTestable`), och (4) faktiskt användarutfall.
 
 ## 3. Kommandon
 
 | Kommando | Omfattning |
 | :--- | :--- |
 | `pnpm test:unit` | Enhetstester (DB, API-cache, auth, jukebox-ljudmotor, musiklänkar m.m.) |
-| `pnpm test:responsive` | Dokument-overflow (`MOB-02`), mobiljukebox (`MOB-01`) och desktop-nav (`NAV-01`) |
-| `FULL_VIEWPORT_MATRIX=1 pnpm test:responsive` | Kör samtliga 12 obligatoriska viewports + alla brytpunktsgränser |
-| `pnpm test:a11y` | Bokningsformulär (`BOOK-02`), nyhetskarusell (`A11Y-01`), musiklänkar (`MUSIC-01`) + `@axe-core/playwright` |
+| `pnpm test:responsive` | Dokument-overflow (`MOB-02`), smal mobilheader (`NEW-02`), EPK-pressfotokort (`NEW-01`), mobiljukebox (`MOB-01`) och desktop-nav (`NAV-01`) |
+| `FULL_VIEWPORT_MATRIX=1 pnpm test:responsive` | Kör samtliga obligatoriska viewports + `305px` effektiv bredd + alla brytpunktsgränser & EPK-bredder |
+| `pnpm test:a11y` | Bokningsformulär (`BOOK-02`), bokningssnabbknappsfokus (`NEW-03`), nyhetskarusell (`A11Y-01`), musiklänkar (`MUSIC-01`) + `@axe-core/playwright` |
 | `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan, eventarrangör) på desktop & mobil |
 | `pnpm test:visual` | Visuell skärmdumpsregression (3 nyckelkomponenter) mot godkända PNG-baslinjer (körs ej i CI; kräver att godkända baslinjer genererats) |
 | `pnpm test:frontend` | Kör `responsive`, `a11y` och `journeys` samlat på Chromium (snabbmatris om ej `FULL_VIEWPORT_MATRIX=1`) |

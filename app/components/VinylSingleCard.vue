@@ -46,7 +46,7 @@ const getSongCover = (song: Song) => {
 </script>
 
 <template>
-  <div class="relative group flex flex-col justify-between">
+  <div class="relative group flex flex-col justify-between min-w-0">
     <!-- 1. The 7" Black Vinyl Disc (Pops up on hover; sways left/right & spins when playing) -->
     <div
       class="absolute left-1/2 -translate-x-1/2 w-[84%] aspect-square rounded-full bg-[#0d0b0a] shadow-[0_8px_30px_rgba(0,0,0,0.95)] transition-all duration-300 ease-out pointer-events-none z-0 flex items-center justify-center border border-white/5"
@@ -190,7 +190,7 @@ const getSongCover = (song: Song) => {
     </div>
 
     <!-- Bottom Meta Links below the sleeve -->
-    <div class="relative z-10 pt-2.5 px-1 flex items-center justify-between text-xs font-mono">
+    <div class="relative z-10 pt-2.5 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
       <NuxtLink
         :to="localePath({ path: '/music', query: { song: song.id } })"
         class="tooltip tooltip-right text-primary hover:text-amber-300 font-bold flex items-center gap-1 transition-colors text-[11px]"

@@ -11,24 +11,49 @@ export interface OverflowOffender {
 }
 
 export interface DocumentOverflowReport {
+  configuredViewportWidth: number | null
+  innerWidth: number
   clientWidth: number
   scrollWidth: number
+  scrollbarWidth: number
   overflowPx: number
   offenders: OverflowOffender[]
 }
 
+export interface CollectionControlFailure {
+  itemIndex: number
+  itemLabel: string
+  itemWidth: number
+  controlLabel: string
+  reason: string
+  clippedPx: number
+  ancestor?: string
+}
+
+export interface CollectionAuditReport {
+  itemCount: number
+  controlCount: number
+  minItemWidth: number
+  maxItemWidth: number
+  failures: CollectionControlFailure[]
+}
+
 /**
- * Inspects document-level horizontal overflow comparing scrollWidth to clientWidth
- * and identifies offending elements for actionable failure diagnostics.
+ * Level 1 — Document-level fit.
+ * Inspects document-level horizontal overflow comparing scrollWidth to clientWidth,
+ * records effective scrollbar width, and identifies offending elements.
  */
 export async function measureDocumentOverflow(
   page: Page,
   tolerancePx = 2,
 ): Promise<DocumentOverflowReport> {
-  return await page.evaluate((tol) => {
+  const configuredViewportWidth = page.viewportSize()?.width ?? null
+  const raw = await page.evaluate((tol) => {
     const docEl = document.documentElement
+    const innerWidth = window.innerWidth
     const clientWidth = docEl.clientWidth
     const scrollWidth = docEl.scrollWidth
+    const scrollbarWidth = Math.max(0, innerWidth - clientWidth)
     const overflowPx = Math.max(0, scrollWidth - clientWidth)
     const offenders: OverflowOffender[] = []
 
@@ -37,7 +62,7 @@ export async function measureDocumentOverflow(
       for (const el of elements) {
         const style = window.getComputedStyle(el)
         if (style.display === 'none' || style.visibility === 'hidden') continue
-        // Skip elements inside intentional horizontal scroll containers
+        // Skip elements inside intentional horizontal scroll or clipped containers
         let ancestor = el.parentElement
         let insideAllowedScroll = false
         while (ancestor && ancestor !== document.body) {
@@ -70,8 +95,10 @@ export async function measureDocumentOverflow(
       }
     }
 
-    return { clientWidth, scrollWidth, overflowPx, offenders }
+    return { innerWidth, clientWidth, scrollWidth, scrollbarWidth, overflowPx, offenders }
   }, tolerancePx)
+
+  return { configuredViewportWidth, ...raw }
 }
 
 export async function assertNoDocumentOverflow(
@@ -148,6 +175,232 @@ export async function assertControlNotClipped(
     result.clippedBy,
     `${label} är klippt av förälder eller viewport: ${result.clippedBy.join('; ')}`,
   ).toEqual([])
+}
+
+/**
+ * Level 2 & 3 — Repeated-component & interactive-content verification.
+ * Enumerates EVERY rendered item matching `itemSelector`, verifies every interactive
+ * control inside it fits the item and all clipping ancestors, does not overlap sibling
+ * controls, and is not disabled or zero-sized. Fails if fewer than `minItems` exist.
+ */
+export async function assertCollectionControlsFit(
+  page: Page,
+  options: {
+    itemSelector: string
+    controlSelector?: string
+    contextLabel: string
+    minItems?: number
+    tolerancePx?: number
+  },
+): Promise<CollectionAuditReport> {
+  const {
+    itemSelector,
+    controlSelector = 'a[href], button',
+    contextLabel,
+    minItems = 1,
+    tolerancePx = 2,
+  } = options
+
+  const report = await page.evaluate(
+    ({ itemSel, ctrlSel, tol }) => {
+      const vw = document.documentElement.clientWidth
+      const items = Array.from(document.querySelectorAll<HTMLElement>(itemSel))
+      const widths: number[] = []
+      let controlCount = 0
+      const failures: Array<{
+        itemIndex: number
+        itemLabel: string
+        itemWidth: number
+        controlLabel: string
+        reason: string
+        clippedPx: number
+        ancestor?: string
+      }> = []
+
+      items.forEach((item, idx) => {
+        const iRect = item.getBoundingClientRect()
+        const itemWidth = Math.round(iRect.width)
+        widths.push(itemWidth)
+        const heading = item.querySelector('h1, h2, h3, h4, h5')
+        const itemLabel = (heading?.textContent || `item-${idx}`).trim().slice(0, 50)
+
+        const controls = Array.from(item.querySelectorAll<HTMLElement>(ctrlSel)).filter((el) => {
+          const st = window.getComputedStyle(el)
+          return st.display !== 'none' && st.visibility !== 'hidden'
+        })
+
+        const ctrlRects: Array<{ label: string; rect: DOMRect }> = []
+
+        for (const ctrl of controls) {
+          controlCount++
+          const cRect = ctrl.getBoundingClientRect()
+          const cLabel = (
+            ctrl.getAttribute('aria-label') ||
+            ctrl.textContent ||
+            ctrl.tagName
+          )
+            .trim()
+            .replace(/\s+/g, ' ')
+            .slice(0, 50)
+
+          if (cRect.width <= 0 || cRect.height <= 0) {
+            failures.push({
+              itemIndex: idx,
+              itemLabel,
+              itemWidth,
+              controlLabel: cLabel,
+              reason: 'zero-size',
+              clippedPx: 0,
+            })
+            continue
+          }
+
+          if ((ctrl as HTMLButtonElement).disabled) {
+            failures.push({
+              itemIndex: idx,
+              itemLabel,
+              itemWidth,
+              controlLabel: cLabel,
+              reason: 'unexpectedly-disabled',
+              clippedPx: 0,
+            })
+          }
+
+          if (cRect.right > vw + tol || cRect.left < -tol) {
+            const clip = Math.round(Math.max(cRect.right - vw, -cRect.left))
+            failures.push({
+              itemIndex: idx,
+              itemLabel,
+              itemWidth,
+              controlLabel: cLabel,
+              reason: 'offscreen-viewport',
+              clippedPx: clip,
+              ancestor: `viewport(${vw}px)`,
+            })
+          }
+
+          if (cRect.right > iRect.right + tol || cRect.left < iRect.left - tol) {
+            const clip = Math.round(Math.max(cRect.right - iRect.right, iRect.left - cRect.left))
+            failures.push({
+              itemIndex: idx,
+              itemLabel,
+              itemWidth,
+              controlLabel: cLabel,
+              reason: 'overflows-item-card',
+              clippedPx: clip,
+              ancestor: `${item.tagName.toLowerCase()}(w=${itemWidth}px)`,
+            })
+          }
+
+          // Check all clipping ancestors (overflow: hidden | clip)
+          let parent = ctrl.parentElement
+          while (parent && parent !== document.documentElement) {
+            const pStyle = window.getComputedStyle(parent)
+            if (pStyle.overflowX === 'hidden' || pStyle.overflowX === 'clip') {
+              const pRect = parent.getBoundingClientRect()
+              if (cRect.right > pRect.right + tol || cRect.left < pRect.left - tol) {
+                const clip = Math.round(
+                  Math.max(cRect.right - pRect.right, pRect.left - cRect.left),
+                )
+                failures.push({
+                  itemIndex: idx,
+                  itemLabel,
+                  itemWidth,
+                  controlLabel: cLabel,
+                  reason: 'clipped-by-ancestor',
+                  clippedPx: clip,
+                  ancestor: `<${parent.tagName.toLowerCase()}>`,
+                })
+                break
+              }
+            }
+            parent = parent.parentElement
+          }
+
+          ctrlRects.push({ label: cLabel, rect: cRect })
+        }
+
+        // Check pairwise overlap between sibling controls inside the same card
+        for (let i = 0; i < ctrlRects.length; i++) {
+          for (let j = i + 1; j < ctrlRects.length; j++) {
+            const a = ctrlRects[i]!
+            const b = ctrlRects[j]!
+            const overlapX = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
+            const overlapY = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
+            if (overlapX > 2 && overlapY > 2) {
+              failures.push({
+                itemIndex: idx,
+                itemLabel,
+                itemWidth,
+                controlLabel: `${a.label} <> ${b.label}`,
+                reason: 'control-overlap',
+                clippedPx: Math.round(Math.min(overlapX, overlapY)),
+              })
+            }
+          }
+        }
+      })
+
+      return {
+        itemCount: items.length,
+        controlCount,
+        minItemWidth: widths.length ? Math.min(...widths) : 0,
+        maxItemWidth: widths.length ? Math.max(...widths) : 0,
+        failures,
+      }
+    },
+    { itemSel: itemSelector, ctrlSel: controlSelector, tol: tolerancePx },
+  )
+
+  expect(
+    report.itemCount,
+    `${contextLabel}: förväntade minst ${minItems} renderade komponenter för "${itemSelector}", hittade ${report.itemCount}`,
+  ).toBeGreaterThanOrEqual(minItems)
+
+  const summary = report.failures
+    .slice(0, 10)
+    .map(
+      (f) =>
+        `  - #${f.itemIndex} "${f.itemLabel}" (card=${f.itemWidth}px) [${f.controlLabel}]: ${f.reason} (${f.clippedPx}px${f.ancestor ? `, ${f.ancestor}` : ''})`,
+    )
+    .join('\n')
+
+  expect(
+    report.failures,
+    `Komponentnivå-klippning eller överlapp i ${contextLabel} (${report.itemCount} kort, ${report.controlCount} kontroller):\n${summary}`,
+  ).toEqual([])
+
+  return report
+}
+
+/**
+ * Level 3 — Hit-test reachability check.
+ * Verifies a control's center point is not obscured by sticky headers, banners, or adjacent overlays.
+ */
+export async function assertControlHitTestable(
+  locator: Locator,
+  label: string,
+): Promise<void> {
+  await expect(locator, `${label} ska vara synlig`).toBeVisible()
+  await locator.scrollIntoViewIfNeeded()
+
+  const hit = await locator.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const topEl = document.elementFromPoint(cx, cy)
+    const reachable = Boolean(topEl && (topEl === el || el.contains(topEl) || topEl.contains(el)))
+    return {
+      reachable,
+      topTag: topEl?.tagName.toLowerCase() || 'none',
+      topClass: typeof topEl?.className === 'string' ? topEl.className.slice(0, 60) : '',
+    }
+  })
+
+  expect(
+    hit.reachable,
+    `${label} skyms av annat element vid klickpunkten (<${hit.topTag} class="${hit.topClass}">)`,
+  ).toBe(true)
 }
 
 export async function dismissCookieBannerNecessaryOnly(page: Page): Promise<void> {

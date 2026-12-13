@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { t, locale } = useI18n()
+const idPrefix = useId()
 const showMoreDetails = ref(false)
 
 interface Props {
@@ -112,49 +113,70 @@ const resetForm = () => {
 <template>
   <div class="p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#140e0b] dark:to-[#0a0705] border-2 border-primary/35 shadow-xl">
     <form v-if="!formSubmitted" class="space-y-4" @submit.prevent="submitBooking">
-      <!-- Honeypot (bot trap) -->
-      <input v-model="form.honeypot" type="text" class="hidden" tabindex="-1" autocomplete="off" >
+      <!-- Honeypot (bot trap — hidden from keyboard & assistive tech) -->
+      <input
+        v-model="form.honeypot"
+        type="text"
+        name="company_website"
+        class="hidden"
+        tabindex="-1"
+        aria-hidden="true"
+        autocomplete="off"
+      >
 
       <!-- Error Alert -->
-      <div v-if="formError" class="p-3.5 bg-error/15 border-2 border-error/50 text-error text-xs rounded-xl flex items-center gap-2 font-bold shadow-lg">
-        <span class="text-base">⚠️</span>
+      <div v-if="formError" role="alert" aria-live="assertive" class="p-3.5 bg-error/15 border-2 border-error/50 text-error text-xs rounded-xl flex items-center gap-2 font-bold shadow-lg">
+        <span class="text-base" aria-hidden="true">⚠️</span>
         <span>{{ formError }}</span>
       </div>
 
       <!-- Namn & E-post -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+          <label :for="`${idPrefix}-name`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
             {{ t('contact.name_label') }}
           </label>
           <input
+            :id="`${idPrefix}-name`"
             v-model="form.name"
+            name="name"
             type="text"
+            autocomplete="name"
             required
+            :aria-invalid="fieldErrors.name ? 'true' : undefined"
+            :aria-describedby="fieldErrors.name ? `${idPrefix}-name-error` : undefined"
             :placeholder="t('contact.name_placeholder')"
             class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
             :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.name }"
             @input="clearFieldError('name')"
           >
-          <p v-if="fieldErrors.name" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-            <span>⚠️</span> {{ fieldErrors.name }}
+          <p v-if="fieldErrors.name" :id="`${idPrefix}-name-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+            <span aria-hidden="true">⚠️</span> {{ fieldErrors.name }}
           </p>
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+          <label :for="`${idPrefix}-email`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
             {{ t('contact.email_label') }}
           </label>
           <input
+            :id="`${idPrefix}-email`"
             v-model="form.email"
+            name="email"
             type="email"
+            autocomplete="email"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
             required
+            :aria-invalid="fieldErrors.email ? 'true' : undefined"
+            :aria-describedby="fieldErrors.email ? `${idPrefix}-email-error` : undefined"
             :placeholder="t('contact.email_placeholder')"
             class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
             :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.email }"
             @input="clearFieldError('email')"
           >
-          <p v-if="fieldErrors.email" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-            <span>⚠️</span> {{ fieldErrors.email }}
+          <p v-if="fieldErrors.email" :id="`${idPrefix}-email-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+            <span aria-hidden="true">⚠️</span> {{ fieldErrors.email }}
           </p>
         </div>
       </div>
@@ -162,10 +184,10 @@ const resetForm = () => {
       <!-- Typ av evenemang & Önskat datum -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+          <label :for="`${idPrefix}-event-type`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
             {{ t('contact.event_type_label') }}
           </label>
-          <select v-model="form.eventType" class="select select-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner">
+          <select :id="`${idPrefix}-event-type`" v-model="form.eventType" name="eventType" class="select select-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner">
             <option value="Klubb / Pub">{{ t('contact.event_club') }}</option>
             <option value="Festival">{{ t('contact.event_festival') }}</option>
             <option value="Privatfest">{{ t('contact.event_private') }}</option>
@@ -173,11 +195,13 @@ const resetForm = () => {
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+          <label :for="`${idPrefix}-date`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
             {{ t('contact.date_label') }}
           </label>
           <input
+            :id="`${idPrefix}-date`"
             v-model="form.date"
+            name="date"
             type="date"
             :placeholder="t('contact.date_placeholder')"
             class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner"
@@ -187,38 +211,47 @@ const resetForm = () => {
 
       <!-- Stad / Ort -->
       <div>
-        <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+        <label :for="`${idPrefix}-city`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
           {{ t('contact.city_label') }}
         </label>
         <input
+          :id="`${idPrefix}-city`"
           v-model="form.city"
+          name="city"
           type="text"
+          autocomplete="address-level2"
+          :aria-invalid="fieldErrors.city ? 'true' : undefined"
+          :aria-describedby="fieldErrors.city ? `${idPrefix}-city-error` : undefined"
           :placeholder="t('contact.city_placeholder')"
           class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
           :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.city }"
           @input="clearFieldError('city')"
         >
-        <p v-if="fieldErrors.city" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-          <span>⚠️</span> {{ fieldErrors.city }}
+        <p v-if="fieldErrors.city" :id="`${idPrefix}-city-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+          <span aria-hidden="true">⚠️</span> {{ fieldErrors.city }}
         </p>
       </div>
 
       <!-- Meddelande -->
       <div>
-        <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+        <label :for="`${idPrefix}-message`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
           {{ t('contact.message_label') }}
         </label>
         <textarea
+          :id="`${idPrefix}-message`"
           v-model="form.message"
+          name="message"
           required
           rows="4"
+          :aria-invalid="fieldErrors.message ? 'true' : undefined"
+          :aria-describedby="fieldErrors.message ? `${idPrefix}-message-error` : undefined"
           :placeholder="t('contact.message_placeholder')"
           class="textarea textarea-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
           :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.message }"
           @input="clearFieldError('message')"
         />
-        <p v-if="fieldErrors.message" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-          <span>⚠️</span> {{ fieldErrors.message }}
+        <p v-if="fieldErrors.message" :id="`${idPrefix}-message-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+          <span aria-hidden="true">⚠️</span> {{ fieldErrors.message }}
         </p>
       </div>
 
@@ -227,9 +260,14 @@ const resetForm = () => {
         class="collapse collapse-arrow bg-base-200/60 dark:bg-black/40 border border-primary/25 rounded-xl"
         :class="{ 'collapse-open': showMoreDetails || fieldErrors.phone || fieldErrors.venue || fieldErrors.streetAddress || fieldErrors.postalCode || fieldErrors.website }"
       >
-        <input v-model="showMoreDetails" type="checkbox" aria-label="Visa fler detaljer">
+        <input
+          :id="`${idPrefix}-optional-toggle`"
+          v-model="showMoreDetails"
+          type="checkbox"
+          :aria-label="locale === 'en' ? 'Optional details (phone, venue, address, website)' : 'Valfria uppgifter (telefon, spelställe, adress, webbplats)'"
+        >
         <div class="collapse-title text-xs font-bold text-primary flex items-center gap-2 py-3 min-h-0">
-          <IconMapPin class="w-4 h-4 text-primary flex-shrink-0" />
+          <IconMapPin class="w-4 h-4 text-primary flex-shrink-0" aria-hidden="true" />
           <span>
             {{
               locale === 'en'
@@ -241,88 +279,116 @@ const resetForm = () => {
         <div class="collapse-content space-y-3 pt-1">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+              <label :for="`${idPrefix}-phone`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
                 {{ t('contact.phone_label') }}
               </label>
               <input
+                :id="`${idPrefix}-phone`"
                 v-model="form.phone"
+                name="phone"
                 type="tel"
+                autocomplete="tel"
+                :aria-invalid="fieldErrors.phone ? 'true' : undefined"
+                :aria-describedby="fieldErrors.phone ? `${idPrefix}-phone-error` : undefined"
                 :placeholder="t('contact.phone_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
                 :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.phone }"
                 @input="clearFieldError('phone')"
               >
-              <p v-if="fieldErrors.phone" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-                <span>⚠️</span> {{ fieldErrors.phone }}
+              <p v-if="fieldErrors.phone" :id="`${idPrefix}-phone-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span aria-hidden="true">⚠️</span> {{ fieldErrors.phone }}
               </p>
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+              <label :for="`${idPrefix}-venue`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
                 {{ t('contact.venue_label') }}
               </label>
               <input
+                :id="`${idPrefix}-venue`"
                 v-model="form.venue"
+                name="venue"
                 type="text"
+                autocomplete="organization"
+                :aria-invalid="fieldErrors.venue ? 'true' : undefined"
+                :aria-describedby="fieldErrors.venue ? `${idPrefix}-venue-error` : undefined"
                 :placeholder="t('contact.venue_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
                 :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.venue }"
                 @input="clearFieldError('venue')"
               >
-              <p v-if="fieldErrors.venue" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-                <span>⚠️</span> {{ fieldErrors.venue }}
+              <p v-if="fieldErrors.venue" :id="`${idPrefix}-venue-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span aria-hidden="true">⚠️</span> {{ fieldErrors.venue }}
               </p>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+              <label :for="`${idPrefix}-street-address`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
                 {{ t('contact.street_address_label') }}
               </label>
               <input
+                :id="`${idPrefix}-street-address`"
                 v-model="form.streetAddress"
+                name="streetAddress"
                 type="text"
+                autocomplete="street-address"
+                :aria-invalid="fieldErrors.streetAddress ? 'true' : undefined"
+                :aria-describedby="fieldErrors.streetAddress ? `${idPrefix}-street-address-error` : undefined"
                 :placeholder="t('contact.street_address_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
                 :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.streetAddress }"
                 @input="clearFieldError('streetAddress')"
               >
-              <p v-if="fieldErrors.streetAddress" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-                <span>⚠️</span> {{ fieldErrors.streetAddress }}
+              <p v-if="fieldErrors.streetAddress" :id="`${idPrefix}-street-address-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span aria-hidden="true">⚠️</span> {{ fieldErrors.streetAddress }}
               </p>
             </div>
             <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+              <label :for="`${idPrefix}-postal-code`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
                 {{ t('contact.postal_code_label') }}
               </label>
               <input
+                :id="`${idPrefix}-postal-code`"
                 v-model="form.postalCode"
+                name="postalCode"
                 type="text"
+                autocomplete="postal-code"
+                :aria-invalid="fieldErrors.postalCode ? 'true' : undefined"
+                :aria-describedby="fieldErrors.postalCode ? `${idPrefix}-postal-code-error` : undefined"
                 :placeholder="t('contact.postal_code_placeholder')"
                 class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
                 :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.postalCode }"
                 @input="clearFieldError('postalCode')"
               >
-              <p v-if="fieldErrors.postalCode" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-                <span>⚠️</span> {{ fieldErrors.postalCode }}
+              <p v-if="fieldErrors.postalCode" :id="`${idPrefix}-postal-code-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+                <span aria-hidden="true">⚠️</span> {{ fieldErrors.postalCode }}
               </p>
             </div>
           </div>
 
           <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
+            <label :for="`${idPrefix}-website`" class="block text-xs font-bold uppercase tracking-wider text-secondary mb-1">
               {{ t('contact.website_label') }}
             </label>
             <input
+              :id="`${idPrefix}-website`"
               v-model="form.website"
-              type="text"
+              name="website"
+              type="url"
+              autocomplete="url"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              :aria-invalid="fieldErrors.website ? 'true' : undefined"
+              :aria-describedby="fieldErrors.website ? `${idPrefix}-website-error` : undefined"
               :placeholder="t('contact.website_placeholder')"
               class="input input-bordered w-full bg-base-100/95 dark:bg-black/80 border-primary/40 focus:border-primary text-sm shadow-inner transition-colors"
               :class="{ '!border-error focus:!border-error ring-1 ring-error/50': fieldErrors.website }"
               @input="clearFieldError('website')"
             >
-            <p v-if="fieldErrors.website" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
-              <span>⚠️</span> {{ fieldErrors.website }}
+            <p v-if="fieldErrors.website" :id="`${idPrefix}-website-error`" role="alert" class="text-error text-xs font-semibold mt-1 flex items-center gap-1">
+              <span aria-hidden="true">⚠️</span> {{ fieldErrors.website }}
             </p>
           </div>
         </div>

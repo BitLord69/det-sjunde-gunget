@@ -57,6 +57,7 @@ const groupedSetlist = computed(() => {
   return groups
 })
 
+const quickSelectId = useId()
 const songFilter = ref<'all' | 'original' | 'cover'>('all')
 const playerDisplayMode = ref<'vinyl' | 'embed'>('vinyl')
 
@@ -137,7 +138,8 @@ const selectSong = (songId: string) => {
   activeSongId.value = songId
   const song = songsWithCodes.value.find((s) => s.id === songId)
   if (song) {
-    if (!song.audioUrl && song.embedUrl) {
+    const ext = classifyMusicUrl(song.embedUrl, song.embedProvider)
+    if (!song.audioUrl && ext.isEmbeddable) {
       // If no direct MP3 exists, smoothly switch to embedded Spotify/YouTube player
       playerDisplayMode.value = 'embed'
       pauseTrack()
@@ -166,7 +168,8 @@ const togglePlay = (songId?: string) => {
   if (isAudioPlaying.value) {
     pauseTrack()
   } else if (currentSong.value) {
-    if (!currentSong.value.audioUrl && currentSong.value.embedUrl) {
+    const ext = classifyMusicUrl(currentSong.value.embedUrl, currentSong.value.embedProvider)
+    if (!currentSong.value.audioUrl && ext.isEmbeddable) {
       playerDisplayMode.value = 'embed'
       pauseTrack()
     } else {
@@ -214,29 +217,15 @@ const insertCoin = () => {
   }, 1000)
 }
 
+const currentExternalLink = computed(() =>
+  classifyMusicUrl(currentSong.value?.embedUrl, currentSong.value?.embedProvider),
+)
+
 // Convert song embed URL into direct iframe player link
 const formattedEmbedUrl = computed(() => {
   const song = currentSong.value
   if (!song?.embedUrl) return ''
-  const url = song.embedUrl
-
-  // Spotify embed conversion
-  if (song.embedProvider === 'spotify' || url.includes('spotify.com')) {
-    if (url.includes('/embed/')) return url
-    const match = url.match(/track\/([a-zA-Z0-9]+)/)
-    if (match) return `https://open.spotify.com/embed/track/${match[1]}?utm_source=generator&theme=0`
-    return url
-  }
-
-  // YouTube embed conversion
-  if (song.embedProvider === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
-    if (url.includes('/embed/')) return url
-    const vMatch = url.match(/[?&]v=([a-zA-Z0-9_-]+)/) || url.match(/youtu\.be\/([a-zA-Z0-9_-]+)/)
-    if (vMatch) return `https://www.youtube.com/embed/${vMatch[1]}?autoplay=1`
-    return url
-  }
-
-  return url
+  return buildMusicEmbedSrc(song.embedUrl, song.embedProvider)
 })
 
 const { trackEvent } = usePublicAnalytics()
@@ -406,7 +395,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
       </div>
 
       <!-- MAIN JUKEBOX MACHINE CABINET -->
-      <div class="max-w-4xl mx-auto rounded-[40px] sm:rounded-[56px] p-4 sm:p-8 bg-gradient-to-b from-base-200/95 via-base-100 to-base-200/95 dark:from-[#2a1d17] dark:via-[#1a120e] dark:to-[#0d0907] border-4 border-primary/40 shadow-2xl dark:shadow-[0_0_80px_rgba(200,121,63,0.35)] relative">
+      <div class="max-w-4xl mx-auto rounded-[28px] sm:rounded-[56px] p-3 sm:p-8 bg-gradient-to-b from-base-200/95 via-base-100 to-base-200/95 dark:from-[#2a1d17] dark:via-[#1a120e] dark:to-[#0d0907] border-4 border-primary/40 shadow-2xl dark:shadow-[0_0_80px_rgba(200,121,63,0.35)] relative">
         <!-- Outer Glowing Neon Arch Trim -->
         <div class="absolute -inset-1 rounded-[42px] sm:rounded-[58px] bg-gradient-to-r from-secondary/30 via-primary/40 to-secondary/30 blur-sm pointer-events-none -z-10" />
 
@@ -452,13 +441,43 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
           </div>
         </div>
 
+        <!-- MUSIC-02: Compact Mobile Track Quick-Selector above Turntable (uses same single playback state; hidden on desktop) -->
+        <div
+          v-if="songsWithCodes.length > 0"
+          class="md:hidden mt-3 p-2.5 rounded-2xl bg-base-300/90 dark:bg-black/60 border border-primary/35 flex items-center gap-2 shadow-inner"
+        >
+          <label
+            :for="quickSelectId"
+            class="text-xs font-mono font-bold text-secondary shrink-0 flex items-center gap-1"
+          >
+            <span aria-hidden="true">🎵</span>
+            <span>{{ locale === 'en' ? 'Track:' : 'Välj låt:' }}</span>
+          </label>
+          <select
+            :id="quickSelectId"
+            :value="activeSongId || ''"
+            class="select select-bordered select-xs flex-1 min-w-0 bg-base-100 text-base-content border-primary/40 font-mono text-xs"
+            @change="selectSong(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="song in songsWithCodes" :key="song.id" :value="song.id">
+              {{ song.code }} — {{ song.title }}
+            </option>
+          </select>
+          <a
+            href="#title-strips"
+            class="btn btn-xs btn-outline btn-primary rounded-full shrink-0 font-mono"
+          >
+            {{ locale === 'en' ? 'All ↓' : 'Alla ↓' }}
+          </a>
+        </div>
+
         <!-- UPPER GLASS DOME: TURNTABLE OR EMBED PLAYER -->
-        <div class="mt-6 p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
+        <div class="mt-4 sm:mt-6 p-3 sm:p-8 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
           <!-- Glass reflection highlights -->
           <div class="absolute inset-0 bg-gradient-to-tr from-white/5 via-transparent to-white/10 pointer-events-none" />
 
           <!-- VIEW A: VINTAGE VINYL TURNTABLE CONSOLE -->
-          <div v-if="playerDisplayMode === 'vinyl'" class="grid md:grid-cols-[1.2fr_0.8fr] gap-8 items-center relative z-10">
+          <div v-if="playerDisplayMode === 'vinyl'" class="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-5 sm:gap-8 items-center relative z-10 min-w-0">
             <!-- Left: Rotating Vinyl Record Player Console Deck -->
             <MusicVinylTurntableDeck
               :is-playing="isAudioPlaying"
@@ -467,7 +486,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             />
 
             <!-- Right: Digital / Analog Track Status & Equalizer / Lyrics Prompter Display -->
-            <div class="space-y-4 bg-base-200/90 dark:bg-neutral/80 p-5 sm:p-7 pb-6 rounded-2xl border border-primary/30 shadow-xl">
+            <div class="space-y-4 bg-base-200/90 dark:bg-neutral/80 p-3.5 sm:p-7 pb-5 sm:pb-6 rounded-2xl border border-primary/30 shadow-xl min-w-0 w-full">
               <!-- Digital Track Code Screen -->
               <div class="bg-base-300/90 dark:bg-black/90 p-4 rounded-xl border border-primary/40 font-mono text-center space-y-1 shadow-inner relative">
                 <div class="flex items-center justify-between text-[11px] text-secondary font-bold">
@@ -494,20 +513,20 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   </template>
                 </div>
                 <!-- Shortcut to embed player if no direct audio file uploaded -->
-                <div v-if="!currentSong?.audioUrl && currentSong?.embedUrl" class="pt-2">
+                <div v-if="!currentSong?.audioUrl && currentExternalLink.isEmbeddable" class="pt-2">
                   <button
                     type="button"
                     class="btn btn-xs btn-outline btn-secondary rounded-full font-bold px-3 py-1 text-[11px] gap-1 cursor-pointer"
                     @click="playerDisplayMode = 'embed'"
                   >
                     <span>🎧</span>
-                    <span>Lyssna via {{ currentSong.embedProvider || 'inbäddad spelare' }}</span>
+                    <span>{{ locale === 'en' ? `Listen via ${currentExternalLink.providerLabel || 'embedded player'}` : `Lyssna via ${currentExternalLink.providerLabel || 'inbäddad spelare'}` }}</span>
                   </button>
                 </div>
               </div>
 
               <!-- Switcher: Equalizer vs Rolling Lyrics (if lyrics exist) -->
-              <div v-if="currentSong?.lyrics" class="flex items-center justify-center gap-2 pt-0.5">
+              <div v-if="currentSong?.lyrics" class="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                 <button
                   type="button"
                   class="px-3 py-1 rounded-full text-xs font-mono font-bold transition-all cursor-pointer"
@@ -629,13 +648,14 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   :max="duration || 30"
                   step="0.5"
                   :value="currentTime"
+                  :aria-label="locale === 'en' ? 'Playback position' : 'Uppspelningsposition'"
                   class="range range-xs range-primary w-full cursor-pointer"
                   @input="seek(parseFloat(($event.target as HTMLInputElement).value))"
                 >
               </div>
 
               <!-- Jukebox Transport Controls (Play / Pause / Next / Prev) -->
-              <div class="flex items-center justify-between pt-1 px-1 gap-2 sm:gap-4">
+              <div class="flex flex-wrap items-center justify-between pt-1 px-0.5 sm:px-1 gap-2 sm:gap-3 min-w-0">
                 <!-- Volume & Mute Button -->
                 <div class="flex items-center gap-1 flex-shrink-0">
                   <button
@@ -653,6 +673,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     max="1"
                     step="0.05"
                     :value="isMuted ? 0 : volume"
+                    :aria-label="locale === 'en' ? 'Volume' : 'Volym'"
                     class="range range-xs range-secondary w-12 sm:w-14 hidden sm:inline-block cursor-pointer"
                     @input="setAudioVolume(parseFloat(($event.target as HTMLInputElement).value))"
                   >
@@ -743,14 +764,14 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <!-- External Player Link -->
                 <div class="flex-shrink-0">
                   <a
-                    v-if="currentSong?.embedUrl"
-                    :href="currentSong.embedUrl"
+                    v-if="currentExternalLink.isExternalProvider && currentExternalLink.href && currentExternalLink.providerLabel"
+                    :href="currentExternalLink.href"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="tooltip tooltip-left btn btn-xs btn-outline btn-secondary rounded-full font-bold px-2.5 py-0.5"
-                    :data-tip="`${t('music.open_in')} ${currentSong.embedProvider}`"
+                    :data-tip="`${t('music.open_in')} ${currentExternalLink.providerLabel}`"
                   >
-                    <span>{{ currentSong.embedProvider }} ↗</span>
+                    <span>{{ currentExternalLink.providerLabel }} ↗</span>
                   </a>
                   <div v-else class="w-8" />
                 </div>
@@ -764,7 +785,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               <div class="flex items-center gap-2">
                 <span class="badge badge-primary font-mono font-bold">{{ currentSong?.code || 'A1' }}</span>
                 <span class="font-heading font-bold text-primary text-lg">{{ currentSong?.title }}</span>
-                <span class="text-xs text-base-content/60 capitalize hidden sm:inline">({{ currentSong?.embedProvider }})</span>
+                <span v-if="currentExternalLink.providerLabel" class="text-xs text-base-content/60 hidden sm:inline">({{ currentExternalLink.providerLabel }})</span>
               </div>
               <button
                 type="button"
@@ -780,8 +801,8 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               v-if="formattedEmbedUrl"
               :src="formattedEmbedUrl"
               :title="currentSong?.title"
-              :provider="currentSong?.embedProvider || undefined"
-              :direct-url="currentSong?.embedUrl || undefined"
+              :provider="currentExternalLink.providerLabel || undefined"
+              :direct-url="currentExternalLink.href || undefined"
             />
             <div v-else class="w-full rounded-2xl bg-base-300/80 dark:bg-black/80 border border-primary/30 shadow-2xl text-center py-12 text-base-content/60 text-xs">
               Ingen inbäddningslänk tillgänglig för denna låt.

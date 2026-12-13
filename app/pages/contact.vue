@@ -17,6 +17,18 @@ useSeoMeta({
     <!-- Header -->
     <PageHeader :title="t('contact.title')" :description="t('contact.desc')" />
 
+    <!-- BOOK-01: Mobile Quick Jump to Booking Form (preserves desktop 2-col layout & avoids auto-opening keyboard) -->
+    <div class="lg:hidden">
+      <a
+        href="#booking-form"
+        class="btn btn-primary w-full rounded-full font-bold text-sm shadow-lg shadow-primary/25 flex items-center justify-center gap-2"
+      >
+        <span aria-hidden="true">✉️</span>
+        <span>{{ locale === 'en' ? 'Jump to booking form' : 'Gå direkt till bokningsförfrågan' }}</span>
+        <span aria-hidden="true">↓</span>
+      </a>
+    </div>
+
     <!-- Promoter & Tech Rider Alert Banner -->
     <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-base-200 via-primary/10 to-base-200 border-2 border-primary/40 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3">
@@ -149,7 +161,9 @@ useSeoMeta({
       </div>
 
       <!-- Right: Reusable Booking Form -->
-      <BookingForm />
+      <div id="booking-form" class="scroll-mt-24">
+        <BookingForm />
+      </div>
     </div>
   </div>
 </template>

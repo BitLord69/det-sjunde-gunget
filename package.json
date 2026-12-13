@@ -21,6 +21,12 @@
     "test:ui": "playwright test",
     "test:ui:public": "playwright test --project=public",
     "test:ui:admin": "playwright test --project=admin",
+    "test:responsive": "playwright test --project=responsive",
+    "test:a11y": "playwright test --project=a11y",
+    "test:journeys": "playwright test --project=journeys",
+    "test:visual": "playwright test --project=visual",
+    "test:frontend": "playwright test --project=responsive --project=a11y --project=journeys",
+    "test:release": "pnpm test:unit && pnpm typecheck && playwright test --project=public --project=responsive --project=a11y --project=journeys",
     "test:ui:report": "playwright show-report",
     "test:ui:legacy": "node scripts/test-all-ui.mjs",
     "test:all": "node scripts/test-all-endpoints.mjs && playwright test",
@@ -59,6 +65,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@nuxt/eslint": "^1.17.0",
     "@playwright/test": "1.65.1",
     "@types/jszip": "^3.4.1",

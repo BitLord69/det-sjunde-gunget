@@ -40,3 +40,44 @@ jobs:
 
       - name: Run Endpoint Regression Test Suite
         run: pnpm run test:endpoints
+
+      - name: Run TypeScript Typecheck
+        run: pnpm typecheck
+
+  frontend-regression:
+    name: Frontend Responsive, A11y & Journeys (Local DB)
+    runs-on: ubuntu-latest
+    needs: validate
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Initialize Local SQLite DB
+        env:
+          TURSO_DATABASE_URL: file:local.db
+        run: |
+          pnpm db:migrate
+          pnpm db:check
+
+      - name: Run Fast Frontend Regression Suite
+        env:
+          TURSO_DATABASE_URL: file:local.db
+          E2E_SKIP_EMAIL: '1'
+          E2E_SKIP_DISCORD: '1'
+        run: pnpm test:frontend

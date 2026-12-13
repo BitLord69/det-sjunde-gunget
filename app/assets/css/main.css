@@ -72,6 +72,12 @@
   --tt-tail: calc(100% + var(--tt-overlap) + 0.1rem);
 }
 
+/* Prevent inactive DaisyUI tooltip pseudo-elements from expanding document scrollWidth */
+.tooltip:not(:hover):not(:focus-visible):not(:focus-within):not(.tooltip-open)::before,
+.tooltip:not(:hover):not(:focus-visible):not(:focus-within):not(.tooltip-open)::after {
+  display: none;
+}
+
 .tooltip[data-tip]::before,
 .tooltip > .tooltip-content {
   color: var(--color-base-content);
@@ -136,6 +142,12 @@
 html {
   font-family: var(--font-sans);
   scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {

@@ -18,9 +18,11 @@ interface Props {
   isPlaying?: boolean
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   isPlaying: false,
 })
+
+const externalLink = computed(() => classifyMusicUrl(props.song.embedUrl, props.song.embedProvider))
 
 defineEmits<{
   togglePlay: [song: Song]
@@ -205,17 +207,17 @@ const getSongCover = (song: Song) => {
       </span>
 
       <a
-        v-if="song.embedUrl && song.embedUrl !== '#' && !song.embedUrl.startsWith('/media/')"
-        :href="song.embedUrl"
+        v-if="externalLink.isExternalProvider && externalLink.href && externalLink.providerLabel"
+        :href="externalLink.href"
         target="_blank"
         rel="noopener noreferrer"
         class="text-secondary hover:text-primary font-bold flex items-center gap-1 transition-colors text-[11px]"
       >
-        <span>{{ song.embedProvider }}</span>
+        <span>{{ externalLink.providerLabel }}</span>
         <span>↗</span>
       </a>
-      <span v-else class="text-base-content/40 text-[10px]">
-        {{ song.audioUrl ? (locale === 'en' ? 'Audio' : 'Direkt') : '' }}
+      <span v-else class="text-base-content/50 text-[10px]">
+        {{ song.audioUrl || externalLink.isDirectAudio ? (locale === 'en' ? 'Direct audio' : 'Direktljud') : '' }}
       </span>
     </div>
   </div>

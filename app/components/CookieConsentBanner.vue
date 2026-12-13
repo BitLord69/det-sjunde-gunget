@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useCookieConsent } from '~/composables/useCookieConsent'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
+const cookieModalTitleId = useId()
+const mediaToggleId = useId()
 const {
   consent,
   hasAnswered,
@@ -28,6 +30,20 @@ watch(
 const handleSaveCustom = () => {
   savePreferences(mediaToggle.value)
 }
+
+const onKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && isSettingsOpen.value) {
+    closeSettings()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>
@@ -44,42 +60,41 @@ const handleSaveCustom = () => {
       >
         <div
           v-if="!hasAnswered"
-          class="fixed bottom-0 inset-x-0 z-50 p-4 sm:p-6 pointer-events-none"
+          role="region"
+          :aria-label="t('cookies.banner_title')"
+          class="fixed bottom-18 lg:bottom-4 inset-x-0 z-50 px-3 sm:px-6 pb-[env(safe-area-inset-bottom)] pointer-events-none"
         >
-          <div class="max-w-4xl mx-auto bg-neutral/95 backdrop-blur-xl border-2 border-primary/40 rounded-3xl p-5 sm:p-7 shadow-[0_10px_40px_rgba(0,0,0,0.8)] pointer-events-auto text-neutral-content">
-            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-              <!-- Text Info -->
-              <div class="space-y-1.5 flex-1">
-                <div class="flex items-center gap-2">
-                  <span class="text-xl">🍪</span>
-                  <h3 class="font-heading text-lg sm:text-xl text-primary font-bold">
-                    {{ t('cookies.banner_title') }}
-                  </h3>
-                </div>
-                <p class="text-xs sm:text-sm text-neutral-content/80 leading-relaxed font-sans">
-                  {{ t('cookies.banner_desc') }}
+          <div class="max-w-4xl mx-auto bg-neutral/95 backdrop-blur-xl border-2 border-primary/45 rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.8)] pointer-events-auto text-neutral-content">
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4">
+              <!-- Compact Text Info -->
+              <div class="flex items-start gap-2 min-w-0 flex-1">
+                <span class="text-base sm:text-lg leading-none mt-0.5 shrink-0" aria-hidden="true">🍪</span>
+                <p class="text-[11px] sm:text-xs text-neutral-content/85 leading-snug font-sans">
+                  <strong class="font-heading text-xs sm:text-sm text-primary font-bold mr-1">{{ t('cookies.banner_title') }}:</strong>
+                  <span>{{ t('cookies.banner_desc') }}</span>
                   <NuxtLink
                     :to="localePath('/privacy')"
-                    class="text-primary hover:underline font-semibold ml-1 inline-flex items-center gap-0.5"
+                    class="text-primary hover:underline font-semibold ml-1 inline-flex items-center gap-0.5 whitespace-nowrap"
                   >
                     {{ t('cookies.read_policy') }} →
                   </NuxtLink>
                 </p>
               </div>
 
-              <!-- Action Buttons -->
-              <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto flex-shrink-0 justify-end">
+              <!-- Equal-Weight Action Buttons -->
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto shrink-0 justify-end">
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm text-neutral-content/70 hover:text-primary hover:bg-base-200 text-xs font-semibold rounded-full px-3"
+                  class="btn btn-ghost btn-xs sm:btn-sm text-neutral-content/75 hover:text-primary hover:bg-base-200/20 text-[11px] sm:text-xs font-semibold rounded-full px-2.5 cursor-pointer"
                   @click="openSettings"
                 >
-                  ⚙️ {{ t('cookies.btn_customize') }}
+                  <span aria-hidden="true">⚙️</span>
+                  <span>{{ t('cookies.btn_customize') }}</span>
                 </button>
 
                 <button
                   type="button"
-                  class="btn btn-outline btn-primary btn-sm rounded-full text-xs font-bold px-4"
+                  class="btn btn-outline btn-primary btn-xs sm:btn-sm rounded-full text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 cursor-pointer"
                   @click="acceptNecessaryOnly"
                 >
                   {{ t('cookies.btn_necessary_only') }}
@@ -87,7 +102,7 @@ const handleSaveCustom = () => {
 
                 <button
                   type="button"
-                  class="btn btn-primary btn-sm rounded-full text-xs font-bold px-5 shadow-lg shadow-primary/30 hover:scale-105 transition-transform"
+                  class="btn btn-primary btn-xs sm:btn-sm rounded-full text-[11px] sm:text-xs font-bold px-3.5 sm:px-4 shadow-md shadow-primary/30 hover:scale-105 transition-transform cursor-pointer"
                   @click="acceptAll"
                 >
                   ✓ {{ t('cookies.btn_accept_all') }}
@@ -113,20 +128,24 @@ const handleSaveCustom = () => {
           @click="closeSettings"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            :aria-labelledby="cookieModalTitleId"
             class="bg-neutral text-neutral-content border border-primary/40 rounded-3xl p-6 sm:p-8 max-w-xl w-full shadow-2xl space-y-6 relative"
             @click.stop
           >
             <!-- Header -->
             <div class="flex items-center justify-between border-b border-primary/20 pb-4">
               <div class="flex items-center gap-2.5">
-                <span class="text-2xl">⚙️</span>
-                <h3 class="font-heading text-xl sm:text-2xl text-primary font-bold">
+                <span class="text-2xl" aria-hidden="true">⚙️</span>
+                <h3 :id="cookieModalTitleId" class="font-heading text-xl sm:text-2xl text-primary font-bold">
                   {{ t('cookies.modal_title') }}
                 </h3>
               </div>
               <button
                 type="button"
-                class="btn btn-circle btn-sm btn-ghost hover:bg-base-200 text-neutral-content/70 hover:text-primary"
+                class="btn btn-circle btn-sm btn-ghost hover:bg-base-200 text-neutral-content/70 hover:text-primary cursor-pointer"
+                :aria-label="locale === 'en' ? 'Close cookie settings' : 'Stäng kakinställningar'"
                 @click="closeSettings"
               >
                 ✕
@@ -159,7 +178,7 @@ const handleSaveCustom = () => {
               <div class="p-4 rounded-2xl bg-base-200/50 border border-primary/20 flex items-start justify-between gap-4">
                 <div class="space-y-1">
                   <div class="flex items-center gap-2">
-                    <span class="font-bold text-sm text-primary">{{ t('cookies.cat_media_title') }}</span>
+                    <label :for="mediaToggleId" class="font-bold text-sm text-primary cursor-pointer">{{ t('cookies.cat_media_title') }}</label>
                     <span class="text-xs text-secondary font-semibold">(YouTube & Spotify)</span>
                   </div>
                   <p class="text-xs text-neutral-content/70">
@@ -168,6 +187,7 @@ const handleSaveCustom = () => {
                 </div>
                 <div class="pt-1">
                   <input
+                    :id="mediaToggleId"
                     v-model="mediaToggle"
                     type="checkbox"
                     class="toggle toggle-primary"

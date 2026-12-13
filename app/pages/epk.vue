@@ -277,16 +277,22 @@ const exportTechRiderAsTxt = () => {
     <!-- EPK WORKBENCH: INTEGRATED TABBED PANEL (Like IDE Editor) -->
     <!-- ================================================================= -->
     <div class="print:hidden rounded-2xl border-2 border-primary/30 bg-base-200 shadow-2xl overflow-hidden">
-      <!-- 1. Editor-Style Tab Header Bar (Docked directly on the panel, 0px gap) -->
-      <div class="bg-neutral/90 border-b border-primary/25 flex items-stretch select-none h-12 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <div class="flex items-stretch h-full">
+      <!-- 1. Editor-Style Tab Header Bar (3-col visible grid on mobile, VS Code IDE bar on desktop) -->
+      <div
+        role="tablist"
+        :aria-label="t('epk.page_title')"
+        class="bg-base-300/75 dark:bg-neutral/90 border-b border-primary/25 sm:flex sm:items-stretch select-none sm:h-12"
+      >
+        <div class="grid grid-cols-3 sm:flex sm:items-stretch sm:h-full">
           <!-- Tab 1: Presskit -->
           <button
             type="button"
-            class="group relative flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 h-full text-xs sm:text-sm font-heading cursor-pointer transition-all border-r border-base-100/30 whitespace-nowrap"
+            role="tab"
+            :aria-selected="activeTab === 'press'"
+            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
             :class="activeTab === 'press'
               ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-neutral/40 text-base-content/60 hover:text-base-content hover:bg-base-200/30'"
+              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
             @click="activeTab = 'press'"
           >
             <!-- Active bottom indicator line under the text -->
@@ -294,50 +300,57 @@ const exportTechRiderAsTxt = () => {
               v-if="activeTab === 'press'"
               class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
             />
-            <span class="text-sm sm:text-base text-primary/80 font-mono">{ }</span>
-            <span>{{ t('epk.tab_press') }}</span>
-            <span class="text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60">✕</span>
+            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">{ }</span>
+            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Press Kit' : 'Presskit' }}</span>
+            <span class="hidden sm:inline">{{ t('epk.tab_press') }}</span>
+            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
           </button>
 
           <!-- Tab 2: Rider -->
           <button
             type="button"
-            class="group relative flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 h-full text-xs sm:text-sm font-heading cursor-pointer transition-all border-r border-base-100/30 whitespace-nowrap"
+            role="tab"
+            :aria-selected="activeTab === 'rider'"
+            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
             :class="activeTab === 'rider'
               ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-neutral/40 text-base-content/60 hover:text-base-content hover:bg-base-200/30'"
+              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
             @click="activeTab = 'rider'"
           >
             <span
               v-if="activeTab === 'rider'"
               class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
             />
-            <span class="text-sm sm:text-base text-primary/80 font-mono">⚡</span>
-            <span>{{ t('epk.tab_rider') }}</span>
-            <span class="text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60">✕</span>
+            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">⚡</span>
+            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Rider & Stage' : 'Rider & Scen' }}</span>
+            <span class="hidden sm:inline">{{ t('epk.tab_rider') }}</span>
+            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
           </button>
 
           <!-- Tab 3: Hospitality -->
           <button
             type="button"
-            class="group relative flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 h-full text-xs sm:text-sm font-heading cursor-pointer transition-all border-r border-base-100/30 whitespace-nowrap"
+            role="tab"
+            :aria-selected="activeTab === 'hospitality'"
+            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all sm:border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
             :class="activeTab === 'hospitality'
               ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-neutral/40 text-base-content/60 hover:text-base-content hover:bg-base-200/30'"
+              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
             @click="activeTab = 'hospitality'"
           >
             <span
               v-if="activeTab === 'hospitality'"
               class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
             />
-            <span class="text-sm sm:text-base text-primary/80 font-mono">☕</span>
-            <span>{{ t('epk.tab_hospitality') }}</span>
-            <span class="text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60">✕</span>
+            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">☕</span>
+            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Hospitality' : 'Loge & Fika' }}</span>
+            <span class="hidden sm:inline">{{ t('epk.tab_hospitality') }}</span>
+            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
           </button>
         </div>
 
         <!-- Breadcrumb / Active status on the right (VS Code style) -->
-        <div class="flex-grow flex items-center justify-end px-4 text-[11px] font-mono text-base-content/40 hidden sm:flex">
+        <div class="flex-grow items-center justify-end px-4 text-[11px] font-mono text-base-content/50 hidden md:flex">
           <div class="flex items-center gap-2 bg-base-100/40 px-3 py-1 rounded border border-primary/10">
             <span class="text-secondary font-semibold">epk</span>
             <span class="text-base-content/30">&gt;</span>

@@ -174,7 +174,9 @@ onBeforeUnmount(() => {
     <!-- Hero Carousel Card (Last 5 Posts, Swipeable) -->
     <div
       v-else-if="currentPost"
-      class="relative stage-card rounded-3xl border border-primary/30 shadow-2xl overflow-hidden select-none touch-pan-y focus:outline-none"
+      role="region"
+      aria-roledescription="carousel"
+      class="relative stage-card rounded-3xl border border-primary/30 shadow-2xl overflow-hidden select-none touch-pan-y focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       tabindex="0"
       :aria-label="t('news.carousel_label')"
       @touchstart.passive="onTouchStart"
@@ -198,7 +200,9 @@ onBeforeUnmount(() => {
           <div
             v-for="(post, idx) in renderedSlides"
             :key="`${post.id}-${idx}`"
-            class="carousel-item w-full flex-shrink-0 grid items-stretch lg:h-[220px]"
+            :inert="idx !== activeIndex || idx >= posts.length"
+            :aria-hidden="idx !== activeIndex || idx >= posts.length ? 'true' : undefined"
+            class="carousel-item w-full flex-shrink-0 grid items-stretch lg:h-[180px]"
             :class="post.coverImageUrl ? 'lg:grid-cols-[320px_1fr] xl:grid-cols-[360px_1fr]' : ''"
           >
             <!-- Compact Image Side (only rendered when coverImageUrl exists) -->
@@ -223,7 +227,7 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Text Content Side -->
-            <div class="p-5 sm:p-6 flex flex-col justify-between gap-3 h-full">
+            <div class="p-5 sm:p-6 flex flex-col justify-center gap-2 h-full min-w-0">
               <div class="space-y-2 min-w-0">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                   <div class="flex flex-wrap items-center gap-2">
@@ -252,64 +256,64 @@ onBeforeUnmount(() => {
                   {{ getFirstLinePreview(post) }}
                 </p>
               </div>
-
-              <!-- Footer Controls: CTA + Swipe Prev/Next + Dots -->
-              <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-primary/15">
-                <NuxtLink
-                  :to="localePath(`/news#post-${post.id}`)"
-                  class="group btn btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shadow-md shadow-primary/20"
-                >
-                  <span>{{ t('news.read_more') }}</span>
-                  <SectionArrow />
-                </NuxtLink>
-
-                <div v-if="posts.length > 1" class="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    class="btn btn-circle btn-xs sm:btn-sm no-animation btn-outline border-primary/40 hover:btn-primary cursor-pointer"
-                    :aria-label="t('news.prev')"
-                    @click.stop="prevSlide"
-                  >
-                    ←
-                  </button>
-
-                  <div class="flex items-center gap-1.5" role="tablist" :aria-label="t('news.carousel_label')">
-                    <button
-                      v-for="(dotPost, dotIdx) in posts"
-                      :key="dotPost.id"
-                      type="button"
-                      role="tab"
-                      :aria-selected="dotIdx === activeIndex"
-                      :aria-label="`${dotIdx + 1}: ${getNewsTitle(dotPost, locale)}`"
-                      class="h-2.5 rounded-full transition-all cursor-pointer"
-                      :class="dotIdx === activeIndex ? 'w-7 bg-primary' : 'w-2.5 bg-base-content/25 hover:bg-primary/60'"
-                      @click.stop="goToSlide(dotIdx)"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    class="btn btn-circle btn-xs sm:btn-sm no-animation btn-outline border-primary/40 hover:btn-primary cursor-pointer"
-                    :aria-label="t('news.next')"
-                    @click.stop="nextSlide"
-                  >
-                    →
-                  </button>
-
-                  <button
-                    type="button"
-                    class="tooltip tooltip-left btn btn-circle btn-xs sm:btn-sm no-animation btn-ghost text-base-content/70 hover:text-primary cursor-pointer"
-                    :aria-pressed="isAutoPaused"
-                    :aria-label="locale === 'en' ? (isAutoPaused ? 'Resume news rotation' : 'Pause news rotation') : (isAutoPaused ? 'Återuppta nyhetskarusell' : 'Pausa nyhetskarusell')"
-                    :data-tip="locale === 'en' ? (isAutoPaused ? 'Resume auto-rotate' : 'Pause auto-rotate') : (isAutoPaused ? 'Starta automatisk växling' : 'Pausa automatisk växling')"
-                    @click.stop="isAutoPaused = !isAutoPaused"
-                  >
-                    {{ isAutoPaused ? '▶' : '⏸' }}
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Single Accessible Footer Controls Bar (never duplicated across cloned slides & preserves focus) -->
+      <div class="px-5 sm:px-6 py-3.5 border-t border-primary/15 bg-base-200/40 flex flex-wrap items-center justify-between gap-3">
+        <NuxtLink
+          :to="localePath(`/news#post-${currentPost.id}`)"
+          class="group btn btn-primary btn-sm rounded-full font-bold px-4 inline-flex items-center gap-1.5 shadow-md shadow-primary/20"
+        >
+          <span>{{ t('news.read_more') }}</span>
+          <SectionArrow />
+        </NuxtLink>
+
+        <div v-if="posts.length > 1" class="flex items-center gap-2.5">
+          <button
+            type="button"
+            class="btn btn-circle btn-xs sm:btn-sm no-animation btn-outline border-primary/40 hover:btn-primary cursor-pointer"
+            :aria-label="t('news.prev')"
+            @click.stop="prevSlide"
+          >
+            ←
+          </button>
+
+          <div class="flex items-center gap-1.5" role="tablist" :aria-label="t('news.carousel_label')">
+            <button
+              v-for="(dotPost, dotIdx) in posts"
+              :key="dotPost.id"
+              type="button"
+              role="tab"
+              :aria-selected="dotIdx === activeIndex"
+              :aria-label="`${dotIdx + 1}: ${getNewsTitle(dotPost, locale)}`"
+              class="h-2.5 rounded-full transition-all cursor-pointer"
+              :class="dotIdx === activeIndex ? 'w-7 bg-primary' : 'w-2.5 bg-base-content/25 hover:bg-primary/60'"
+              @click.stop="goToSlide(dotIdx)"
+            />
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-circle btn-xs sm:btn-sm no-animation btn-outline border-primary/40 hover:btn-primary cursor-pointer"
+            :aria-label="t('news.next')"
+            @click.stop="nextSlide"
+          >
+            →
+          </button>
+
+          <button
+            type="button"
+            class="tooltip tooltip-left btn btn-circle btn-xs sm:btn-sm no-animation btn-ghost text-base-content/70 hover:text-primary cursor-pointer"
+            :aria-pressed="isAutoPaused"
+            :aria-label="locale === 'en' ? (isAutoPaused ? 'Resume news rotation' : 'Pause news rotation') : (isAutoPaused ? 'Återuppta nyhetskarusell' : 'Pausa nyhetskarusell')"
+            :data-tip="locale === 'en' ? (isAutoPaused ? 'Resume auto-rotate' : 'Pause auto-rotate') : (isAutoPaused ? 'Starta automatisk växling' : 'Pausa automatisk växling')"
+            @click.stop="isAutoPaused = !isAutoPaused"
+          >
+            {{ isAutoPaused ? '▶' : '⏸' }}
+          </button>
         </div>
       </div>
     </div>

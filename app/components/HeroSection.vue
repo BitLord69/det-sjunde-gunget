@@ -103,7 +103,7 @@ const handleLogoClick = () => {
 
           <!-- Interactive Badge & Harmonica Hint -->
           <div
-            class="absolute bottom-2 left-1/2 -translate-x-1/2 border px-4 py-1.5 rounded-full text-xs font-mono shadow-lg tracking-wider whitespace-nowrap transition-all duration-300 flex items-center gap-1.5"
+            class="absolute bottom-2 left-1/2 -translate-x-1/2 border px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-mono shadow-lg tracking-wider w-max max-w-[calc(100vw-2rem)] sm:max-w-none text-center whitespace-normal sm:whitespace-nowrap transition-all duration-300 flex items-center justify-center gap-1.5"
             :class="
               isPlayingHarp
                 ? 'bg-primary text-neutral border-amber-300 font-black ring-4 ring-primary/40 scale-110 shadow-primary/50'

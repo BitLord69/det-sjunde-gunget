@@ -26,7 +26,7 @@ const localePath = useLocalePath()
 </script>
 
 <template>
-  <div class="mt-8 space-y-4">
+  <div id="title-strips" class="mt-8 space-y-4 scroll-mt-24">
     <!-- Section Title & Filter Tabs -->
     <div class="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-primary/20 pb-3">
       <div>

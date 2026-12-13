@@ -35,6 +35,42 @@ export default defineConfig({
         viewport: { width: 1280, height: 900 },
       },
     },
+    // Responsivitetstestning (viewport-matris & brytpunkter)
+    {
+      name: 'responsive',
+      testDir: './tests/e2e/responsive',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
+    // Tillgänglighetstestning (WCAG 2.2 AA & axe-core)
+    {
+      name: 'a11y',
+      testDir: './tests/e2e/accessibility',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
+    // Besökarresor (förstagångsbesökare, musikfan, eventarrangör)
+    {
+      name: 'journeys',
+      testDir: './tests/e2e/journeys',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
+    // Visuell regression (godkända skärmdumpsbaslinjer)
+    {
+      name: 'visual',
+      testDir: './tests/e2e/visual',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
     // Autentiserings-setup för Admin
     {
       name: 'admin-setup',

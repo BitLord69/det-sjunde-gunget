@@ -41,6 +41,14 @@ const activeSongId = ref<string>('')
 const showChords = ref(true)
 const showEnglish = ref(false)
 const searchQuery = ref('')
+const isMobileMenuOpen = useState('mobile-menu-open', () => false)
+
+const scrollToIndex = () => {
+  const el = document.getElementById('lyrics-index')
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
 
 // Initialize active song from route hash or first song with lyrics
 onMounted(() => {
@@ -241,7 +249,7 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
       <!-- MAIN SONGBOOK LAYOUT (Index on left, Song Sheet on right) -->
       <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
         <!-- LEFT: Spiral Song Index Sidebar -->
-        <div class="stage-card p-5 rounded-3xl border border-primary/30 space-y-4 shadow-xl lg:sticky lg:top-24">
+        <div id="lyrics-index" class="stage-card p-5 rounded-3xl border border-primary/30 space-y-4 shadow-xl lg:sticky lg:top-24 scroll-mt-24">
           <div class="flex flex-wrap items-center justify-between gap-y-1 border-b border-primary/20 pb-3">
             <span class="font-heading text-lg text-primary font-bold">{{ t('lyrics.index_title') }}</span>
             <span class="badge badge-primary font-mono text-xs font-bold">{{ t('lyrics.songs_count', { count: filteredSongs.length }) }}</span>
@@ -447,6 +455,59 @@ v-if="block.label" class="text-[11px] font-mono font-black uppercase tracking-wi
         </div>
       </div>
     </div>
+
+    <!-- Contextual Mobile Dock (Option A + Menu) -->
+    <nav
+      :aria-label="locale === 'en' ? 'Songbook controls' : 'Sångbokskontroller'"
+      class="dock dock-sm fixed inset-x-0 bottom-0 z-50 border-t border-primary/25 bg-base-100/95 backdrop-blur-md text-base-content/80 lg:hidden shadow-2xl"
+    >
+      <button type="button" class="hover:text-primary cursor-pointer" @click="scrollToIndex">
+        <span class="text-base leading-none" aria-hidden="true">📑</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Songs' : 'Låtar' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="isPlayingActiveSong ? 'dock-active text-primary!' : ''"
+        :aria-pressed="isPlayingActiveSong"
+        @click="togglePlayActiveSong"
+      >
+        <span class="text-base leading-none" aria-hidden="true">{{ isPlayingActiveSong ? '⏸' : '▶' }}</span>
+        <span class="dock-label font-bold">
+          {{ isPlayingActiveSong ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Play' : 'Spela') }}
+        </span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="showChords ? 'dock-active text-primary!' : ''"
+        :aria-pressed="showChords"
+        @click="showChords = !showChords"
+      >
+        <span class="text-base leading-none" aria-hidden="true">🎸</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Chords' : 'Ackord' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="showEnglish ? 'dock-active text-primary!' : ''"
+        :aria-pressed="showEnglish"
+        @click="showEnglish = !showEnglish"
+      >
+        <span class="text-base leading-none" aria-hidden="true">{{ showEnglish ? '🇸🇪' : '🇬🇧' }}</span>
+        <span class="dock-label font-bold">{{ showEnglish ? 'SV' : 'EN' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="isMobileMenuOpen ? 'dock-active text-primary!' : ''"
+        :aria-expanded="isMobileMenuOpen"
+        @click="isMobileMenuOpen = !isMobileMenuOpen"
+      >
+        <span class="text-base leading-none" aria-hidden="true">☰</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Menu' : 'Meny' }}</span>
+      </button>
+    </nav>
   </div>
 </template>
 

@@ -34,7 +34,13 @@ const heading = ref<HTMLElement>()
 const bodyRef = ref<HTMLElement>()
 const backRef = ref<HTMLButtonElement>()
 const search = ref('')
+const usageFilter = ref<'all' | 'indexed' | 'unindexed'>('all')
 const sort = ref<'newest' | 'oldest' | 'name'>('newest')
+const usageFilterOptions = [
+  { value: 'all', label: 'Alla bilder' },
+  { value: 'indexed', label: 'Med registerträff' },
+  { value: 'unindexed', label: 'Utan registerträff' },
+] as const
 const page = ref(1)
 const items = shallowRef<LibraryItem[]>([])
 const hasMore = ref(false)
@@ -147,6 +153,7 @@ function loadPage(nextPage = 1, delay = 0) {
         query: {
           q: search.value.trim(),
           type: 'image',
+          usage: usageFilter.value,
           status: 'selectable',
           sort: sort.value,
           page: nextPage,
@@ -201,6 +208,7 @@ watch(() => props.modelValue, async (open) => {
   if (!import.meta.client) return
   if (open) {
     search.value = ''
+    usageFilter.value = 'all'
     sort.value = 'newest'
     await nextTick()
     if (dialog.value && !dialog.value.open) {
@@ -220,7 +228,7 @@ watch(search, () => {
   if (props.modelValue) loadPage(1, 250)
 })
 
-watch(sort, () => {
+watch([sort, usageFilter], () => {
   if (props.modelValue) loadPage(1, 0)
 })
 
@@ -242,7 +250,7 @@ onBeforeUnmount(() => {
     @click.self="close"
   >
     <div class="picker-shell" :class="{ inspecting: mobileDetail }">
-      <header class="picker-header">
+      <div class="picker-header">
         <div>
           <h2 ref="heading" tabindex="-1" class="font-heading text-xl sm:text-2xl text-primary font-bold">
             {{ title }}
@@ -254,7 +262,7 @@ onBeforeUnmount(() => {
         <button type="button" class="picker-btn" @click="close">
           Stäng ×
         </button>
-      </header>
+      </div>
 
       <div ref="bodyRef" class="picker-body">
         <section aria-label="Sökbara bilder" class="picker-catalogue">
@@ -273,6 +281,19 @@ onBeforeUnmount(() => {
             </select>
           </div>
 
+          <div class="picker-filters" role="group" aria-label="Filtrera på registerträffar">
+            <button
+              v-for="opt in usageFilterOptions"
+              :key="opt.value"
+              type="button"
+              class="picker-chip"
+              :aria-pressed="usageFilter === opt.value"
+              @click="usageFilter = opt.value"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+
           <div role="status" class="text-xs text-base-content/80 my-2">
             <template v-if="loading">Hämtar bilder…</template>
             <template v-else-if="listError">
@@ -280,14 +301,24 @@ onBeforeUnmount(() => {
               <button type="button" class="picker-btn ml-2" @click="loadPage(page, 0)">Försök igen</button>
             </template>
             <template v-else-if="!items.length">
-              {{ search.trim() ? 'Inga verifierade bilder matchade sökningen.' : 'Inga valbara bilder hittades.' }}
+              {{ search.trim() || usageFilter !== 'all' ? 'Inga verifierade bilder matchade sökningen eller filtret.' : 'Inga valbara bilder hittades.' }}
             </template>
             <template v-else>
               Välj en bild för att se användning och förhandsvisa i full storlek.
             </template>
           </div>
 
-          <div class="picker-tiles">
+          <div v-if="loading && !items.length" class="picker-tiles" aria-hidden="true">
+            <div v-for="n in 6" :key="n" class="picker-skeleton">
+              <div class="skeleton picker-skeleton-thumb motion-reduce:animate-none" />
+              <div class="p-2.5 space-y-1.5">
+                <div class="skeleton h-3 w-4/5 bg-base-300 motion-reduce:animate-none" />
+                <div class="skeleton h-2.5 w-3/5 bg-base-300 motion-reduce:animate-none" />
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="picker-tiles">
             <button
               v-for="item in items"
               :key="item.id"
@@ -299,19 +330,28 @@ onBeforeUnmount(() => {
               <AdminLibraryPreview :item="item" />
               <span class="block px-2.5 pt-2 pb-2.5">
                 <strong class="block text-xs leading-snug">{{ item.name }}</strong>
-                <small class="block text-[11px] opacity-80">{{ tileSummary(item) }}</small>
+                <small class="inline-flex items-center gap-1.5 text-[11px] opacity-85">
+                  <span
+                    class="status status-xs shrink-0"
+                    :class="props.currentUrl && item.previewUrl === props.currentUrl ? 'status-info' : 'status-success'"
+                    aria-hidden="true"
+                  />
+                  <span>{{ tileSummary(item) }}</span>
+                </small>
               </span>
             </button>
           </div>
 
-          <nav v-if="page > 1 || hasMore" aria-label="Bildsidor" class="flex items-center justify-between gap-2 flex-wrap mt-4">
-            <button type="button" class="picker-btn" :disabled="page === 1 || loading" @click="loadPage(page - 1, 0)">
-              ← Föregående
-            </button>
-            <span class="text-xs font-mono">Sida {{ page }}</span>
-            <button type="button" class="picker-btn" :disabled="!hasMore || loading" @click="loadPage(page + 1, 0)">
-              Nästa →
-            </button>
+          <nav v-if="page > 1 || hasMore" aria-label="Bildsidor" class="flex justify-center mt-4">
+            <div class="join">
+              <button type="button" class="picker-btn join-item" :disabled="page === 1 || loading" @click="loadPage(page - 1, 0)">
+                ← Föregående
+              </button>
+              <span class="picker-page-indicator join-item" aria-current="page">Sida {{ page }}</span>
+              <button type="button" class="picker-btn join-item" :disabled="!hasMore || loading" @click="loadPage(page + 1, 0)">
+                Nästa →
+              </button>
+            </div>
           </nav>
         </section>
 
@@ -334,8 +374,9 @@ onBeforeUnmount(() => {
                 Originalfil: {{ selectedItem.originalName }}
               </small>
               <small class="block text-xs opacity-85">{{ formatMeta(selectedItem) }}</small>
-              <small class="block text-xs opacity-80">
-                Registrerad {{ new Date(selectedItem.createdAt).toLocaleDateString('sv-SE') }}
+              <small class="inline-flex items-center gap-1.5 text-xs opacity-85">
+                <span class="status status-xs status-success shrink-0" aria-hidden="true" />
+                <span>Verifierad · Registrerad {{ new Date(selectedItem.createdAt).toLocaleDateString('sv-SE') }}</span>
               </small>
             </div>
 
@@ -444,6 +485,62 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(10em, 1fr) auto;
   gap: .5rem;
+}
+.picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .55rem;
+}
+.picker-chip {
+  min-height: 40px;
+  padding: .3rem .75rem;
+  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+}
+.picker-chip[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  border-color: var(--color-primary);
+  font-weight: 700;
+}
+.picker-skeleton {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  background: var(--color-base-200);
+  border-radius: .6rem;
+  overflow: hidden;
+}
+.picker-skeleton-thumb {
+  aspect-ratio: 3 / 2;
+  width: 100%;
+  border-radius: 0;
+  background-color: var(--color-base-300);
+}
+.picker-page-indicator {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem .85rem;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  border: 1px solid var(--color-primary);
+  font-size: .78rem;
+  font-weight: 700;
+}
+.picker .join .join-item {
+  border-radius: 0;
+}
+.picker .join .join-item:first-child {
+  border-top-left-radius: .6rem;
+  border-bottom-left-radius: .6rem;
+}
+.picker .join .join-item:last-child {
+  border-top-right-radius: .6rem;
+  border-bottom-right-radius: .6rem;
 }
 .picker :is(input, select, button.picker-btn, button.picker-tile, button.picker-confirm) {
   min-height: 44px;

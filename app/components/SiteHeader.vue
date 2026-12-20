@@ -7,8 +7,8 @@ const toggleColorMode = () => {
   colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
 }
 
-// Mobile Menu Drawer state
-const isMobileMenuOpen = ref(false)
+// Mobile Menu Drawer state (shared with mobile dock Meny button)
+const isMobileMenuOpen = useState('mobile-menu-open', () => false)
 
 // Reading glasses mode
 const isGlassesMode = ref(false)

@@ -70,14 +70,50 @@ const verification: Record<string, string> = {
   VERIFIED: 'Verifierad', UNVERIFIED: 'Ej verifierad', MISSING: 'Saknas',
   ERROR: 'Kontroll misslyckades', MISMATCH: 'Avvikelse',
 }
-const filter = computed({
-  get: () => [filters.type, filters.usage, filters.status].find(v => v !== 'all') || 'all',
+const typeOptions = [
+  { value: 'all', label: 'Alla' },
+  { value: 'image', label: 'Bilder' },
+  { value: 'audio', label: 'Ljud' },
+  { value: 'video', label: 'Video' },
+  { value: 'document', label: 'Dokument' },
+  { value: 'other', label: 'Övrigt' },
+] as const
+
+const registryOptions = [
+  { value: 'all', label: 'Alla', dot: '' },
+  { value: 'indexed', label: 'Med träff', dot: 'status-success' },
+  { value: 'unindexed', label: 'Utan träff', dot: 'status-neutral' },
+  { value: 'protected', label: 'Skyddade', dot: 'status-warning' },
+  { value: 'review', label: 'Kontroll', dot: 'status-error' },
+  { value: 'pending', label: 'Väntar', dot: 'status-info' },
+  { value: 'verified', label: 'Verifierade', dot: 'status-success' },
+] as const
+
+const registryFilter = computed({
+  get: () => {
+    if (filters.usage !== 'all') return filters.usage
+    if (filters.status !== 'all') return filters.status
+    return 'all'
+  },
   set: (value: string) => {
-    filters.type = ['image', 'audio', 'video', 'document', 'other'].includes(value) ? value : 'all'
     filters.usage = ['indexed', 'unindexed'].includes(value) ? value : 'all'
     filters.status = ['protected', 'pending', 'review', 'verified'].includes(value) ? value : 'all'
   },
 })
+
+const hasActiveFilter = computed(() =>
+  Boolean(filters.q.trim()) || filters.type !== 'all' || filters.usage !== 'all' || filters.status !== 'all',
+)
+
+function statusTone(item: LibraryItem) {
+  if (item.isProtected) return 'status-warning'
+  if (item.classification === 'EXTERNAL_PROVIDER') return 'status-info'
+  if (item.lifecycleStatus === 'PENDING_UPLOAD' || item.lifecycleStatus === 'UPLOADED_UNVERIFIED') return 'status-info'
+  if (!item.ownershipConfirmed || item.lifecycleStatus === 'REQUIRES_REVIEW') return 'status-error'
+  if (['MISSING', 'ERROR', 'MISMATCH'].includes(item.verificationStatus)) return 'status-error'
+  if (item.verificationStatus === 'VERIFIED') return 'status-success'
+  return 'status-neutral'
+}
 
 function summary(item: LibraryItem) {
   if (item.isProtected) return 'Skyddad'
@@ -151,29 +187,40 @@ onMounted(() => {
         <section aria-label="Filer" class="catalogue">
           <div class="tools">
             <input v-model="filters.q" type="search" maxlength="100" placeholder="Sök efter en fil…" aria-label="Sök efter en fil">
-            <select v-model="filter" aria-label="Filtrera filer">
-              <option value="all">Alla filer</option>
-              <optgroup label="Filtyp">
-                <option value="image">Bilder</option>
-                <option value="audio">Ljud</option>
-                <option value="video">Video</option>
-                <option value="document">Dokument</option>
-                <option value="other">Övrigt</option>
-              </optgroup>
-              <optgroup label="Registret">
-                <option value="indexed">Med registerträff</option>
-                <option value="unindexed">Utan registerträff</option>
-                <option value="protected">Skyddade</option>
-                <option value="review">Behöver kontrolleras</option>
-                <option value="pending">Väntar på verifiering</option>
-                <option value="verified">Verifierade</option>
-              </optgroup>
-            </select>
             <select v-model="filters.sort" aria-label="Sortering">
               <option value="newest">Senaste först</option>
               <option value="oldest">Äldsta först</option>
               <option value="name">Namn A–Ö</option>
             </select>
+          </div>
+          <div class="filter-bars" aria-label="Snabbfilter">
+            <div class="filter-group" role="group" aria-label="Filtyp">
+              <span class="filter-label">Typ:</span>
+              <button
+                v-for="opt in typeOptions"
+                :key="opt.value"
+                type="button"
+                class="filter-chip"
+                :aria-pressed="filters.type === opt.value"
+                @click="filters.type = opt.value"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
+            <div class="filter-group" role="group" aria-label="Registerstatus">
+              <span class="filter-label">Register:</span>
+              <button
+                v-for="opt in registryOptions"
+                :key="opt.value"
+                type="button"
+                class="filter-chip"
+                :aria-pressed="registryFilter === opt.value"
+                @click="registryFilter = opt.value"
+              >
+                <span v-if="opt.dot" class="status status-xs" :class="opt.dot" aria-hidden="true" />
+                {{ opt.label }}
+              </button>
+            </div>
           </div>
           <div role="status" class="my-3">
             <template v-if="loading">Hämtar filer…</template>
@@ -181,11 +228,20 @@ onMounted(() => {
               {{ error }} <button type="button" @click="load(page)">Försök igen</button>
             </template>
             <template v-else-if="!items.length">
-              {{ filters.q || filter !== 'all' ? 'Inga träffar. Prova ett annat sökord eller filter.' : 'Inga filer på den här sidan.' }}
+              {{ hasActiveFilter ? 'Inga träffar. Prova ett annat sökord eller filter.' : 'Inga filer på den här sidan.' }}
             </template>
             <small v-else>Registerträffar är en ledtråd. Öppna filen för att se var den används.</small>
           </div>
-          <div class="tiles">
+          <div v-if="loading && !items.length" class="tiles" aria-hidden="true">
+            <div v-for="n in 6" :key="n" class="tile-skeleton">
+              <div class="skeleton tile-skeleton-thumb motion-reduce:animate-none" />
+              <div class="tile-skeleton-body">
+                <div class="skeleton tile-skeleton-line wide motion-reduce:animate-none" />
+                <div class="skeleton tile-skeleton-line narrow motion-reduce:animate-none" />
+              </div>
+            </div>
+          </div>
+          <div v-else class="tiles">
             <button
               v-for="item in items" :key="item.id" type="button" class="tile"
               :aria-pressed="selected === item.id" aria-controls="media-detail"
@@ -194,14 +250,19 @@ onMounted(() => {
               <AdminLibraryPreview :item="item" />
               <span class="block px-3 pt-2 pb-3">
                 <strong class="block">{{ item.name }}</strong>
-                <small>{{ summary(item) }}</small>
+                <small class="status-text">
+                  <span class="status status-xs shrink-0" :class="statusTone(item)" aria-hidden="true" />
+                  <span>{{ summary(item) }}</span>
+                </small>
               </span>
             </button>
           </div>
-          <nav v-if="page > 1 || hasMore" aria-label="Filsidor" class="flex items-center justify-between gap-2 flex-wrap mt-5">
-            <button type="button" :disabled="page === 1 || loading" @click="changePage(page - 1)">← Föregående</button>
-            Sida {{ page }}
-            <button type="button" :disabled="!hasMore || loading" @click="changePage(page + 1)">Nästa →</button>
+          <nav v-if="page > 1 || hasMore" aria-label="Filsidor" class="pagination-wrap mt-5">
+            <div class="join">
+              <button type="button" class="join-item" :disabled="page === 1 || loading" @click="changePage(page - 1)">← Föregående</button>
+              <span class="join-item page-indicator" aria-current="page">Sida {{ page }}</span>
+              <button type="button" class="join-item" :disabled="!hasMore || loading" @click="changePage(page + 1)">Nästa →</button>
+            </div>
           </nav>
         </section>
 
@@ -253,8 +314,14 @@ onMounted(() => {
               </form>
             </div>
             <small>{{ metadata(asset) }}</small>
-            <small>Registrerad {{ new Date(asset.createdAt).toLocaleDateString('sv-SE') }} · {{ verification[asset.verificationStatus] }}</small>
-            <strong v-if="asset.isProtected || !asset.ownershipConfirmed">{{ summary(asset) }}</strong>
+            <small class="status-text">
+              <span class="status status-sm shrink-0" :class="statusTone(asset)" aria-hidden="true" />
+              <span>Registrerad {{ new Date(asset.createdAt).toLocaleDateString('sv-SE') }} · {{ verification[asset.verificationStatus] }}</span>
+            </small>
+            <strong v-if="asset.isProtected || !asset.ownershipConfirmed" class="status-text">
+              <span class="status status-sm shrink-0" :class="statusTone(asset)" aria-hidden="true" />
+              <span>{{ summary(asset) }}</span>
+            </strong>
             <AdminArchiveReview v-if="asset.archiveSource" :key="asset.id" :item="asset"
               :unused="!!usage && usage.id === asset.id && !usage.needsReview && !usage.locations.length"
               @removed="changePage(items.length === 1 && page > 1 ? page - 1 : page)" />
@@ -325,8 +392,38 @@ onMounted(() => {
 .library :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
 .layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,32%); gap: 1.4rem; align-items: start; }
 .tools, .tiles { display: grid; gap: .85rem; grid-template-columns: repeat(3,minmax(0,1fr)); }
-.tools { grid-template-columns: minmax(10em,1fr) auto auto; gap: .5rem; }
+.tools { grid-template-columns: minmax(10em,1fr) auto; gap: .5rem; }
 .tools input { font-size: max(1em,16px); }
+.filter-bars { display: flex; flex-direction: column; gap: .45rem; margin-top: .65rem; }
+.filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.filter-label { font-size: .78em; font-family: ui-monospace, monospace; text-transform: uppercase; letter-spacing: .04em; color: var(--color-secondary); font-weight: 700; margin-right: .15rem; }
+.library button.filter-chip {
+  min-height: 44px; padding: .35em .75em; border-radius: 999px; font-size: .84em; font-weight: 600;
+  display: inline-flex; align-items: center; gap: .35rem;
+}
+.library button.filter-chip[aria-pressed=true] {
+  background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); font-weight: 700;
+}
+.status-text { display: inline-flex; align-items: center; gap: .4rem; }
+.tile-skeleton {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  background: var(--color-base-200); border-radius: .6rem; overflow: hidden;
+}
+.tile-skeleton-thumb { aspect-ratio: 3 / 2; width: 100%; border-radius: 0; background-color: var(--color-base-300); }
+.tile-skeleton-body { padding: .65rem .75rem .75rem; display: grid; gap: .4rem; }
+.tile-skeleton-line { height: .75rem; border-radius: .35rem; background-color: var(--color-base-300); }
+.tile-skeleton-line.wide { width: 78%; }
+.tile-skeleton-line.narrow { width: 52%; height: .6rem; }
+.pagination-wrap { display: flex; justify-content: center; }
+.pagination-wrap .join { flex-wrap: wrap; justify-content: center; }
+.pagination-wrap .page-indicator {
+  display: inline-flex; align-items: center; min-height: 44px; padding: .55em .95em;
+  background: var(--color-primary); color: var(--color-primary-content); font-weight: 700;
+  border: 1px solid var(--color-primary);
+}
+.library .join .join-item { border-radius: 0; }
+.library .join .join-item:first-child { border-top-left-radius: .6rem; border-bottom-left-radius: .6rem; }
+.library .join .join-item:last-child { border-top-right-radius: .6rem; border-bottom-right-radius: .6rem; }
 .library button.tile { padding: 0; overflow: hidden; align-self: stretch; text-align: left; display: flex; flex-direction: column; align-items: stretch; box-shadow: 0 3px 6px #12090019; }
 .library button.tile[aria-pressed=true] { box-shadow: 0 0 0 2px var(--color-primary); }
 .library .tile[aria-pressed=true] small { color: color-mix(in srgb, var(--color-primary) 70%, var(--color-base-content)); font-weight: bold; opacity: 1; }

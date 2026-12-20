@@ -272,6 +272,18 @@ const formattedEmbedUrl = computed(() => {
 const { trackEvent } = usePublicAnalytics()
 const playerViewTab = ref<'equalizer' | 'lyrics'>('equalizer')
 const prompterContainer = ref<HTMLElement | null>(null)
+const isMobileMenuOpen = useState('mobile-menu-open', () => false)
+
+const toggleMobileLyricsDock = () => {
+  playerDisplayMode.value = 'vinyl'
+  playerViewTab.value = playerViewTab.value === 'lyrics' ? 'equalizer' : 'lyrics'
+  if (playerViewTab.value === 'lyrics') {
+    nextTick(() => {
+      const el = document.querySelector('[data-testid="jukebox-cabinet"]')
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+}
 
 watch(playerViewTab, (tab) => {
   if (tab === 'lyrics' && currentSong.value) {
@@ -981,6 +993,53 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
       <!-- AUTHENTIC GAFFER-TAPED STAGE SETLIST & REPERTOIRE (Lazy-loaded component) -->
       <LazyStageFloorSetlist :grouped-setlist="groupedSetlist" />
     </div>
+
+    <!-- Contextual Mobile Dock (Option A + Menu) -->
+    <nav
+      :aria-label="locale === 'en' ? 'Jukebox controls' : 'Jukeboxkontroller'"
+      class="dock dock-sm fixed inset-x-0 bottom-0 z-50 border-t border-primary/25 bg-base-100/95 backdrop-blur-md text-base-content/80 lg:hidden shadow-2xl"
+    >
+      <button type="button" class="hover:text-primary cursor-pointer" @click="prevTrack">
+        <span class="text-base leading-none" aria-hidden="true">⏮</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Prev' : 'Föreg.' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="isAudioPlaying ? 'dock-active text-primary!' : ''"
+        :aria-pressed="isAudioPlaying"
+        @click="togglePlay()"
+      >
+        <span class="text-base leading-none" aria-hidden="true">{{ isAudioPlaying ? '⏸' : '▶' }}</span>
+        <span class="dock-label font-bold">
+          {{ isAudioPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Play' : 'Spela') }}
+        </span>
+      </button>
+      <button type="button" class="hover:text-primary cursor-pointer" @click="nextTrack">
+        <span class="text-base leading-none" aria-hidden="true">⏭</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Next' : 'Nästa' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="playerViewTab === 'lyrics' ? 'dock-active text-primary!' : ''"
+        :aria-pressed="playerViewTab === 'lyrics'"
+        @click="toggleMobileLyricsDock"
+      >
+        <span class="text-base leading-none" aria-hidden="true">📜</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Lyrics' : 'Text' }}</span>
+      </button>
+      <button
+        type="button"
+        class="hover:text-primary cursor-pointer"
+        :class="isMobileMenuOpen ? 'dock-active text-primary!' : ''"
+        :aria-expanded="isMobileMenuOpen"
+        @click="isMobileMenuOpen = !isMobileMenuOpen"
+      >
+        <span class="text-base leading-none" aria-hidden="true">☰</span>
+        <span class="dock-label font-bold">{{ locale === 'en' ? 'Menu' : 'Meny' }}</span>
+      </button>
+    </nav>
   </div>
 </template>
 

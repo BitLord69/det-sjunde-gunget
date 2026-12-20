@@ -15,8 +15,15 @@ const plan = shallowRef<Plan>()
 const mode = ref<Scope>('here')
 const keys = ref<string[]>([])
 const view = ref(0)
+const compareMode = ref<'side-by-side' | 'diff'>('side-by-side')
 const loaded = ref(0)
 const broken = ref(false)
+const stepIndex = computed(() => {
+  if (step.value === 'choose') return 0
+  if (step.value === 'scope') return 1
+  if (step.value === 'preview') return 2
+  return 3
+})
 const items = shallowRef<LibraryItem[]>([])
 const page = ref(1)
 const more = ref(false)
@@ -106,6 +113,7 @@ async function preview(targetId?: string) {
       move('scope')
     } else {
       view.value = 0
+      compareMode.value = 'side-by-side'
       loaded.value = 0
       broken.value = false
       move('preview')
@@ -146,26 +154,51 @@ onBeforeRouteLeave(() => !busy.value)
       <h2 id="replacement-title" ref="heading" tabindex="-1" class="font-heading font-bold text-primary">{{ titles[step] }}</h2>
       <button v-if="!['done','uncertain','conflict'].includes(step)" type="button" :disabled="busy" @click="close">Avbryt</button>
     </div>
+    <ul class="steps w-full my-3 text-xs" aria-label="Steg i bildbytet">
+      <li class="step" :class="{ 'step-primary': stepIndex >= 0 }">Välj bild</li>
+      <li class="step" :class="{ 'step-primary': stepIndex >= 1 }">Välj platser</li>
+      <li class="step" :class="{ 'step-primary': stepIndex >= 2 }">Granska</li>
+      <li
+        class="step"
+        :class="{
+          'step-primary': step === 'done',
+          'step-warning': step === 'uncertain',
+          'step-error': step === 'conflict',
+        }"
+      >
+        {{ step === 'conflict' ? 'Konflikt' : step === 'uncertain' ? 'Kontrollera' : 'Klart' }}
+      </li>
+    </ul>
     <div v-if="warning" role="alert" class="notice">{{ warning }}</div>
     <div v-if="busy" role="status">{{ step === 'preview' ? 'Sparar bildbytet…' : 'Hämtar uppgifter…' }}</div>
     <fieldset :disabled="busy" class="min-w-0">
       <template v-if="step === 'choose'">
         <p>Byter ut ”{{ source.name }}”. Välj en verifierad bild ur biblioteket.</p>
-        <form class="row" @submit.prevent="list()">
-          <input v-model="search" type="search" class="grow" aria-label="Sök ersättningsbild" placeholder="Sök efter en bild…" maxlength="100">
-          <button type="submit">Sök</button>
+        <form class="join w-full my-3" @submit.prevent="list()">
+          <input v-model="search" type="search" class="join-item grow" aria-label="Sök ersättningsbild" placeholder="Sök efter en bild…" maxlength="100">
+          <button type="submit" class="join-item">Sök</button>
         </form>
-        <div class="candidates">
+        <div v-if="busy && !items.length" class="candidates" aria-hidden="true">
+          <div v-for="n in 6" :key="n" class="candidate-skeleton">
+            <div class="skeleton candidate-skeleton-thumb motion-reduce:animate-none" />
+            <div class="p-2.5">
+              <div class="skeleton h-3 w-3/4 bg-base-300 motion-reduce:animate-none" />
+            </div>
+          </div>
+        </div>
+        <div v-else class="candidates">
           <button v-for="item in items" :key="item.id" type="button" @click="preview(item.id)">
             <AdminLibraryPreview :item="item" />
             <strong>{{ item.name }}</strong>
           </button>
         </div>
         <p v-if="!busy && !items.length && !warning">Inga valbara bilder på den här sidan.</p>
-        <div v-if="more || page > 1" class="row">
-          <button type="button" :disabled="page === 1" @click="list(page - 1)">Föregående</button>
-          Sida {{ page }}
-          <button type="button" :disabled="!more" @click="list(page + 1)">Nästa</button>
+        <div v-if="more || page > 1" class="flex justify-center my-4">
+          <div class="join">
+            <button type="button" class="join-item" :disabled="page === 1" @click="list(page - 1)">← Föregående</button>
+            <span class="join-item page-pill" aria-current="page">Sida {{ page }}</span>
+            <button type="button" class="join-item" :disabled="!more" @click="list(page + 1)">Nästa →</button>
+          </div>
         </div>
       </template>
       <template v-else-if="step === 'scope' && plan">
@@ -198,15 +231,25 @@ onBeforeRouteLeave(() => !busy.value)
       </template>
       <template v-else-if="step === 'preview' && plan && active">
         <p>{{ keys.length }} val · {{ views.length }} {{ views.length === 1 ? 'visning' : 'visningar' }}</p>
-        <div class="row">
-          <button v-for="(v, i) in views" :key="i" type="button" :aria-pressed="i === view" @click="view = i">
-            {{ names[v.place] }} · {{ i + 1 }}
-          </button>
+        <div class="preview-toolbar">
+          <div class="join flex-wrap" role="group" aria-label="Välj förhandsvisningsplats">
+            <button v-for="(v, i) in views" :key="i" type="button" class="join-item" :aria-pressed="i === view" @click="view = i">
+              {{ names[v.place] }} · {{ i + 1 }}
+            </button>
+          </div>
+          <div class="join" role="group" aria-label="Jämförelseläge">
+            <button type="button" class="join-item" :aria-pressed="compareMode === 'side-by-side'" @click="compareMode = 'side-by-side'">
+              Sida vid sida
+            </button>
+            <button type="button" class="join-item" :aria-pressed="compareMode === 'diff'" @click="compareMode = 'diff'">
+              Jämför med reglage
+            </button>
+          </div>
         </div>
         <p><strong>{{ active.choice.label }}</strong> · {{ states[active.choice.publication] }}
           <span v-if="active.choice.total > 1"> · Förekomst {{ active.choice.occurrence }} av {{ active.choice.total }}</span>
         </p>
-        <div class="compare">
+        <div v-show="compareMode === 'side-by-side'" class="compare">
           <figure v-for="(image, i) in [plan.source, plan.target]" :key="image.id">
             <figcaption>{{ i ? 'Efter' : 'Före' }}</figcaption>
             <div class="scene" :class="active.place">
@@ -215,6 +258,20 @@ onBeforeRouteLeave(() => !busy.value)
             </div>
             <small>{{ image.name }} <span v-if="image.width && image.height">· {{ image.width }} × {{ image.height }} px</span></small>
           </figure>
+        </div>
+        <div v-if="compareMode === 'diff'" class="diff-wrap">
+          <span class="diff-label diff-label-left" aria-hidden="true">Före · {{ plan.source.name }}</span>
+          <span class="diff-label diff-label-right" aria-hidden="true">Efter · {{ plan.target.name }}</span>
+          <figure class="diff replacement-diff" tabindex="0" aria-label="Före och efter jämförelse med reglage">
+            <div class="diff-item-1" role="img" :aria-label="'Före: ' + plan.source.name">
+              <img :src="plan.source.previewUrl || undefined" :alt="plan.source.name" referrerpolicy="no-referrer" @error="broken = true">
+            </div>
+            <div class="diff-item-2" role="img" :aria-label="'Efter: ' + plan.target.name">
+              <img :src="plan.target.previewUrl || undefined" :alt="plan.target.name" referrerpolicy="no-referrer" @error="broken = true">
+            </div>
+            <div class="diff-resizer" />
+          </figure>
+          <small class="mt-2">Dra reglaget i mitten för att jämföra. Byt till ”Sida vid sida” för att se beskärning i sidans ram.</small>
         </div>
         <p v-if="broken" role="alert">Bilden kan inte visas. Välj en annan bild.</p>
         <p v-if="selected.some(c => c.views.includes('epk'))" class="notice">
@@ -254,6 +311,19 @@ input:not([type=search]) { flex: none; width: 20px; height: 20px; accent-color: 
 .candidates, .compare { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; }
 .candidates button { overflow: hidden; text-align: left; padding: 0; }
 .candidates strong { display: block; padding: .6rem; }
+.candidate-skeleton { border: 1px solid color-mix(in srgb,var(--color-primary) 24%,transparent); background: var(--color-base-200); border-radius: .6rem; overflow: hidden; }
+.candidate-skeleton-thumb { aspect-ratio: 3 / 2; width: 100%; border-radius: 0; background-color: var(--color-base-300); }
+.page-pill { display: inline-flex; align-items: center; min-height: 44px; padding: .5em .85em; background: var(--color-primary); color: var(--color-primary-content); border: 1px solid var(--color-primary); font-weight: 700; }
+.preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-block: .9rem; }
+dialog .join .join-item { border-radius: 0; }
+dialog .join .join-item:first-child { border-top-left-radius: .6rem; border-bottom-left-radius: .6rem; }
+dialog .join .join-item:last-child { border-top-right-radius: .6rem; border-bottom-right-radius: .6rem; }
+dialog .join button[aria-pressed=true] { background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); font-weight: 700; box-shadow: none; }
+.diff-wrap { position: relative; margin-block: .5rem; }
+.replacement-diff { aspect-ratio: 16 / 10; border-radius: .75rem; border: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent); background: var(--color-base-200); }
+.diff-label { position: absolute; top: .55rem; z-index: 5; max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .2rem .6rem; border-radius: 999px; font-size: .74rem; font-weight: 700; pointer-events: none; }
+.diff-label-left { left: .55rem; background: #161311dd; color: #ebd29c; border: 1px solid color-mix(in srgb, var(--color-primary) 50%, transparent); }
+.diff-label-right { right: .55rem; background: #15241bdd; color: #4ade80; border: 1px solid #4ade80; }
 .compare { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .notice { padding: .75rem; background: var(--color-base-200); border-left: 3px solid var(--color-primary); }
 small { display: block; font-size: .88em; }

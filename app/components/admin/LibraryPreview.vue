@@ -4,6 +4,7 @@ import type { LibraryItem } from '~/composables/useMediaLibrary'
 
 const props = defineProps<{ item: LibraryItem; large?: boolean }>()
 const failed = ref(false)
+const loaded = ref(false)
 const reviewed = ref<string>()
 const src = computed(() => props.item.previewUrl ?? reviewed.value
   ?? (props.item.type === 'image' ? props.item.archiveSource : null))
@@ -13,9 +14,13 @@ function openViewer() {
   zoom.value = false
   viewer.value?.showModal()
 }
+watch(src, () => {
+  loaded.value = false
+})
 watch(() => props.item, async (item, _, onCleanup) => {
   viewer.value?.close()
   failed.value = false
+  loaded.value = false
   reviewed.value = undefined
   if (!import.meta.client || !item.reviewSource || item.isProtected || item.previewUrl) return
   const controller = new AbortController()
@@ -43,13 +48,20 @@ const labels: Record<string, string> = {
     :type="large && src ? 'button' : undefined"
     :aria-label="large && src ? 'Öppna hela bilden: ' + item.name : undefined"
     @click="large && src && !failed && openViewer()">
+    <span
+      v-if="src && !failed && !loaded"
+      class="skeleton preview-skeleton motion-reduce:animate-none"
+      aria-hidden="true"
+    />
     <img
       v-if="src && !failed"
       :src="src"
       :alt="large ? item.name : ''"
       :loading="large ? 'eager' : 'lazy'"
       referrerpolicy="no-referrer"
-      @error="failed = true"
+      :class="{ 'is-loading': !loaded }"
+      @load="loaded = true"
+      @error="failed = true; loaded = true"
     >
     <audio v-else-if="large && item.type === 'audio' && item.archiveSource"
       :key="item.id" :src="item.archiveSource" controls preload="none" :aria-label="item.name" />
@@ -77,6 +89,7 @@ const labels: Record<string, string> = {
 .preview {
   display: grid;
   place-items: center;
+  position: relative;
   aspect-ratio: 3 / 2;
   overflow: hidden;
   color: #ebd29c;
@@ -85,7 +98,15 @@ const labels: Record<string, string> = {
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
 }
-.preview img { width: 100%; height: 100%; object-fit: cover; }
+.preview-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background-color: color-mix(in srgb, var(--color-base-300) 80%, transparent);
+  pointer-events: none;
+}
+.preview img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.2s ease; }
+.preview img.is-loading { opacity: 0; }
 .large { border-radius: .5rem; width: 100%; }
 button.large { padding: 0; cursor: zoom-in; position: relative; }
 button.large::after { content: 'Förstora ⤢'; position: absolute; bottom: .4rem; right: .4rem; background: #170f09eb; color: #ffdfa2; padding: .2rem .55rem; border-radius: .35rem; }

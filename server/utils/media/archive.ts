@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { db as database } from '../../db/client'
@@ -92,7 +92,9 @@ export async function archiveRequest(db: typeof database, raw: unknown, actor: s
     await unused(db, asset, env)
     return { ...details, token, expires }
   }
-  ensure(request.token === token && expires > Date.now())
+  const expected = Buffer.from(token, 'hex')
+  const received = Buffer.from(request.token, 'hex')
+  ensure(received.length === expected.length && timingSafeEqual(received, expected) && expires > Date.now())
   ensure(await storage.checksum(asset.canonicalUrl, head.sizeBytes) === asset.sha256)
   const etag = head.etag
   return db.transaction(async tx => {

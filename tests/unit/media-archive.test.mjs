@@ -121,3 +121,26 @@ test('conditional storage failure rolls back registry removal', async t => {
   await assert.rejects(run('remove', input), /version changed/)
   assert.equal((await list())[0].isProtected, true)
 })
+
+test('tampered token, percent-encoded embedded reference, and competing admin removal are safely rejected', async t => {
+  const { client, run, confirm, removed } = await fixture(t)
+  const input = await confirm()
+  const tampered = (input.token[0] === '0' ? '1' : '0') + input.token.slice(1)
+  await assert.rejects(run('remove', { ...input, token: tampered }))
+  assert.equal(removed.length, 0)
+
+  const secondAdminCheck = await run('check', {}, 'admin-two')
+  const secondAdminInput = { token: secondAdminCheck.token, expires: secondAdminCheck.expires, confirmation: 'RADERA' }
+
+  await client.execute({
+    sql: "insert into news_posts(id,title_sv,body_sv) values ('n1','Test','Se media/photo%2ejpg här')",
+  })
+  await assert.rejects(run('remove', input))
+  assert.equal(removed.length, 0)
+
+  await client.execute("delete from news_posts where id = 'n1'")
+  assert.deepEqual(await run('remove', input), { removed: true })
+  assert.equal(removed.length, 1)
+  await assert.rejects(run('remove', secondAdminInput, 'admin-two'))
+  assert.equal(removed.length, 1)
+})

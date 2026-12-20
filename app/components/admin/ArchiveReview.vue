@@ -11,15 +11,21 @@ const busy = ref(false)
 const confirmation = ref('')
 const challenge = ref<{ token: string; expires: number }>()
 let disposed = false
-onBeforeUnmount(() => { disposed = true })
+let detailsController: AbortController | undefined
+onBeforeUnmount(() => {
+  disposed = true
+  detailsController?.abort()
+})
 onMounted(async () => {
+  detailsController = new AbortController()
   try {
     const data = await $fetch<{ uploadedAt: string }>(endpoint, {
-      method: 'POST', body: { action: 'details', id: props.item.id }, retry: 0,
+      method: 'POST', body: { action: 'details', id: props.item.id }, retry: 0, signal: detailsController.signal,
     })
+    if (disposed) return
     uploadedAt.value = new Date(data.uploadedAt).toLocaleString('sv-SE')
   } catch {
-    error.value = 'Uppladdningsdatumet kunde inte hämtas. Öppna filen igen.'
+    if (!disposed) error.value = 'Uppladdningsdatumet kunde inte hämtas. Öppna filen igen.'
   }
 })
 

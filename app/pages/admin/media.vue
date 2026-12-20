@@ -57,11 +57,18 @@ function summary(item: LibraryItem) {
   return n ? n + (n === 1 ? ' registerträff' : ' registerträffar') : 'Utan registerträff'
 }
 
+function formatSize(bytes: number) {
+  if (bytes < 1000000) {
+    return new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 }).format(Math.max(1, Math.round(bytes / 1000))) + ' KB'
+  }
+  return new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 }).format(bytes / 1000000) + ' MB'
+}
+
 function metadata(item: LibraryItem) {
   return [
     item.contentType,
     item.width && item.height ? item.width + ' × ' + item.height + ' px' : null,
-    item.sizeBytes == null ? null : new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 }).format(item.sizeBytes / 1000000) + ' MB',
+    item.sizeBytes == null ? null : formatSize(item.sizeBytes),
     item.durationSeconds == null ? null : item.durationSeconds + ' s',
   ].filter(Boolean).join(' · ')
 }

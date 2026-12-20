@@ -11,7 +11,7 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const admin = await requireAdminAuth(event)
   if (getHeader(event, 'sec-fetch-site') !== 'same-origin'
-    || getHeader(event, 'content-type')?.split(';')[0]?.trim() !== 'application/json') {
+    || getHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw createError({ statusCode: 403, message: 'Otillåten begäran.' })
   }
   const body = await readBody(event)
@@ -39,7 +39,7 @@ export default defineEventHandler(async event => {
         if (buffer.byteLength !== size) throw new MediaLibraryError(409)
         return createHash('sha256').update(new Uint8Array(buffer)).digest('hex')
       },
-      remove: (url, etag) => del(url, { token, ifMatch: etag, abortSignal: AbortSignal.timeout(3000) }),
+      remove: (url, etag) => del(url, { token, ifMatch: etag, abortSignal: AbortSignal.timeout(8000) }),
     })
   } catch (error) {
     throw createError({

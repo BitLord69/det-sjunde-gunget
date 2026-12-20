@@ -121,6 +121,14 @@ const isSavingSong = ref(false)
 const saveConflictMessage = ref<string | null>(null)
 const saveErrorMessage = ref<string | null>(null)
 const pendingCoverDraft = ref<PendingMediaDraft | null>(null)
+const showLibraryPicker = ref(false)
+
+const onLibraryCoverSelected = (image: { url: string; name: string }) => {
+  clearPendingCoverDraft()
+  resetUploadOperation('song-cover')
+  songForm.coverImage = image.url
+  showToast(`✓ Bild vald från mediebiblioteket (${image.name}). Spara låten för att verkställa.`)
+}
 const initialCoverLocalFile = ref<File | null>(null)
 let activeFormSessionId = 0
 
@@ -823,7 +831,7 @@ const sortedSongs = computed(() => {
                 @input="onManualCoverUrlInput"
               >
 
-              <div class="grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+              <div class="grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 shrink-0 w-full sm:w-auto">
                 <!-- Cover Studio Trigger Button -->
                 <button
                   type="button"
@@ -833,6 +841,15 @@ const sortedSongs = computed(() => {
                 >
                   <span>✨</span>
                   <span>Cover Studio</span>
+                </button>
+
+                <!-- Media Library Picker Button -->
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-sm rounded-lg whitespace-nowrap justify-center cursor-pointer"
+                  @click="showLibraryPicker = true"
+                >
+                  <span>🗂️ Välj från mediebiblioteket</span>
                 </button>
 
                 <!-- Local Photo Selection into Cover Studio (Zero premature upload!) -->
@@ -1111,6 +1128,12 @@ const sortedSongs = computed(() => {
       :audio-url="songForm.audioUrl"
       :lyrics="songForm.lyrics"
       @apply="onTapSyncApplied"
+    />
+
+    <AdminMediaLibraryPickerModal
+      v-model="showLibraryPicker"
+      :current-url="songForm.coverImage"
+      @select="onLibraryCoverSelected"
     />
 
     <!-- SOCIAL SHARE MODAL -->

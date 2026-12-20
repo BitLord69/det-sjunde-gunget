@@ -41,6 +41,13 @@ const isPreparingCover = ref(false)
 const coverSelectionGuard = createLatestSelectionGuard()
 
 const pendingNewsCoverDraft = ref<PendingMediaDraft | null>(null)
+const showLibraryPicker = ref(false)
+
+const onLibraryCoverSelected = (image: { url: string; name: string }) => {
+  onManualNewsCoverChange()
+  form.coverImageUrl = image.url
+  showToast(`✓ Bild vald från mediebiblioteket (${image.name}). Spara inlägget för att verkställa.`)
+}
 const editingExpectedUpdatedAt = ref<string | null>(null)
 const newsConflictMessage = ref<string | null>(null)
 const newsSaveErrorMessage = ref<string | null>(null)
@@ -662,12 +669,22 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
       <!-- Cover image URL, direct upload, or quick gallery pick -->
       <div class="grid md:grid-cols-2 gap-4 items-end">
         <div>
-          <div class="flex items-center justify-between mb-1">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
             <label class="block text-xs font-bold uppercase tracking-wider text-secondary">Omslagsbild (URL eller ladda upp)</label>
-            <label class="btn btn-outline btn-primary btn-xs rounded-lg cursor-pointer">
-              <span>{{ isUploading ? `⏳ ${uploadProgress}%` : '📁 Ladda upp bild' }}</span>
-              <input type="file" accept="image/*" class="hidden" :disabled="isUploading || isSaving" @change="uploadCoverImage">
-            </label>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-xs rounded-lg cursor-pointer"
+                :disabled="isUploading || isSaving"
+                @click="showLibraryPicker = true"
+              >
+                🗂️ Välj från mediebiblioteket
+              </button>
+              <label class="btn btn-outline btn-primary btn-xs rounded-lg cursor-pointer">
+                <span>{{ isUploading ? `⏳ ${uploadProgress}%` : '📁 Ladda upp bild' }}</span>
+                <input type="file" accept="image/*" class="hidden" :disabled="isUploading || isSaving" @change="uploadCoverImage">
+              </label>
+            </div>
           </div>
           <input
             v-model="form.coverImageUrl"
@@ -897,6 +914,12 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
         </div>
       </div>
     </div>
+
+    <AdminMediaLibraryPickerModal
+      v-model="showLibraryPicker"
+      :current-url="form.coverImageUrl"
+      @select="onLibraryCoverSelected"
+    />
 
     <AdminSocialShareModal
       v-model="shareModalOpen"

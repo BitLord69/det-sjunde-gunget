@@ -109,10 +109,17 @@ const activeFontOption = computed<PosterFontOption>(() => {
 // Band Logo & Photo Customization
 const useBandLogo = ref(true)
 const logoSize = ref<'normal' | 'large'>('large')
-const imageSource = ref<'photoshoot' | 'gallery' | 'upload' | 'ai' | 'none'>('none')
+const imageSource = ref<'photoshoot' | 'gallery' | 'library' | 'upload' | 'ai' | 'none'>('none')
 const selectedBandPhoto = ref('/media/band/21..7de Gunget photoshoot1 21-6 26-3.jpg')
 const selectedGalleryPhoto = ref('')
+const selectedLibraryPhoto = ref<{ url: string; name: string } | null>(null)
+const showLibraryPicker = ref(false)
 const customUploadedPhoto = ref<string | null>(null)
+
+const onLibraryPhotoSelected = (image: { url: string; name: string }) => {
+  selectedLibraryPhoto.value = { url: image.url, name: image.name }
+  imageSource.value = 'library'
+}
 const photoFilter = ref<PosterPhotoFilter>('vintage')
 
 const selectThemeOption = (key: PosterThemeKey) => {
@@ -137,6 +144,7 @@ const activePhotoUrl = computed(() => {
   if (imageSource.value === 'none') return null
   if (imageSource.value === 'photoshoot') return selectedBandPhoto.value
   if (imageSource.value === 'gallery') return selectedGalleryPhoto.value || galleryItems.value?.[0]?.url || null
+  if (imageSource.value === 'library') return selectedLibraryPhoto.value?.url || null
   if (imageSource.value === 'upload') return customUploadedPhoto.value
   if (imageSource.value === 'ai') return aiGeneratedPosterImageUrl.value
   return null
@@ -296,6 +304,7 @@ watch(
     imageSource,
     selectedBandPhoto,
     selectedGalleryPhoto,
+    selectedLibraryPhoto,
     customUploadedPhoto,
     aiGeneratedPosterImageUrl,
     photoFilter,
@@ -892,7 +901,7 @@ const generatePosterWithAi = async () => {
             </div>
 
             <!-- Image Source Selector Tabs -->
-            <div class="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-base-300/60 rounded-xl">
+            <div class="grid grid-cols-3 gap-1 p-1 bg-base-300/60 rounded-xl" :class="adminUser ? 'sm:grid-cols-6' : 'sm:grid-cols-5'">
               <button
                 type="button"
                 class="py-1.5 px-0.5 rounded-lg text-center font-bold text-[10px] transition-all cursor-pointer truncate"
@@ -908,6 +917,15 @@ const generatePosterWithAi = async () => {
                 @click="imageSource = 'gallery'"
               >
                 🖼️ Galleri
+              </button>
+              <button
+                v-if="adminUser"
+                type="button"
+                class="py-1.5 px-0.5 rounded-lg text-center font-bold text-[10px] transition-all cursor-pointer truncate"
+                :class="imageSource === 'library' ? 'bg-primary text-primary-content shadow' : 'text-base-content/70 hover:text-base-content'"
+                @click="imageSource = 'library'; if (!selectedLibraryPhoto) showLibraryPicker = true"
+              >
+                🗂️ Bibliotek
               </button>
               <button
                 type="button"
@@ -983,6 +1001,30 @@ const generatePosterWithAi = async () => {
               </div>
               <div v-else class="text-xs text-base-content/50 italic py-2">
                 Inga galleribilder hittades.
+              </div>
+            </div>
+
+            <!-- Source: Admin Media Library (Admin only) -->
+            <div v-else-if="adminUser && imageSource === 'library'" class="space-y-2">
+              <div class="flex items-center gap-3 bg-base-300/50 p-2.5 rounded-xl border border-primary/20">
+                <div v-if="selectedLibraryPhoto" class="w-14 h-14 rounded-lg overflow-hidden border border-primary/40 shrink-0">
+                  <img :src="selectedLibraryPhoto.url" :alt="selectedLibraryPhoto.name" class="w-full h-full object-cover">
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="font-bold text-xs truncate">
+                    {{ selectedLibraryPhoto ? selectedLibraryPhoto.name : 'Ingen bild vald än' }}
+                  </p>
+                  <p class="text-[10px] text-base-content/60">
+                    Välj en verifierad bild från mediebiblioteket utan duplicering.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-xs rounded-lg cursor-pointer whitespace-nowrap"
+                  @click="showLibraryPicker = true"
+                >
+                  Välj från mediebiblioteket
+                </button>
               </div>
             </div>
 
@@ -1247,4 +1289,10 @@ const generatePosterWithAi = async () => {
       </div>
     </div>
   </div>
+  <AdminMediaLibraryPickerModal
+    v-if="adminUser"
+    v-model="showLibraryPicker"
+    :current-url="selectedLibraryPhoto?.url"
+    @select="onLibraryPhotoSelected"
+  />
 </template>

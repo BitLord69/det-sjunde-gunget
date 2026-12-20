@@ -42,7 +42,7 @@ function parseFilters(query: Record<string, unknown>) {
     sort: choice('sort', ['newest', 'oldest', 'name']),
     type: choice('type', ['all', 'image', 'audio', 'video', 'document', 'other']),
     usage: choice('usage', ['all', 'indexed', 'unindexed']),
-    status: choice('status', ['all', 'protected', 'review', 'pending', 'verified']),
+    status: choice('status', ['all', 'protected', 'review', 'pending', 'verified', 'selectable']),
   }
 }
 
@@ -142,11 +142,17 @@ export async function listLibraryAssets(db: DrizzleExecutor, query: Record<strin
     f.type === 'all' ? undefined : sql`${kind} = ${f.type}`,
     f.usage === 'all' ? undefined : f.usage === 'indexed' ? indexed : sql`not ${indexed}`,
     f.status === 'protected' ? eq(assets.isProtected, true)
-      : f.status === 'review' ? sql`(${assets.lifecycleStatus} = 'REQUIRES_REVIEW'
-        or ${assets.verificationStatus} in ('MISSING','ERROR','MISMATCH')
-        or ${assets.classification} = 'UNKNOWN_REQUIRES_REVIEW')`
-        : f.status === 'pending' ? inArray(assets.lifecycleStatus, ['PENDING_UPLOAD', 'UPLOADED_UNVERIFIED'])
-          : f.status === 'verified' ? eq(assets.verificationStatus, 'VERIFIED') : undefined,
+      : f.status === 'selectable' ? sql`(${assets.classification} = 'MANAGED_STORAGE'
+        and ${assets.isProtected} = 0
+        and not ${restricted}
+        and ${assets.verificationStatus} = 'VERIFIED'
+        and ${assets.lifecycleStatus} in ('ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED')
+        and ${assets.contentType} in ('image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'))`
+        : f.status === 'review' ? sql`(${assets.lifecycleStatus} = 'REQUIRES_REVIEW'
+          or ${assets.verificationStatus} in ('MISSING','ERROR','MISMATCH')
+          or ${assets.classification} = 'UNKNOWN_REQUIRES_REVIEW')`
+          : f.status === 'pending' ? inArray(assets.lifecycleStatus, ['PENDING_UPLOAD', 'UPLOADED_UNVERIFIED'])
+            : f.status === 'verified' ? eq(assets.verificationStatus, 'VERIFIED') : undefined,
   )
   const order = f.sort === 'name' ? sql`replace(replace(replace(${searchName}, 'å', '{'), 'ä', '|'), 'ö', '}')`
     : f.sort === 'oldest' ? asc(assets.createdAt) : desc(assets.createdAt)

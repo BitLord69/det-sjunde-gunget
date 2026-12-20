@@ -43,10 +43,19 @@ const isGeneratingCover = ref(false)
 const isPreparingLocalPhoto = ref(false)
 const aiCoverProgressStep = ref(1)
 const aiCoverSource = ref<'photo' | 'ai'>('photo')
-const photoSubSource = ref<'band' | 'gallery' | 'upload'>('band')
+const photoSubSource = ref<'band' | 'gallery' | 'library' | 'upload'>('band')
 const selectedBandPhoto = ref(bandPhotosList[0]?.path || DEFAULT_BAND_PHOTO_PATH)
 const selectedGalleryPhoto = ref<string>('')
+const selectedLibraryPhoto = ref<{ url: string; name: string } | null>(null)
+const showLibraryPicker = ref(false)
 const localSourcePhoto = ref<PreparedLocalSourcePhoto | null>(null)
+
+const onLibraryPhotoSelected = (image: { url: string; name: string }) => {
+  selectedLibraryPhoto.value = { url: image.url, name: image.name }
+  aiCoverSource.value = 'photo'
+  photoSubSource.value = 'library'
+  void generateCoverWithAi({ force: true })
+}
 
 const aiLayout = ref<'top_bottom' | 'diagonal_sash' | 'sidebar_modern' | 'poster_frame' | 'center_badge' | 'auto'>('top_bottom')
 const aiStylePreset = ref<'auto' | 'sonet_gold' | 'chess_crimson' | 'stax_amber' | 'bluenote_navy' | 'vintage_cream' | 'harvest_green' | 'monochrome_accent'>('auto')
@@ -381,6 +390,9 @@ const resolveActivePhotoSource = (): string => {
   if (aiCoverSource.value !== 'photo') return ''
   if (photoSubSource.value === 'upload' && localSourcePhoto.value) {
     return localSourcePhoto.value.objectUrl
+  }
+  if (photoSubSource.value === 'library' && selectedLibraryPhoto.value) {
+    return selectedLibraryPhoto.value.url
   }
   if (photoSubSource.value === 'gallery' && selectedGalleryPhoto.value) {
     return selectedGalleryPhoto.value
@@ -769,6 +781,9 @@ const applyGeneratedCover = () => {
                 <span v-if="aiCoverSource === 'photo' && photoSubSource === 'upload' && localSourcePhoto" class="text-[10px] text-emerald-400 font-mono">
                   ✓ Lokalt foto aktivt
                 </span>
+                <span v-else-if="aiCoverSource === 'photo' && photoSubSource === 'library' && selectedLibraryPhoto" class="text-[10px] text-primary font-mono">
+                  ✓ Biblioteksbild aktiv
+                </span>
                 <span v-else-if="aiCoverSource === 'photo' && photoSubSource === 'gallery'" class="text-[10px] text-secondary font-mono">
                   ✓ Galleribild aktiv
                 </span>
@@ -803,7 +818,7 @@ const applyGeneratedCover = () => {
 
               <!-- Sub-options for Photo source -->
               <div v-if="aiCoverSource === 'photo'" class="p-2.5 bg-base-200/60 rounded-xl border border-primary/20 space-y-2">
-                <div class="grid grid-cols-3 gap-1 bg-base-300/80 p-0.5 rounded-lg text-[10px] font-mono font-bold">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-base-300/80 p-0.5 rounded-lg text-[10px] font-mono font-bold">
                   <button
                     type="button"
                     class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
@@ -824,6 +839,17 @@ const applyGeneratedCover = () => {
                   >
                     <span>🖼️</span>
                     <span class="truncate">Galleriet ({{ galleryPhotos.length }})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
+                    :class="photoSubSource === 'library' ? 'bg-primary text-neutral font-black shadow-sm' : 'text-base-content/70 hover:text-primary'"
+                    :disabled="isGeneratingCover"
+                    @click="photoSubSource = 'library'; if (selectedLibraryPhoto) generateCoverWithAi({ force: true }); else showLibraryPicker = true"
+                  >
+                    <span>🗂️</span>
+                    <span class="truncate">Biblioteket</span>
                   </button>
 
                   <button
@@ -905,7 +931,39 @@ const applyGeneratedCover = () => {
                   </div>
                 </div>
 
-                <!-- Tab 3: Eget foto (Lokal förhandsvisning — ingen permanent uppladdning förrän Spara låt) -->
+                <!-- Tab 3: Mediebiblioteket -->
+                <div v-else-if="photoSubSource === 'library'" class="space-y-2">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline btn-primary rounded-lg cursor-pointer whitespace-nowrap"
+                      :disabled="isGeneratingCover"
+                      @click="showLibraryPicker = true"
+                    >
+                      🗂️ Välj från mediebiblioteket
+                    </button>
+                    <button
+                      v-if="selectedLibraryPhoto"
+                      type="button"
+                      class="btn btn-xs btn-ghost text-error text-[10px] cursor-pointer"
+                      @click="selectedLibraryPhoto = null; photoSubSource = 'band'; generateCoverWithAi({ force: true })"
+                    >
+                      ✕ Rensa val
+                    </button>
+                  </div>
+                  <div v-if="selectedLibraryPhoto" class="flex items-center gap-2 p-1.5 bg-base-300/80 rounded-lg border border-primary/30">
+                    <img :src="selectedLibraryPhoto.url" :alt="selectedLibraryPhoto.name" class="w-10 h-10 object-cover rounded-md border border-primary/40 shadow">
+                    <div class="text-[10px] truncate flex-1">
+                      <span class="font-bold text-primary block">✓ Bild från mediebiblioteket</span>
+                      <span class="text-base-content/70 font-mono text-[9px] truncate block">{{ selectedLibraryPhoto.name }}</span>
+                    </div>
+                  </div>
+                  <p v-else class="text-[10px] text-base-content/60">
+                    Öppna mediebiblioteket för att välja en verifierad bild som grund till singelomslaget.
+                  </p>
+                </div>
+
+                <!-- Tab 4: Eget foto (Lokal förhandsvisning — ingen permanent uppladdning förrän Spara låt) -->
                 <div v-else-if="photoSubSource === 'upload'" class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <label
@@ -1256,5 +1314,10 @@ const applyGeneratedCover = () => {
     :catalog-number="aiCatalogNumber"
     @close="showCoverZoomModal = false"
     @apply="applyGeneratedCover"
+  />
+  <AdminMediaLibraryPickerModal
+    v-model="showLibraryPicker"
+    :current-url="selectedLibraryPhoto?.url"
+    @select="onLibraryPhotoSelected"
   />
 </template>

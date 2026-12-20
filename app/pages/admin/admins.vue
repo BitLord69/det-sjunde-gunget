@@ -18,6 +18,12 @@ const { data: adminUsers, refresh: refreshAdmins } = await useFetch<AdminAccount
 })
 
 const { isUploading, uploadAdminFile } = useAdminUpload()
+const showLibraryPicker = ref(false)
+
+const onLibraryAvatarSelected = (image: { url: string; name: string }) => {
+  newAdminForm.avatarUrl = image.url
+  showToast(`✓ Profilbild vald från mediebiblioteket (${image.name}).`)
+}
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
   if (!input.files || input.files.length === 0) return
@@ -169,8 +175,16 @@ const deleteAdminUser = async (admin: AdminAccountItem) => {
           </div>
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-secondary mb-1">Avatar / Profilbild (valfritt)</label>
-            <div class="flex items-center gap-2">
-              <input v-model="newAdminForm.avatarUrl" type="text" placeholder="/media/brand/avatar.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs" >
+            <div class="flex flex-wrap items-center gap-2">
+              <input v-model="newAdminForm.avatarUrl" type="text" placeholder="/media/brand/avatar.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs min-w-0" >
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap"
+                :disabled="isUploading"
+                @click="showLibraryPicker = true"
+              >
+                🗂️ Välj från mediebiblioteket
+              </button>
               <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
                 <span>📁 Ladda upp</span>
                 <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => newAdminForm.avatarUrl = url)" >
@@ -282,5 +296,11 @@ const deleteAdminUser = async (admin: AdminAccountItem) => {
         </table>
       </div>
     </div>
+
+    <AdminMediaLibraryPickerModal
+      v-model="showLibraryPicker"
+      :current-url="newAdminForm.avatarUrl"
+      @select="onLibraryAvatarSelected"
+    />
   </div>
 </template>

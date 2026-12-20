@@ -183,3 +183,7 @@ Production (`https://www.sjundegunget.se/`, commit `bf71311`, migration `0002` a
 - **Routine backups:** Keep encrypted local + Google Drive backups current via `/backup` before any bulk or destructive administrative work. Never restore a pre-`0002` snapshot over live post-`0002` data.
 - **No automated cleanup:** Keep physical deletion strictly manual and per-file. Do not add cron garbage collection or batch deletion without separate design and safety approval.
 - **Periodic read-only drift checks:** If new media anomalies appear, run a read-only reconciliation dry-run against an isolated restore or authorized read-only production inspection before proposing any corrective write.
+
+### Reusable CMS Media Library Picker
+- `GET /api/admin/media/assets?type=image&status=selectable` enforces SQL-level eligibility filtering (`MANAGED_STORAGE`, `isProtected = 0`, non-restricted, `VERIFIED`, active/unreferenced lifecycle, allowed image MIME types) backed by `present()` ownership verification so protected historical files, `MISMATCH` files (including the historical WebP), pending uploads, and restricted assets cannot be selected or cause sparse pagination.
+- `app/components/admin/MediaLibraryPickerModal.vue` provides searchable thumbnails, full-size previews (`AdminLibraryPreview`), live usage lookup, and `"Använd denna bild"` across Songs, Cover Studio, News, Gallery, Band Members, Admin Gig Poster Studio (`v-if="adminUser"`), Profile, and Admins without duplicating files or writing to the database before form save.

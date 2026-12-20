@@ -18,6 +18,12 @@ const { data: bandMembers, refresh: refreshBand } = await useFetch<BandMember[]>
 })
 
 const { isUploading, uploadAdminFile } = useAdminUpload()
+const showLibraryPicker = ref(false)
+
+const onLibraryPhotoSelected = (image: { url: string; name: string }) => {
+  memberForm.photoUrl = image.url
+  showToast(`✓ Profilfoto valt från mediebiblioteket (${image.name}). Spara för att verkställa.`)
+}
 const { translateField, isFieldTranslating } = useTranslation()
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
@@ -179,8 +185,16 @@ const saveMember = async () => {
             >
             <div class="grow space-y-2 w-full">
               <label class="block text-xs font-bold text-secondary">Profilfoto</label>
-              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input v-model="memberForm.photoUrl" type="text" placeholder="/media/band/namn.jpg" class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs" >
+              <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
+                <input v-model="memberForm.photoUrl" type="text" placeholder="/media/band/namn.jpg" class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs min-w-0" >
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center w-full sm:w-auto"
+                  :disabled="isUploading"
+                  @click="showLibraryPicker = true"
+                >
+                  🗂️ Välj från mediebiblioteket
+                </button>
                 <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center w-full sm:w-auto" :class="isUploading ? 'loading' : ''">
                   <span>📁 Ladda upp</span>
                   <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => memberForm.photoUrl = url)" >
@@ -402,5 +416,11 @@ const saveMember = async () => {
         </div>
       </div>
     </div>
+
+    <AdminMediaLibraryPickerModal
+      v-model="showLibraryPicker"
+      :current-url="memberForm.photoUrl"
+      @select="onLibraryPhotoSelected"
+    />
   </div>
 </template>

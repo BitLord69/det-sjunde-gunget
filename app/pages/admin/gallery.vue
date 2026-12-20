@@ -92,6 +92,22 @@ const { isUploading, uploadAdminFile, resetUploadOperation } = useAdminUpload('a
 const { translateField, isFieldTranslating } = useTranslation()
 const galleryUploadGuard = createLatestSelectionGuard()
 const galleryResolutionGuard = createLatestSelectionGuard()
+const showLibraryPicker = ref(false)
+
+const onLibraryPhotoSelected = async (image: { url: string; name: string }) => {
+  galleryUploadGuard.invalidate()
+  resetUploadOperation()
+  galForm.mediaUrl = image.url
+  const resToken = galleryResolutionGuard.begin()
+  const res = await inspectImageResolution(image.url)
+  if (!resToken.isCurrent() || galForm.mediaUrl !== image.url) return
+  if (res) {
+    galForm.epkResolution = res
+    showToast(`✓ Bild vald från mediebiblioteket (${image.name}, ${res}). Spara för att verkställa.`)
+  } else {
+    showToast(`✓ Bild vald från mediebiblioteket (${image.name}). Spara för att verkställa.`)
+  }
+}
 
 watch(editingGal, () => {
   galleryUploadGuard.invalidate()
@@ -520,8 +536,16 @@ const deleteGalleryItem = async (id: string) => {
             </div>
             <div class="grow space-y-2 w-full">
               <label class="block text-xs font-bold text-secondary">Bildfil / Media URL *</label>
-              <div class="flex items-center gap-2">
-                <input v-model="galForm.mediaUrl" type="text" placeholder="/media/band/bild.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs" >
+              <div class="flex flex-wrap items-center gap-2">
+                <input v-model="galForm.mediaUrl" type="text" placeholder="/media/band/bild.jpg" class="input input-bordered grow bg-base-200 input-sm font-mono text-xs min-w-0" >
+                <button
+                  type="button"
+                  class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap"
+                  :disabled="isUploading"
+                  @click="showLibraryPicker = true"
+                >
+                  🗂️ Välj från mediebiblioteket
+                </button>
                 <label class="btn btn-outline btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
                   <span>📁 Ladda upp</span>
                   <input type="file" accept="image/*" class="hidden" @change="uploadFile($event, url => galForm.mediaUrl = url)" >
@@ -880,6 +904,12 @@ const deleteGalleryItem = async (id: string) => {
     <AdminBatchUploadModal
       v-model="isBatchModalOpen"
       @uploaded="onBatchUploaded"
+    />
+
+    <AdminMediaLibraryPickerModal
+      v-model="showLibraryPicker"
+      :current-url="galForm.mediaUrl"
+      @select="onLibraryPhotoSelected"
     />
 
     <!-- SOCIAL SHARE MODAL -->

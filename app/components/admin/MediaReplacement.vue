@@ -75,7 +75,7 @@ async function list(n = 1) {
   page.value = n
   try {
     const data = await $fetch<{ items: LibraryItem[]; hasMore: boolean }>('/api/admin/media/assets', {
-      query: { q: search.value.trim(), type: 'image', status: 'verified', page: n, limit: 12 },
+      query: { q: search.value.trim(), type: 'image', status: 'selectable', page: n, limit: 12 },
       retry: 0, timeout: 20000,
     })
     items.value = data.items.filter(item => item.id !== props.source.id && item.previewUrl)

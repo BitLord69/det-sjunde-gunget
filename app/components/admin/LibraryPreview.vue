@@ -94,11 +94,11 @@ audio { max-width: 95%; }
 .media-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .media-viewer::backdrop { background: #090603eb; }
 header { display: flex; align-items: center; gap: .6rem; padding: .6rem; flex-wrap: wrap; }
-header strong { flex: 1 1 9rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+header strong { flex: 1 1 9rem; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 header button { min-height: 44px; padding: 0 .7rem; border: 1px solid #aa814f; background: #261911; color: #ffe3b2; border-radius: .45rem; cursor: pointer; }
 header button:hover { border-color: #ffdfa2; background: #342318; }
 .media-viewer :focus-visible { outline: 3px solid #ffdfa2; outline-offset: 2px; }
-.media-viewer div { display: flex; overflow: auto; overscroll-behavior: contain; }
+.media-viewer div { display: flex; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .media-viewer img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; margin: auto; }
 .zoom img { max-width: none; max-height: none; }
 .large img { object-fit: contain; }

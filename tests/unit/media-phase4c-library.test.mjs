@@ -186,3 +186,21 @@ test('reviewed news cover allows display only and fails closed on drift', async 
   }))
   await assert.rejects(loadReviewedCover(canonicalUrl, new AbortController().signal), /Unexpected image contents/)
 })
+
+test('status=selectable returns only verified, non-protected, non-restricted images with full pagination', async t => {
+  const client = createClient({ url: 'file::memory:' })
+  t.after(() => client.close())
+  const db = await setup(client)
+  await db.insert(schema.mediaAssets).values([
+    { ...photo, id: 'eligible-2', objectKey: 'media/uploads/ok2.png', canonicalUrl: '/media/uploads/ok2.png', contentType: 'image/png', originalFilename: 'ok2.png' },
+    { ...photo, id: 'prot-img', objectKey: 'media/uploads/prot.jpg', canonicalUrl: '/media/uploads/prot.jpg', isProtected: true, lifecycleStatus: 'PROTECTED', originalFilename: 'prot.jpg' },
+    { ...photo, id: 'audio-ok', objectKey: 'media/uploads/track.mp3', canonicalUrl: '/media/uploads/track.mp3', contentType: 'audio/mpeg', originalFilename: 'track.mp3' },
+    { ...photo, id: 'mismatch-img', objectKey: 'media/uploads/bad.jpg', canonicalUrl: '/media/uploads/bad.jpg', verificationStatus: 'MISMATCH', lifecycleStatus: 'REQUIRES_REVIEW', originalFilename: 'bad.jpg' },
+    { ...photo, id: 'pending-img', objectKey: 'media/uploads/pend.jpg', canonicalUrl: '/media/uploads/pend.jpg', verificationStatus: 'UNVERIFIED', lifecycleStatus: 'PENDING_UPLOAD', originalFilename: 'pend.jpg' },
+    { ...photo, id: 'fan-img', objectKey: 'media/uploads/fan-secret.jpg', canonicalUrl: '/media/uploads/fan-secret.jpg', originalFilename: 'fan-secret.jpg' },
+  ])
+  const res = await listLibraryAssets(db, { type: 'image', status: 'selectable', limit: '2', page: '1' }, env)
+  assert.deepEqual(res.items.map(i => i.id).sort(), ['a', 'eligible-2'])
+  assert.equal(res.hasMore, false)
+  assert.ok(res.items.every(i => Boolean(i.previewUrl) && !i.isProtected))
+})

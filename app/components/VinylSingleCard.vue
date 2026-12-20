@@ -95,6 +95,7 @@ const getSongCover = (song: Song) => {
       <NuxtImg
         v-if="getSongCover(song)"
         :src="getSongCover(song)!"
+        :provider="resolveNuxtImgProvider(getSongCover(song))"
         :alt="song.title"
         width="400"
         height="400"

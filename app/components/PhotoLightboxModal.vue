@@ -85,6 +85,7 @@ useModalFocusTrap(isModalOpen, dialogRef, {
 
           <NuxtImg
             :src="modelValue.mediaUrl"
+            :provider="resolveNuxtImgProvider(modelValue.mediaUrl)"
             :alt="(locale === 'en' && modelValue.altTextEn ? modelValue.altTextEn : modelValue.altTextSv) || ''"
             class="max-h-[75vh] max-w-full w-auto object-contain rounded-xl shadow-2xl border border-primary/30"
           />

@@ -1,39 +1,52 @@
 <script setup lang="ts">
+import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
+import {
+  blobToDataUrl,
+  createPendingMediaDraft,
+  dataUrlToBlob,
+  prepareLocalSourcePhotoForStudio,
+  revokeObjectUrlSafe,
+  revokePendingMediaDraft,
+  type PendingMediaDraft,
+  type PreparedLocalSourcePhoto,
+} from '~/utils/pending-media'
+
 const props = defineProps<{
   modelValue: boolean
+  songKey?: string
   songTitle: string
   isOriginal: boolean
   originalArtist: string
   lyrics: string
   currentCoverImage: string
-  initialUploadedUrl?: string | null
+  pendingCoverDraft?: PendingMediaDraft | null
+  initialLocalFile?: File | null
   galleryPhotos: Array<{ id: string; mediaUrl: string; captionSv?: string; epkTitleSv?: string }>
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  apply: [coverUrl: string]
+  'apply-draft': [draft: PendingMediaDraft]
   toast: [message: string]
 }>()
-
-const { isUploading, uploadAdminFile } = useAdminUpload()
 
 const dialogRef = ref<HTMLElement | null>(null)
 const isStudioOpen = computed(() => props.modelValue)
 
 useModalFocusTrap(isStudioOpen, dialogRef, {
-  onClose: () => emit('update:modelValue', false),
+  onClose: () => closeModal(),
 })
 
 const bandPhotosList = BAND_PHOTOSHOOT_LIST
 
 const isGeneratingCover = ref(false)
+const isPreparingLocalPhoto = ref(false)
 const aiCoverProgressStep = ref(1)
 const aiCoverSource = ref<'photo' | 'ai'>('photo')
 const photoSubSource = ref<'band' | 'gallery' | 'upload'>('band')
 const selectedBandPhoto = ref(bandPhotosList[0]?.path || DEFAULT_BAND_PHOTO_PATH)
 const selectedGalleryPhoto = ref<string>('')
-const uploadedCoverPhoto = ref<string | null>(null)
+const localSourcePhoto = ref<PreparedLocalSourcePhoto | null>(null)
 
 const aiLayout = ref<'top_bottom' | 'diagonal_sash' | 'sidebar_modern' | 'poster_frame' | 'center_badge' | 'auto'>('top_bottom')
 const aiStylePreset = ref<'auto' | 'sonet_gold' | 'chess_crimson' | 'stax_amber' | 'bluenote_navy' | 'vintage_cream' | 'harvest_green' | 'monochrome_accent'>('auto')
@@ -59,21 +72,96 @@ const aiPromptMode = ref<'standard' | 'custom'>('standard')
 const aiCustomPrompt = ref('')
 const aiEngineHealth = ref<{ engine: string; available: boolean; message: string } | null>(null)
 const isCheckingEngine = ref(false)
-const generatedCoverResult = ref<{
+
+interface GeneratedCoverPreviewState {
   success: boolean
   url: string
-  coverUrl?: string
+  coverUrl: string
+  draft: PendingMediaDraft | null
+  ownedByModal: boolean
   engine?: string
   styleName?: string
   layout?: string
   agingEffect?: string
   title?: string
   prompt?: string
-} | null>(null)
+}
+
+const generatedCoverResult = ref<GeneratedCoverPreviewState | null>(null)
 const aiGenerationError = ref<string | null>(null)
+const statusAnnouncement = ref('')
 const showCoverZoomModal = ref(false)
-const currentCanvasBlob = ref<Blob | null>(null)
-const isApplyingCover = ref(false)
+
+// Coordinated generation scheduler state
+let coverDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let activeStepTimer: ReturnType<typeof setInterval> | null = null
+let activeAbortController: AbortController | null = null
+let generationSequence = 0
+let lastCompletedSignature = ''
+let modalSessionId = 0
+const localPhotoSelectionGuard = createLatestSelectionGuard()
+
+const clearTimersAndAbort = () => {
+  if (coverDebounceTimer) {
+    clearTimeout(coverDebounceTimer)
+    coverDebounceTimer = null
+  }
+  if (activeStepTimer) {
+    clearInterval(activeStepTimer)
+    activeStepTimer = null
+  }
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+}
+
+const releaseModalOwnedPreview = () => {
+  const current = generatedCoverResult.value
+  if (current?.ownedByModal && current.draft) {
+    revokePendingMediaDraft(current.draft)
+  }
+}
+
+const releaseLocalSourcePhoto = () => {
+  if (localSourcePhoto.value?.objectUrl) {
+    revokeObjectUrlSafe(localSourcePhoto.value.objectUrl)
+  }
+  localSourcePhoto.value = null
+}
+
+const closeModal = () => {
+  localPhotoSelectionGuard.invalidate()
+  clearTimersAndAbort()
+  generationSequence += 1
+  isGeneratingCover.value = false
+  isPreparingLocalPhoto.value = false
+  showCoverZoomModal.value = false
+  releaseModalOwnedPreview()
+  generatedCoverResult.value = null
+  releaseLocalSourcePhoto()
+  emit('update:modelValue', false)
+}
+
+// Prevent background page scroll while modal is open (mobile + desktop)
+watch(
+  isStudioOpen,
+  (open) => {
+    if (!import.meta.client) return
+    document.body.style.overflow = open ? 'hidden' : ''
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  localPhotoSelectionGuard.dispose()
+  clearTimersAndAbort()
+  releaseModalOwnedPreview()
+  releaseLocalSourcePhoto()
+  if (import.meta.client) {
+    document.body.style.overflow = ''
+  }
+})
 
 const checkEngineHealth = async () => {
   isCheckingEngine.value = true
@@ -93,40 +181,132 @@ const checkEngineHealth = async () => {
   }
 }
 
+const buildDeterministicSignature = (activePhoto: string) => {
+  return JSON.stringify({
+    songKey: props.songKey || '',
+    title: props.songTitle || '',
+    isOriginal: props.isOriginal,
+    originalArtist: props.originalArtist || '',
+    source: aiCoverSource.value,
+    photoSubSource: photoSubSource.value,
+    activePhoto,
+    layout: aiLayout.value,
+    stylePreset: aiStylePreset.value,
+    agingEffect: aiAgingEffect.value,
+    photoFilter: aiPhotoFilter.value,
+    badgeFormat: aiBadgeFormat.value,
+    subtitle: aiCustomSubtitle.value.trim(),
+    catalogNumber: aiCatalogNumber.value.trim(),
+    era: aiEra.value,
+    textRenderer: aiTextRenderer.value,
+    includeBand: aiIncludeBand.value,
+    promptMode: aiPromptMode.value,
+    customPrompt: aiCustomPrompt.value.trim(),
+  })
+}
+
+const loadLocalFileIntoStudio = async (file: File) => {
+  const sessionAtStart = modalSessionId
+  isPreparingLocalPhoto.value = true
+  aiGenerationError.value = null
+
+  await localPhotoSelectionGuard.runLatest(
+    async () => await prepareLocalSourcePhotoForStudio(file),
+    {
+      onCommit: async (prepared) => {
+        if (!props.modelValue || sessionAtStart !== modalSessionId) {
+          revokeObjectUrlSafe(prepared.objectUrl)
+          return
+        }
+        releaseLocalSourcePhoto()
+        localSourcePhoto.value = prepared
+        photoSubSource.value = 'upload'
+        aiCoverSource.value = 'photo'
+        if (!aiCatalogNumber.value) {
+          aiCatalogNumber.value = generateFunCatalogNumber()
+        }
+        statusAnnouncement.value = 'Lokalt foto inläst för förhandsvisning.'
+        emit('toast', '✓ Lokalt foto inläst! Skapar förhandsvisning utan att ladda upp ännu...')
+        await generateCoverWithAi({ force: true })
+      },
+      onStale: (prepared) => {
+        revokeObjectUrlSafe(prepared.objectUrl)
+      },
+      onError: (err) => {
+        if (!props.modelValue || sessionAtStart !== modalSessionId) return
+        const msg = err instanceof Error ? err.message : 'Kunde inte läsa den valda bildfilen.'
+        aiGenerationError.value = msg
+        statusAnnouncement.value = msg
+        emit('toast', `⚠️ ${msg}`)
+      },
+      onFinally: (wasCurrent) => {
+        if (wasCurrent) {
+          isPreparingLocalPhoto.value = false
+        }
+      },
+    },
+  )
+}
+
 watch(
-  () => [props.modelValue, props.initialUploadedUrl] as const,
-  ([isOpen, explicitUploadUrl]) => {
+  () => [props.modelValue, props.initialLocalFile, props.songKey] as const,
+  async ([isOpen, initialFile]) => {
     if (!isOpen) return
-    if (explicitUploadUrl) {
-      uploadedCoverPhoto.value = explicitUploadUrl
-      photoSubSource.value = 'upload'
-      aiCoverSource.value = 'photo'
-    } else {
-      const isBand = bandPhotosList.some((b) => b.path === props.currentCoverImage)
-      const isGal = props.galleryPhotos.some((g) => g.mediaUrl === props.currentCoverImage)
-      if (isBand) {
-        selectedBandPhoto.value = props.currentCoverImage
-        uploadedCoverPhoto.value = null
-        photoSubSource.value = 'band'
-      } else if (isGal) {
-        selectedGalleryPhoto.value = props.currentCoverImage
-        uploadedCoverPhoto.value = null
-        photoSubSource.value = 'gallery'
-      } else {
-        uploadedCoverPhoto.value = null
-        photoSubSource.value = 'band'
-      }
-      aiCoverSource.value = 'photo'
-    }
+    clearTimersAndAbort()
+    modalSessionId += 1
+    generationSequence += 1
+    lastCompletedSignature = ''
+    aiGenerationError.value = null
+    statusAnnouncement.value = ''
 
     if (!aiCatalogNumber.value) {
       aiCatalogNumber.value = generateFunCatalogNumber()
     }
 
-    generatedCoverResult.value = null
-    aiGenerationError.value = null
     checkEngineHealth()
-    generateCoverWithAi()
+
+    if (initialFile) {
+      await loadLocalFileIntoStudio(initialFile)
+      return
+    }
+
+    // If the parent form already has an applied unsaved draft, show it immediately without discarding it!
+    if (props.pendingCoverDraft) {
+      releaseModalOwnedPreview()
+      generatedCoverResult.value = {
+        success: true,
+        url: props.pendingCoverDraft.objectUrl,
+        coverUrl: props.pendingCoverDraft.objectUrl,
+        draft: props.pendingCoverDraft,
+        ownedByModal: false, // Owned by parent form! Do NOT revoke on cancel.
+        engine: props.pendingCoverDraft.sourceKind === 'canvas' ? 'canvas' : 'preview',
+        styleName: aiStylePreset.value,
+        layout: aiLayout.value,
+        agingEffect: aiAgingEffect.value,
+        title: props.songTitle || 'Det 7:e Gunget',
+      }
+      aiCoverSource.value = 'photo'
+      photoSubSource.value = 'band'
+      return
+    }
+
+    const isBand = bandPhotosList.some((b) => b.path === props.currentCoverImage)
+    const isGal = props.galleryPhotos.some((g) => g.mediaUrl === props.currentCoverImage)
+    releaseLocalSourcePhoto()
+    if (isBand) {
+      selectedBandPhoto.value = props.currentCoverImage
+      photoSubSource.value = 'band'
+    } else if (isGal) {
+      selectedGalleryPhoto.value = props.currentCoverImage
+      photoSubSource.value = 'gallery'
+    } else {
+      photoSubSource.value = 'band'
+    }
+    aiCoverSource.value = 'photo'
+
+    releaseModalOwnedPreview()
+    generatedCoverResult.value = null
+    await generateCoverWithAi({ force: true })
   },
   { immediate: true },
 )
@@ -135,31 +315,9 @@ const handleCoverPhotoUpload = async (event: Event) => {
   const input = event.target as HTMLInputElement
   if (!input.files || input.files.length === 0) return
   const file = input.files[0]
+  input.value = ''
   if (!file) return
-
-  try {
-    emit('toast', `⏳ Laddar upp ${file.name} till Cover Studio...`)
-    const url = await uploadAdminFile(file, {
-      onProgress: (p) => {
-        if (p > 0 && p < 100) {
-          emit('toast', `⏳ Laddar upp ${file.name} (${p}%)...`)
-        }
-      },
-    })
-    uploadedCoverPhoto.value = url
-    photoSubSource.value = 'upload'
-    aiCoverSource.value = 'photo'
-    if (!aiCatalogNumber.value) {
-      aiCatalogNumber.value = generateFunCatalogNumber()
-    }
-    emit('toast', '✓ Fotot laddades upp! Skapar nu omslag med bandnamn & låttitel...')
-    await generateCoverWithAi()
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Kunde inte ladda upp filen'
-    emit('toast', `⚠️ Uppladdning misslyckades: ${msg}`)
-  } finally {
-    input.value = ''
-  }
+  await loadLocalFileIntoStudio(file)
 }
 
 const randomizeCoverStyle = () => {
@@ -189,18 +347,25 @@ const randomizeCoverStyle = () => {
   }
 
   emit('toast', `🎲 Slumpade stil & katalognr ${aiCatalogNumber.value}!`)
-  generateCoverWithAi()
+  void generateCoverWithAi({ force: true })
 }
 
-let coverDebounceTimer: ReturnType<typeof setTimeout> | null = null
-
-const debouncedGenerateCover = (delay = 750) => {
+const debouncedGenerateCover = (delay = 450) => {
   if (coverDebounceTimer) {
     clearTimeout(coverDebounceTimer)
   }
   coverDebounceTimer = setTimeout(() => {
-    generateCoverWithAi()
+    coverDebounceTimer = null
+    void generateCoverWithAi({ force: false })
   }, delay)
+}
+
+const handleTextInputCommit = () => {
+  if (coverDebounceTimer) {
+    clearTimeout(coverDebounceTimer)
+    coverDebounceTimer = null
+  }
+  void generateCoverWithAi({ force: false })
 }
 
 const randomizeCatalogNumber = () => {
@@ -209,38 +374,81 @@ const randomizeCatalogNumber = () => {
     coverDebounceTimer = null
   }
   aiCatalogNumber.value = generateFunCatalogNumber()
-  generateCoverWithAi()
+  void generateCoverWithAi({ force: true })
 }
 
-const generateCoverWithAi = async () => {
+const resolveActivePhotoSource = (): string => {
+  if (aiCoverSource.value !== 'photo') return ''
+  if (photoSubSource.value === 'upload' && localSourcePhoto.value) {
+    return localSourcePhoto.value.objectUrl
+  }
+  if (photoSubSource.value === 'gallery' && selectedGalleryPhoto.value) {
+    return selectedGalleryPhoto.value
+  }
+  if (photoSubSource.value === 'gallery' && props.galleryPhotos[0]?.mediaUrl) {
+    selectedGalleryPhoto.value = props.galleryPhotos[0].mediaUrl
+    return selectedGalleryPhoto.value
+  }
+  return selectedBandPhoto.value || bandPhotosList[0]?.path || DEFAULT_BAND_PHOTO_PATH
+}
+
+const generateCoverWithAi = async (opts: { force?: boolean } = {}) => {
+  if (!props.modelValue) return
+
   if (coverDebounceTimer) {
     clearTimeout(coverDebounceTimer)
     coverDebounceTimer = null
   }
+
+  const activePhoto = resolveActivePhotoSource()
+  const signature = buildDeterministicSignature(activePhoto)
+
+  // Prevent redundant generation (e.g., Enter immediately followed by blur) when deterministic inputs haven't changed
+  if (!opts.force && aiCoverSource.value === 'photo' && signature === lastCompletedSignature && generatedCoverResult.value) {
+    return
+  }
+
+  // Cancel any previous in-flight request cleanly
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+  if (activeStepTimer) {
+    clearInterval(activeStepTimer)
+    activeStepTimer = null
+  }
+
+  const seq = ++generationSequence
+  const sessionAtStart = modalSessionId
+  const songKeyAtStart = props.songKey || ''
+  const controller = new AbortController()
+  activeAbortController = controller
+
+  const isStale = () => {
+    return (
+      seq !== generationSequence
+      || sessionAtStart !== modalSessionId
+      || (props.songKey || '') !== songKeyAtStart
+      || !props.modelValue
+      || controller.signal.aborted
+    )
+  }
+
   isGeneratingCover.value = true
   aiGenerationError.value = null
   aiCoverProgressStep.value = 1
+  statusAnnouncement.value = 'Skapar förhandsvisning av singelomslag...'
 
-  const stepTimer = setInterval(() => {
-    if (aiCoverProgressStep.value < 4) {
+  activeStepTimer = setInterval(() => {
+    if (seq === generationSequence && aiCoverProgressStep.value < 4) {
       aiCoverProgressStep.value++
     }
-  }, 400)
+  }, 350)
+
+  const safeTitleSlug = (props.songTitle || 'omslag').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30)
 
   try {
-    let activePhoto = ''
     if (aiCoverSource.value === 'photo') {
-      if (photoSubSource.value === 'upload' && uploadedCoverPhoto.value) {
-        activePhoto = uploadedCoverPhoto.value
-      } else if (photoSubSource.value === 'gallery' && selectedGalleryPhoto.value) {
-        activePhoto = selectedGalleryPhoto.value
-      } else if (photoSubSource.value === 'gallery' && props.galleryPhotos[0]?.mediaUrl) {
-        activePhoto = props.galleryPhotos[0].mediaUrl
-        selectedGalleryPhoto.value = activePhoto
-      } else {
-        activePhoto = selectedBandPhoto.value || bandPhotosList[0]?.path || '/media/band/21..7de Gunget photoshoot1 21-6 26-3.jpg'
-      }
-
       try {
         const canvasResult = await renderCoverStudioCanvas({
           title: props.songTitle || 'Det 7:e Gunget',
@@ -255,40 +463,64 @@ const generateCoverWithAi = async () => {
           photoFilter: aiPhotoFilter.value,
           badgeFormat: aiBadgeFormat.value,
           sourceImageUrl: activePhoto,
+          returnDataUrl: false,
         })
 
-        clearInterval(stepTimer)
-        currentCanvasBlob.value = canvasResult.blob
+        if (isStale()) return
+
+        const draft = createPendingMediaDraft(
+          canvasResult.blob,
+          `cover_${safeTitleSlug}_${Date.now()}.jpg`,
+          'canvas',
+        )
+
+        releaseModalOwnedPreview()
         generatedCoverResult.value = {
           success: true,
-          url: canvasResult.dataUrl,
-          coverUrl: canvasResult.dataUrl,
+          url: draft.objectUrl,
+          coverUrl: draft.objectUrl,
+          draft,
+          ownedByModal: true,
           engine: 'canvas',
           styleName: canvasResult.chosenStyle,
           layout: canvasResult.chosenLayout,
           agingEffect: canvasResult.chosenAging,
           title: props.songTitle || 'Det 7:e Gunget',
         }
-        emit('toast', '✓ Singelomslag stämplat och klart!')
+        lastCompletedSignature = signature
+        statusAnnouncement.value = 'Förhandsvisning klar.'
         return
       } catch (canvasErr) {
-        console.warn('[CoverStudio] Client canvas render fallback to server:', canvasErr)
+        if (isStale()) return
+        console.warn('[CoverStudio] Client canvas render fallback to server preview:', canvasErr)
       }
+    }
+
+    // Server temporary preview (AI mode or canvas fallback) — NEVER persists to permanent storage
+    let serverPhotoPayload = activePhoto
+    if (aiCoverSource.value === 'photo' && photoSubSource.value === 'upload' && localSourcePhoto.value) {
+      // Never send a browser blob: URL to the server; send bounded data URL for preview-only fallback
+      serverPhotoPayload = await blobToDataUrl(localSourcePhoto.value.blob)
+      if (isStale()) return
     }
 
     const res = await $fetch<{
       success: boolean
-      coverUrl: string
-      url: string
-      source: string
-      engine: string
-      styleName: string
+      temporary?: boolean
+      previewDataUrl?: string
+      coverUrl?: string
+      url?: string
+      contentType?: string
+      extension?: string
+      engine?: string
+      styleName?: string
       layout?: string
       agingEffect?: string
       title?: string
       prompt?: string
     }>('/api/admin/songs/generate-cover', {
       method: 'POST',
+      signal: controller.signal,
       body: {
         title: props.songTitle || 'Det 7:e Gunget Singel',
         isOriginal: props.isOriginal,
@@ -306,75 +538,90 @@ const generateCoverWithAi = async () => {
         customPrompt: aiPromptMode.value === 'custom' ? aiCustomPrompt.value : undefined,
         textRenderer: aiTextRenderer.value,
         source: aiCoverSource.value,
-        photoPath: activePhoto,
-        photoUrl: activePhoto,
+        photoPath: serverPhotoPayload,
+        photoUrl: serverPhotoPayload,
       },
     })
 
-    clearInterval(stepTimer)
-    const coverResultUrl = res.coverUrl || res.url
-    if (res.success && coverResultUrl) {
-      currentCanvasBlob.value = null
+    if (isStale()) return
+
+    const previewData = res.previewDataUrl || res.coverUrl || res.url
+    if (res.success && previewData && previewData.startsWith('data:image/')) {
+      const previewBlob = dataUrlToBlob(previewData)
+      const ext = res.extension || '.jpg'
+      const draft = createPendingMediaDraft(
+        previewBlob,
+        `cover_${safeTitleSlug}_${Date.now()}${ext}`,
+        'server-preview',
+      )
+
+      releaseModalOwnedPreview()
       generatedCoverResult.value = {
-        ...res,
-        url: coverResultUrl,
-        coverUrl: coverResultUrl,
+        success: true,
+        url: draft.objectUrl,
+        coverUrl: draft.objectUrl,
+        draft,
+        ownedByModal: true,
+        engine: res.engine,
+        styleName: res.styleName,
+        layout: res.layout,
+        agingEffect: res.agingEffect,
+        title: res.title || props.songTitle || 'Det 7:e Gunget',
+        prompt: res.prompt,
       }
-      emit('toast', '✓ Singelomslaget har skapats!')
+      lastCompletedSignature = signature
+      statusAnnouncement.value = 'Förhandsvisning skapad.'
+      emit('toast', '✓ Förhandsvisning klar! Omslaget laddas upp först när du sparar låten.')
     } else {
-      aiGenerationError.value = 'Inget bildresultat returnerades från servern.'
+      aiGenerationError.value = 'Förhandsvisningen kunde inte skapas. Försök igen.'
+      statusAnnouncement.value = aiGenerationError.value
     }
   } catch (err: unknown) {
-    clearInterval(stepTimer)
+    // Ignore aborted or superseded requests completely — never overwrite newer state or error
+    if (isStale()) return
+    const errName = (err as { name?: string })?.name
+    if (errName === 'AbortError') return
+
     const errorObj = err as { statusCode?: number; data?: { statusCode?: number; statusMessage?: string; message?: string }; message?: string }
     const isAuth = errorObj?.statusCode === 401 || errorObj?.data?.statusCode === 401 || errorObj?.data?.statusMessage === 'Unauthorized'
     const errMsg = isAuth
       ? 'Inloggningssessionen har löpt ut. Logga in igen som administratör för att använda Gemini AI.'
-      : (errorObj?.data?.message || errorObj?.data?.statusMessage || errorObj?.message || 'Ett fel uppstod vid bildgenerering.')
+      : (errorObj?.data?.message || errorObj?.message || 'Förhandsvisningen kunde inte skapas. Försök igen.')
+
+    // Preserve any preceding valid preview! Only show controlled error & retry
     aiGenerationError.value = errMsg
+    statusAnnouncement.value = errMsg
     emit('toast', `⚠️ ${errMsg}`)
   } finally {
-    isGeneratingCover.value = false
+    if (seq === generationSequence) {
+      if (activeStepTimer) {
+        clearInterval(activeStepTimer)
+        activeStepTimer = null
+      }
+      if (activeAbortController === controller) {
+        activeAbortController = null
+      }
+      isGeneratingCover.value = false
+    }
   }
 }
 
-const applyGeneratedCover = async () => {
-  const chosenUrl = generatedCoverResult.value?.coverUrl || generatedCoverResult.value?.url
-  if (!chosenUrl) return
+const applyGeneratedCover = () => {
+  const current = generatedCoverResult.value
+  if (!current?.draft) return
 
-  if (chosenUrl.startsWith('data:') && currentCanvasBlob.value) {
-    try {
-      isApplyingCover.value = true
-      emit('toast', '⏳ Sparar och laddar upp singelomslaget till molnet...')
-      const safeTitle = (props.songTitle || 'omslag').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 30)
-      const fileName = `cover_${safeTitle}_${Date.now()}.jpg`
-      const file = new File([currentCanvasBlob.value], fileName, { type: 'image/jpeg' })
-      const uploadedUrl = await uploadAdminFile(file)
-      showCoverZoomModal.value = false
-      emit('apply', uploadedUrl)
-      emit('update:modelValue', false)
-      emit('toast', '✓ Singelomslaget har sparats och tilldelats låten!')
-      return
-    } catch (uploadErr: unknown) {
-      const msg = uploadErr instanceof Error ? uploadErr.message : 'Kunde inte ladda upp omslaget'
-      const errObj = uploadErr as { statusCode?: number }
-      const isAuthErr = msg.includes('Obehörig') || msg.includes('Unauthorized') || errObj?.statusCode === 401
-      if (isAuthErr) {
-        aiGenerationError.value = 'Inloggningssessionen har löpt ut. Logga in i ny flik och klicka sedan på "Använd detta omslag" igen.'
-        emit('toast', '⚠️ Inloggningen har löpt ut. Logga in igen för att spara omslaget.')
-      } else {
-        emit('toast', `⚠️ Uppladdning misslyckades: ${msg}`)
-      }
-      return
-    } finally {
-      isApplyingCover.value = false
-    }
-  }
-
+  // Transfer ownership of the pending draft to the parent form (ZERO permanent upload here!)
+  const draftToTransfer = current.draft
+  current.ownedByModal = false
   showCoverZoomModal.value = false
-  emit('apply', chosenUrl)
+  clearTimersAndAbort()
+  generationSequence += 1
+  isGeneratingCover.value = false
+  releaseLocalSourcePhoto()
+
+  emit('apply-draft', draftToTransfer)
   emit('update:modelValue', false)
-  emit('toast', '✓ Omslaget har tilldelats låten! Kom ihåg att spara låten när du är klar.')
+  emit('toast', '✓ Omslaget tilldelades formuläret! Det sparas permanent när du klickar på Spara låt.')
 }
 </script>
 
@@ -387,42 +634,44 @@ const applyGeneratedCover = async () => {
     aria-modal="true"
     aria-label="Cover Studio"
     tabindex="-1"
-    class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+    class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden"
   >
     <div class="stage-card max-w-5xl w-full max-h-[94vh] flex flex-col rounded-3xl border-2 border-primary/40 shadow-2xl bg-base-100 relative overflow-hidden">
+      <!-- Accessible live status announcements -->
+      <span class="sr-only" role="status" aria-live="polite">{{ statusAnnouncement }}</span>
+
       <!-- 1. Header -->
-      <div class="flex items-center justify-between gap-3 border-b border-primary/20 p-3 sm:px-5 sm:py-3.5 shrink-0 bg-base-100">
-        <div class="space-y-0.5">
+      <div class="flex items-center justify-between gap-2 sm:gap-3 border-b border-primary/20 p-3 sm:px-5 sm:py-3.5 shrink-0 bg-base-100">
+        <div class="space-y-0.5 min-w-0">
           <div class="flex items-center gap-2">
-            <span class="text-xl animate-pulse">✨</span>
-            <h3 class="font-heading text-base sm:text-lg text-primary font-black">
+            <span class="text-xl animate-pulse" aria-hidden="true">✨</span>
+            <h3 class="font-heading text-base sm:text-lg text-primary font-black truncate">
               Cover Studio (7"-singel) <AdminHelpTooltip topic="songs-cover-studio" />
             </h3>
           </div>
           <p class="text-[11px] text-base-content/70 hidden sm:block">
-            Skapa autentiskt vinylsingelomslag för <strong class="text-primary font-bold">{{ songTitle || 'låten' }}</strong>. Bandnamn & låttitel stämplas automatiskt.
+            Skapa autentiskt vinylsingelomslag för <strong class="text-primary font-bold">{{ songTitle || 'låten' }}</strong>. Bandnamn &amp; låttitel stämplas automatiskt.
           </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             v-if="generatedCoverResult"
             type="button"
-            class="btn btn-xs btn-primary rounded-full font-bold px-3 py-1.5 h-auto flex items-center gap-1 cursor-pointer shadow-md hover:scale-105 transition-transform"
-            title="Spara och tilldela detta omslag till låten"
-            :disabled="isGeneratingCover || isApplyingCover"
+            class="hidden sm:flex btn btn-xs btn-primary rounded-full font-bold px-3 py-1.5 h-auto items-center gap-1 cursor-pointer shadow-md hover:scale-105 transition-transform"
+            title="Tilldela detta omslag till låtformuläret (laddas upp vid Spara låt)"
+            :disabled="isGeneratingCover || isPreparingLocalPhoto"
             @click="applyGeneratedCover"
           >
-            <span v-if="isApplyingCover" class="loading loading-spinner loading-xs" />
-            <span v-else>✓</span>
-            <span>{{ isApplyingCover ? 'Sparar...' : 'Använd omslag' }}</span>
+            <span>✓</span>
+            <span>Använd omslag</span>
           </button>
 
           <button
             type="button"
             class="btn btn-xs btn-outline btn-secondary rounded-full font-bold px-3 py-1.5 h-auto flex items-center gap-1 cursor-pointer"
             title="Slumpa fram en helt ny kombination av layout, färg och patina!"
-            :disabled="isGeneratingCover"
+            :disabled="isGeneratingCover || isPreparingLocalPhoto"
             @click="randomizeCoverStyle"
           >
             <span>🎲</span>
@@ -442,8 +691,8 @@ const applyGeneratedCover = async () => {
           <button
             type="button"
             class="btn btn-sm btn-circle btn-ghost text-lg cursor-pointer"
-            :disabled="isGeneratingCover"
-            @click="emit('update:modelValue', false)"
+            aria-label="Stäng Cover Studio"
+            @click="closeModal"
           >
             ✕
           </button>
@@ -451,14 +700,14 @@ const applyGeneratedCover = async () => {
       </div>
 
       <!-- 2. Body -->
-      <div class="p-3 sm:p-4 overflow-y-auto flex-1">
+      <div class="p-3 sm:p-4 overflow-y-auto flex-1 min-h-0 overscroll-contain">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
           <!-- LEFT COLUMN: Låtinfo & Bildkälla -->
           <div class="md:col-span-6 space-y-2.5 text-xs">
             <div class="p-2.5 bg-base-200/80 rounded-xl border border-primary/20 space-y-1.5">
               <div class="flex items-center justify-between">
                 <div class="truncate mr-2">
-                  <span class="text-[9px] uppercase font-bold text-secondary tracking-wider block">Låt & Band</span>
+                  <span class="text-[9px] uppercase font-bold text-secondary tracking-wider block">Låt &amp; Band</span>
                   <span class="font-heading font-black text-primary text-sm truncate">{{ songTitle || 'Namnlös låt' }}</span>
                   <span class="text-base-content/80 ml-1.5 font-mono text-[10px] font-bold">
                     • DET 7:e GUNGET
@@ -471,33 +720,36 @@ const applyGeneratedCover = async () => {
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-primary/10 text-[11px]">
                 <div>
-                  <label class="block text-[9px] text-base-content/60 font-mono mb-0.5">Undertitel (Valfritt):</label>
+                  <label for="cover-studio-subtitle" class="block text-[9px] text-base-content/60 font-mono mb-0.5">Undertitel (Valfritt):</label>
                   <input
+                    id="cover-studio-subtitle"
                     v-model="aiCustomSubtitle"
                     type="text"
                     :placeholder="isOriginal ? 'ORIGINALKOMPOSITION' : `COVER AV ${(originalArtist || '').toUpperCase()}`"
                     class="input input-bordered input-xs w-full bg-base-100 font-mono text-[10px]"
-                    @input="debouncedGenerateCover(750)"
-                    @blur="generateCoverWithAi"
-                    @keydown.enter.prevent="generateCoverWithAi"
+                    @input="debouncedGenerateCover(450)"
+                    @blur="handleTextInputCommit"
+                    @keydown.enter.prevent="handleTextInputCommit"
                   >
                 </div>
                 <div>
-                  <label class="block text-[9px] text-base-content/60 font-mono mb-0.5">Katalognummer:</label>
+                  <label for="cover-studio-catalog" class="block text-[9px] text-base-content/60 font-mono mb-0.5">Katalognummer:</label>
                   <div class="flex items-center gap-1">
                     <input
+                      id="cover-studio-catalog"
                       v-model="aiCatalogNumber"
                       type="text"
                       placeholder="T.ex. D7G-45-777"
                       class="input input-bordered input-xs flex-1 bg-base-100 font-mono text-[10px]"
-                      @input="debouncedGenerateCover(750)"
-                      @blur="generateCoverWithAi"
-                      @keydown.enter.prevent="generateCoverWithAi"
+                      @input="debouncedGenerateCover(450)"
+                      @blur="handleTextInputCommit"
+                      @keydown.enter.prevent="handleTextInputCommit"
                     >
                     <button
                       type="button"
                       class="btn btn-xs btn-outline btn-secondary font-mono text-[10px] px-2 h-6 min-h-0 cursor-pointer flex items-center gap-1 shadow-sm shrink-0"
                       title="Slumpa ett nytt vintage katalognummer"
+                      :disabled="isGeneratingCover"
                       @click="randomizeCatalogNumber"
                     >
                       <span>🎲</span>
@@ -514,8 +766,8 @@ const applyGeneratedCover = async () => {
                 <span class="flex items-center gap-1.5">
                   <span>🖼️</span> Välj bildkälla:
                 </span>
-                <span v-if="aiCoverSource === 'photo' && photoSubSource === 'upload' && uploadedCoverPhoto" class="text-[10px] text-emerald-400 font-mono">
-                  ✓ Eget foto aktivt
+                <span v-if="aiCoverSource === 'photo' && photoSubSource === 'upload' && localSourcePhoto" class="text-[10px] text-emerald-400 font-mono">
+                  ✓ Lokalt foto aktivt
                 </span>
                 <span v-else-if="aiCoverSource === 'photo' && photoSubSource === 'gallery'" class="text-[10px] text-secondary font-mono">
                   ✓ Galleribild aktiv
@@ -531,7 +783,7 @@ const applyGeneratedCover = async () => {
                   class="py-1.5 px-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs"
                   :class="aiCoverSource === 'photo' ? 'bg-primary text-neutral font-black shadow' : 'text-base-content/70 hover:text-primary'"
                   :disabled="isGeneratingCover"
-                  @click="aiCoverSource = 'photo'; generateCoverWithAi()"
+                  @click="aiCoverSource = 'photo'; generateCoverWithAi({ force: true })"
                 >
                   <span>📸</span>
                   <span>Fotografi</span>
@@ -542,7 +794,7 @@ const applyGeneratedCover = async () => {
                   class="py-1.5 px-2.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs"
                   :class="aiCoverSource === 'ai' ? 'bg-primary text-neutral font-black shadow' : 'text-base-content/70 hover:text-primary'"
                   :disabled="isGeneratingCover"
-                  @click="aiCoverSource = 'ai'; generateCoverWithAi()"
+                  @click="aiCoverSource = 'ai'; generateCoverWithAi({ force: true })"
                 >
                   <span>🤖</span>
                   <span>Gemini AI-konst</span>
@@ -557,7 +809,7 @@ const applyGeneratedCover = async () => {
                     class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
                     :class="photoSubSource === 'band' ? 'bg-primary text-neutral font-black shadow-sm' : 'text-base-content/70 hover:text-primary'"
                     :disabled="isGeneratingCover"
-                    @click="photoSubSource = 'band'; generateCoverWithAi()"
+                    @click="photoSubSource = 'band'; generateCoverWithAi({ force: true })"
                   >
                     <span>🎸</span>
                     <span class="truncate">Bandfoton ({{ bandPhotosList.length }})</span>
@@ -568,7 +820,7 @@ const applyGeneratedCover = async () => {
                     class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
                     :class="photoSubSource === 'gallery' ? 'bg-primary text-neutral font-black shadow-sm' : 'text-base-content/70 hover:text-primary'"
                     :disabled="isGeneratingCover"
-                    @click="photoSubSource = 'gallery'; if (!selectedGalleryPhoto && galleryPhotos[0]?.mediaUrl) selectedGalleryPhoto = galleryPhotos[0].mediaUrl; generateCoverWithAi()"
+                    @click="photoSubSource = 'gallery'; if (!selectedGalleryPhoto && galleryPhotos[0]?.mediaUrl) selectedGalleryPhoto = galleryPhotos[0].mediaUrl; generateCoverWithAi({ force: true })"
                   >
                     <span>🖼️</span>
                     <span class="truncate">Galleriet ({{ galleryPhotos.length }})</span>
@@ -579,7 +831,7 @@ const applyGeneratedCover = async () => {
                     class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
                     :class="photoSubSource === 'upload' ? 'bg-primary text-neutral font-black shadow-sm' : 'text-base-content/70 hover:text-primary'"
                     :disabled="isGeneratingCover"
-                    @click="photoSubSource = 'upload'; if (uploadedCoverPhoto) generateCoverWithAi()"
+                    @click="photoSubSource = 'upload'; if (localSourcePhoto) generateCoverWithAi({ force: true })"
                   >
                     <span>📷</span>
                     <span class="truncate">Eget foto</span>
@@ -596,7 +848,7 @@ const applyGeneratedCover = async () => {
                       class="relative rounded-lg overflow-hidden border-2 transition-all aspect-square cursor-pointer group"
                       :class="selectedBandPhoto === bp.path ? 'border-primary ring-2 ring-primary/50 shadow-md scale-105 z-10' : 'border-white/10 hover:border-primary/50 opacity-70 hover:opacity-100'"
                       :title="bp.label"
-                      @click="selectedBandPhoto = bp.path; generateCoverWithAi()"
+                      @click="selectedBandPhoto = bp.path; generateCoverWithAi({ force: true })"
                     >
                       <img :src="bp.path" :alt="bp.label" class="w-full h-full object-cover">
                       <span class="absolute bottom-0 inset-x-0 bg-black/75 text-[8px] font-mono text-center py-0.5 text-white/90 truncate px-0.5">
@@ -607,9 +859,10 @@ const applyGeneratedCover = async () => {
 
                   <select
                     v-model="selectedBandPhoto"
+                    aria-label="Välj bandfoto"
                     :disabled="isGeneratingCover"
                     class="select select-bordered w-full bg-base-100 select-xs text-[11px] font-semibold"
-                    @change="generateCoverWithAi"
+                    @change="generateCoverWithAi({ force: true })"
                   >
                     <option v-for="bp in bandPhotosList" :key="bp.path" :value="bp.path">
                       {{ bp.label }}
@@ -632,7 +885,7 @@ const applyGeneratedCover = async () => {
                         class="relative rounded-lg overflow-hidden border-2 transition-all aspect-square cursor-pointer group"
                         :class="selectedGalleryPhoto === gp.mediaUrl ? 'border-primary ring-2 ring-primary/50 shadow-md scale-105 z-10' : 'border-white/10 hover:border-primary/50 opacity-75 hover:opacity-100'"
                         :title="gp.captionSv || gp.epkTitleSv || 'Galleribild'"
-                        @click="selectedGalleryPhoto = gp.mediaUrl; generateCoverWithAi()"
+                        @click="selectedGalleryPhoto = gp.mediaUrl; generateCoverWithAi({ force: true })"
                       >
                         <img :src="gp.mediaUrl" :alt="gp.captionSv || 'Galleribild'" class="w-full h-full object-cover">
                       </button>
@@ -640,9 +893,10 @@ const applyGeneratedCover = async () => {
 
                     <select
                       v-model="selectedGalleryPhoto"
+                      aria-label="Välj galleribild"
                       :disabled="isGeneratingCover"
                       class="select select-bordered w-full bg-base-100 select-xs text-[11px] font-semibold"
-                      @change="generateCoverWithAi"
+                      @change="generateCoverWithAi({ force: true })"
                     >
                       <option v-for="(gp, i) in galleryPhotos" :key="gp.id" :value="gp.mediaUrl">
                         {{ gp.captionSv || gp.epkTitleSv || `Galleribild #${i + 1}` }}
@@ -651,46 +905,50 @@ const applyGeneratedCover = async () => {
                   </div>
                 </div>
 
-                <!-- Tab 3: Eget foto -->
+                <!-- Tab 3: Eget foto (Lokal förhandsvisning — ingen permanent uppladdning förrän Spara låt) -->
                 <div v-else-if="photoSubSource === 'upload'" class="space-y-2">
                   <div class="flex items-center justify-between gap-2">
-                    <label class="btn btn-xs btn-outline btn-secondary rounded-lg cursor-pointer whitespace-nowrap" :class="isUploading ? 'loading' : ''">
-                      <span>📷 Ladda upp foto från dator</span>
+                    <label
+                      class="btn btn-xs btn-outline btn-secondary rounded-lg cursor-pointer whitespace-nowrap"
+                      :class="isPreparingLocalPhoto ? 'loading' : ''"
+                    >
+                      <span>📷 Välj foto från dator/mobil</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
                         class="hidden"
+                        :disabled="isPreparingLocalPhoto"
                         @change="handleCoverPhotoUpload"
                       >
                     </label>
 
                     <button
-                      v-if="uploadedCoverPhoto"
+                      v-if="localSourcePhoto"
                       type="button"
                       class="btn btn-xs btn-ghost text-error text-[10px] cursor-pointer"
-                      title="Ta bort uppladdat foto och återgå till bandfoto"
-                      @click="uploadedCoverPhoto = null; photoSubSource = 'band'; generateCoverWithAi()"
+                      title="Ta bort valt lokalt foto och återgå till bandfoto"
+                      @click="releaseLocalSourcePhoto(); photoSubSource = 'band'; generateCoverWithAi({ force: true })"
                     >
                       ✕ Ta bort foto
                     </button>
                   </div>
 
-                  <div v-if="uploadedCoverPhoto" class="flex items-center gap-2 p-1.5 bg-base-300/80 rounded-lg border border-emerald-500/30">
-                    <img :src="uploadedCoverPhoto" alt="Uppladdat foto" class="w-10 h-10 object-cover rounded-md border border-primary/40 shadow">
+                  <div v-if="localSourcePhoto" class="flex items-center gap-2 p-1.5 bg-base-300/80 rounded-lg border border-emerald-500/30">
+                    <img :src="localSourcePhoto.objectUrl" alt="Valt lokalt foto" class="w-10 h-10 object-cover rounded-md border border-primary/40 shadow">
                     <div class="text-[10px] truncate flex-1">
-                      <span class="font-bold text-emerald-400 block flex items-center gap-1">
-                        <span>✓</span> Eget foto aktivt
+                      <span class="font-bold text-emerald-400 flex items-center gap-1">
+                        <span>✓</span> Lokalt foto inläst (laddas ej upp förrän sparande)
                       </span>
-                      <span class="text-base-content/60 font-mono text-[9px] truncate block">{{ uploadedCoverPhoto }}</span>
+                      <span class="text-base-content/60 font-mono text-[9px] truncate block">{{ localSourcePhoto.filename }}</span>
                     </div>
                   </div>
 
                   <div v-else class="p-2.5 border-2 border-dashed border-white/10 rounded-xl text-center space-y-0.5">
                     <p class="text-xs text-base-content/70">
-                      Inget eget foto uppladdat för denna låt än.
+                      Inget lokalt foto valt för denna låt än.
                     </p>
                     <p class="text-[9px] text-base-content/50">
-                      Klicka på knappen ovan för att ladda upp en bild.
+                      Klicka på knappen ovan för att välja en bild för förhandsvisning.
                     </p>
                   </div>
                 </div>
@@ -699,8 +957,8 @@ const applyGeneratedCover = async () => {
               <!-- Sub-options for AI source -->
               <div v-else class="p-2.5 bg-base-200/60 rounded-xl border border-primary/20 space-y-1.5">
                 <div class="flex items-center justify-between">
-                  <label class="text-[11px] font-bold text-secondary">Inkludera bandmedlemmarna:</label>
-                  <input v-model="aiIncludeBand" type="checkbox" class="toggle toggle-primary toggle-xs" @change="generateCoverWithAi">
+                  <label for="cover-studio-include-band" class="text-[11px] font-bold text-secondary">Inkludera bandmedlemmarna:</label>
+                  <input id="cover-studio-include-band" v-model="aiIncludeBand" type="checkbox" class="toggle toggle-primary toggle-xs" @change="generateCoverWithAi({ force: true })">
                 </div>
                 <p class="text-[10px] text-base-content/60">
                   När aktiverad använder AI referensfotot av Janis, Marcus, Bosse och Jonas på scen.
@@ -711,7 +969,7 @@ const applyGeneratedCover = async () => {
 
           <!-- RIGHT COLUMN: Live Förhandsgranskning & Stylingfält -->
           <div class="md:col-span-6 space-y-2.5 text-xs">
-            <div class="p-2.5 sm:p-3 bg-black/60 rounded-xl border border-primary/30 flex flex-col items-center justify-center relative overflow-hidden min-h-[180px]">
+            <div class="p-2.5 sm:p-3 bg-black/60 rounded-xl border border-primary/30 flex flex-col items-center justify-center relative overflow-hidden min-h-45">
               <!-- STATE 1: Genererar -->
               <div v-if="isGeneratingCover" class="py-3 flex flex-col items-center justify-center text-center space-y-2.5">
                 <div class="relative w-16 h-16 flex items-center justify-center">
@@ -733,7 +991,7 @@ const applyGeneratedCover = async () => {
                           ? '2/4 Applicerar färgton & vinylpatina...'
                           : aiCoverProgressStep === 3
                             ? '3/4 Stämplar bandnamn & låttitel...'
-                            : '4/4 Färdigställer högupplöst singelfodral...'
+                            : '4/4 Färdigställer förhandsvisning...'
                     }}
                   </h4>
                   <div class="w-44 bg-base-300 rounded-full h-1.5 overflow-hidden border border-primary/20 mt-1">
@@ -746,7 +1004,7 @@ const applyGeneratedCover = async () => {
               </div>
 
               <!-- STATE 2: Färdigt resultat -->
-              <div v-else-if="generatedCoverResult" class="flex items-center justify-center gap-3.5 w-full py-0.5">
+              <div v-else-if="generatedCoverResult" class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-3.5 w-full py-0.5">
                 <div
                   class="relative w-36 sm:w-40 aspect-square shrink-0 group cursor-pointer"
                   title="🔍 Klicka för att granska omslaget i full storlek!"
@@ -775,7 +1033,7 @@ const applyGeneratedCover = async () => {
                 <div class="space-y-1 text-left flex-1 min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="inline-flex px-2 py-0.5 rounded bg-emerald-800 text-emerald-100 font-mono text-[9px] font-bold">
-                      ✓ STÄMPLAT & KLART
+                      ✓ FÖRHANDSVISNING KLAR
                     </span>
                     <button
                       type="button"
@@ -810,13 +1068,22 @@ const applyGeneratedCover = async () => {
                 </p>
               </div>
 
-              <div v-if="aiGenerationError" class="p-2 mt-2 bg-error/15 border border-error/40 rounded-lg text-center text-[11px] text-error w-full space-y-1">
+              <div v-if="aiGenerationError" role="alert" class="p-2 mt-2 bg-error/15 border border-error/40 rounded-lg text-center text-[11px] text-error w-full space-y-1.5">
                 <div class="font-bold flex items-center justify-center gap-1">
                   <span>⚠️</span>
                   <span>{{ aiGenerationError }}</span>
                 </div>
-                <div v-if="aiGenerationError.includes('Logga in') || aiGenerationError.includes('session')" class="pt-0.5">
+                <div class="flex items-center justify-center gap-2 flex-wrap pt-0.5">
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-outline btn-error font-bold cursor-pointer"
+                    :disabled="isGeneratingCover"
+                    @click="generateCoverWithAi({ force: true })"
+                  >
+                    ↻ Försök igen
+                  </button>
                   <NuxtLink
+                    v-if="aiGenerationError.includes('Logga in') || aiGenerationError.includes('session')"
                     to="/admin/login"
                     target="_blank"
                     class="btn btn-xs btn-primary font-bold shadow-sm inline-flex items-center gap-1 text-[10px]"
@@ -832,17 +1099,17 @@ const applyGeneratedCover = async () => {
             <div class="p-2.5 bg-base-200/70 rounded-xl border border-primary/20 space-y-2 text-xs">
               <div>
                 <div class="flex items-center justify-between mb-0.5">
-                  <label class="text-[10px] font-bold text-secondary">Layoutmall (Var hamnar texten?):</label>
+                  <label for="cover-studio-layout" class="text-[10px] font-bold text-secondary">Layoutmall (Var hamnar texten?):</label>
                   <button
                     type="button"
                     class="text-[9px] text-primary hover:underline cursor-pointer font-mono"
-                    @click="aiLayout = 'auto'; generateCoverWithAi()"
+                    @click="aiLayout = 'auto'; generateCoverWithAi({ force: true })"
                   >
                     🎲 Auto
                   </button>
                 </div>
-                <select v-model="aiLayout" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[11px]" @change="generateCoverWithAi">
-                  <option value="top_bottom">Classic 70s (Topp- & Bottenbalk)</option>
+                <select id="cover-studio-layout" v-model="aiLayout" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[11px]" @change="generateCoverWithAi({ force: true })">
+                  <option value="top_bottom">Classic 70s (Topp- &amp; Bottenbalk)</option>
                   <option value="diagonal_sash">Diagonal Retro Sash (Hörnbanderoll)</option>
                   <option value="sidebar_modern">Blue Note Kolumn (Modernistiskt Sidoband)</option>
                   <option value="poster_frame">Vintage Posterram (Minimalistisk Ram)</option>
@@ -852,22 +1119,22 @@ const applyGeneratedCover = async () => {
 
               <div class="grid grid-cols-2 gap-2">
                 <div>
-                  <label class="block text-[10px] font-bold text-secondary mb-0.5">Skivbolagstema & Färg:</label>
-                  <select v-model="aiStylePreset" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi">
+                  <label for="cover-studio-style" class="block text-[10px] font-bold text-secondary mb-0.5">Skivbolagstema &amp; Färg:</label>
+                  <select id="cover-studio-style" v-model="aiStylePreset" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi({ force: true })">
                     <option value="auto">🎲 Auto (Baserat på låten)</option>
-                    <option value="sonet_gold">🟡 Sonet (Guld & Svart)</option>
-                    <option value="chess_crimson">🔴 Chess (Djupröd & Kräm)</option>
-                    <option value="stax_amber">🟠 Stax (Bärnsten & Rost)</option>
-                    <option value="bluenote_navy">🔵 Blue Note (Nattblå & Cyan)</option>
-                    <option value="vintage_cream">⚪ Sepia (Krämvit & Läder)</option>
+                    <option value="sonet_gold">🟡 Sonet (Guld &amp; Svart)</option>
+                    <option value="chess_crimson">🔴 Chess (Djupröd &amp; Kräm)</option>
+                    <option value="stax_amber">🟠 Stax (Bärnsten &amp; Rost)</option>
+                    <option value="bluenote_navy">🔵 Blue Note (Nattblå &amp; Cyan)</option>
+                    <option value="vintage_cream">⚪ Sepia (Krämvit &amp; Läder)</option>
                     <option value="harvest_green">🟢 Harvest (Skogsgrön)</option>
                     <option value="monochrome_accent">⚫ Mono Deluxe (Svartvitt)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label class="block text-[10px] font-bold text-secondary mb-0.5">Vinylpatina & Slitage:</label>
-                  <select v-model="aiAgingEffect" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi">
+                  <label for="cover-studio-aging" class="block text-[10px] font-bold text-secondary mb-0.5">Vinylpatina &amp; Slitage:</label>
+                  <select id="cover-studio-aging" v-model="aiAgingEffect" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi({ force: true })">
                     <option value="ringwear">💿 Vinylring (Ringwear)</option>
                     <option value="both">📜 Ring + Kartongveck</option>
                     <option value="worn_cardboard">📦 Endast kartong</option>
@@ -878,8 +1145,8 @@ const applyGeneratedCover = async () => {
 
               <div class="grid grid-cols-2 gap-2">
                 <div>
-                  <label class="block text-[10px] font-bold text-secondary mb-0.5">Fotofilter / Färgton:</label>
-                  <select v-model="aiPhotoFilter" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi">
+                  <label for="cover-studio-filter" class="block text-[10px] font-bold text-secondary mb-0.5">Fotofilter / Färgton:</label>
+                  <select id="cover-studio-filter" v-model="aiPhotoFilter" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi({ force: true })">
                     <option value="vintage_warm">🎞️ Analog Ektachrome</option>
                     <option value="natural">📷 Naturliga färger</option>
                     <option value="bw">🖤 Rå svartvit / Duotone</option>
@@ -888,8 +1155,8 @@ const applyGeneratedCover = async () => {
                 </div>
 
                 <div>
-                  <label class="block text-[10px] font-bold text-secondary mb-0.5">Format-badge:</label>
-                  <select v-model="aiBadgeFormat" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi">
+                  <label for="cover-studio-badge" class="block text-[10px] font-bold text-secondary mb-0.5">Format-badge:</label>
+                  <select id="cover-studio-badge" v-model="aiBadgeFormat" :disabled="isGeneratingCover" class="select select-bordered w-full bg-base-100 select-xs text-[10px]" @change="generateCoverWithAi({ force: true })">
                     <option value="45_rpm">45 R.P.M.</option>
                     <option value="stereo">FULL STEREO</option>
                     <option value="mono">HI-FI MONO</option>
@@ -902,12 +1169,12 @@ const applyGeneratedCover = async () => {
       </div>
 
       <!-- 3. Action Footer -->
-      <div class="border-t border-primary/20 p-3.5 sm:p-4 bg-base-200/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-2">
+      <div class="border-t border-primary/20 p-3 sm:p-4 bg-base-200/95 backdrop-blur-md shrink-0 flex flex-wrap items-center justify-between gap-2">
         <template v-if="!isGeneratingCover && !generatedCoverResult">
           <button
             type="button"
             class="btn btn-ghost btn-sm rounded-full cursor-pointer"
-            @click="emit('update:modelValue', false)"
+            @click="closeModal"
           >
             Avbryt
           </button>
@@ -922,7 +1189,7 @@ const applyGeneratedCover = async () => {
             <button
               type="button"
               class="btn btn-primary btn-sm rounded-full font-bold px-5 shadow-lg shadow-primary/30 flex items-center gap-2 cursor-pointer"
-              @click="generateCoverWithAi"
+              @click="generateCoverWithAi({ force: true })"
             >
               <span>{{ aiCoverSource === 'photo' ? '📷' : '✨' }}</span>
               <span>{{ aiCoverSource === 'photo' ? 'Skapa från foto' : 'Generera med AI' }}</span>
@@ -937,7 +1204,7 @@ const applyGeneratedCover = async () => {
           <button
             type="button"
             class="btn btn-ghost btn-sm rounded-full text-xs cursor-pointer"
-            @click="emit('update:modelValue', false)"
+            @click="closeModal"
           >
             Avbryt
           </button>
@@ -961,19 +1228,18 @@ const applyGeneratedCover = async () => {
             <button
               type="button"
               class="btn btn-ghost btn-sm rounded-full text-xs cursor-pointer"
-              @click="emit('update:modelValue', false)"
+              @click="closeModal"
             >
               Avbryt
             </button>
             <button
               type="button"
               class="btn btn-primary btn-sm rounded-full font-bold px-5 shadow-lg shadow-primary/30 text-xs sm:text-sm cursor-pointer"
-              :disabled="isGeneratingCover || isApplyingCover"
+              :disabled="isGeneratingCover || isPreparingLocalPhoto"
               @click="applyGeneratedCover"
             >
-              <span v-if="isApplyingCover" class="loading loading-spinner loading-xs" />
-              <span v-else>✓</span>
-              <span>{{ isApplyingCover ? 'Sparar omslag...' : 'Använd detta omslag' }}</span>
+              <span>✓</span>
+              <span>Använd detta omslag</span>
             </button>
           </div>
         </template>

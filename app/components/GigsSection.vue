@@ -110,7 +110,7 @@ const openPoster = (gig: Gig) => {
             :aria-label="locale === 'en' ? 'Open gig poster' : 'Öppna konsertaffisch'"
             @click="openPoster(pastGigs[0])"
           >
-            <NuxtImg :src="pastGigs[0].posterUrl" :alt="pastGigs[0].venue" class="w-full h-full object-cover" loading="lazy" />
+            <NuxtImg :src="pastGigs[0].posterUrl" :provider="resolveNuxtImgProvider(pastGigs[0].posterUrl)" :alt="pastGigs[0].venue" class="w-full h-full object-cover" loading="lazy" />
           </button>
           <div
             v-else

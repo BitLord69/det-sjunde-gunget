@@ -62,6 +62,10 @@ const { isDirty: isMemberDirty, markClean: markMemberClean } = useFormDirty(
   computed(() => editingMember.value !== null),
 )
 
+const { version, conflict, pending, latest, handleConflict, capture, review, refreshConflict } = useMediaEditVersion<BandMember>(
+  memberForm, '/api/band', 'photoUrl', item => openEditMember(item),
+)
+
 const openEditMember = (m: BandMember) => {
   if (isMemberDirty.value && editingMember.value !== m.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i medlemsprofilen.\n\nVill du avbryta och redigera denna medlem istället?')
@@ -89,6 +93,7 @@ const openEditMember = (m: BandMember) => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   })
+  capture(m)
 }
 
 const translateAllMissing = async () => {
@@ -111,10 +116,12 @@ const translateAllMissing = async () => {
 }
 
 const saveMember = async () => {
+  if (conflict.value) return
+  const expectedUpdatedAt = version.value
   try {
     await $fetch('/api/admin/band', {
       method: 'POST',
-      body: { ...memberForm },
+      body: { ...memberForm, expectedUpdatedAt },
     })
     if (bandMembers.value) {
       const idx = bandMembers.value.findIndex((m) => m.id === memberForm.id)
@@ -126,6 +133,7 @@ const saveMember = async () => {
     await refreshBand()
     showToast('✓ Medlemsprofilen har uppdaterats!')
   } catch (err: unknown) {
+    if (await handleConflict(err, expectedUpdatedAt)) return
     showToast(`⚠️ Kunde inte spara: ${getErrorMessage(err, 'Ett fel uppstod')}`)
   }
 }
@@ -343,8 +351,12 @@ const saveMember = async () => {
           </div>
         </div>
 
+        <AdminMediaEditConflict
+          v-if="conflict" :image="latest?.photoUrl" :ready="!!latest" :pending="pending"
+          @refresh="refreshConflict" @review="review"
+        />
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 pt-3">
-          <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer w-full sm:w-auto" @click="saveMember">
+          <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer w-full sm:w-auto" :disabled="conflict" @click="saveMember">
             Spara ändringar
           </button>
           <button type="button" class="btn btn-ghost btn-sm rounded-full cursor-pointer w-full sm:w-auto" @click="editingMember = null">
@@ -364,6 +376,7 @@ const saveMember = async () => {
             <div class="aspect-square bg-base-300 rounded-xl overflow-hidden border border-primary/30 shadow-inner">
               <NuxtImg
                 :src="m.photoUrl || '/media/brand/Logotyp_mini.webp'"
+                :provider="resolveNuxtImgProvider(m.photoUrl)"
                 :alt="m.name"
                 class="w-full h-full object-cover"
               />

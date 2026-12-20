@@ -15,6 +15,13 @@
       "when": 1797075818237,
       "tag": "0001_consolidate_schema_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797278448947,
+      "tag": "0002_media_registry",
+      "breakpoints": true
     }
   ]
 }

@@ -1,14 +1,16 @@
+import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 import 'dotenv/config'
 
 const PORT = Number(process.env.PLAYWRIGHT_PORT || 3000)
 const BASE_URL = process.env.TEST_BASE_URL || (process.argv.includes('--live') ? 'https://sjundegunget.se' : `http://127.0.0.1:${PORT}`)
 const isExternalUrl = Boolean(process.env.TEST_BASE_URL || process.argv.includes('--live'))
+const E2E_MEDIA_ROOT = path.resolve(process.cwd(), 'test-results/e2e-media-uploads')
 
 const configuredDbUrl = process.env.TURSO_DATABASE_URL || 'file:local.db'
 if (!isExternalUrl && !configuredDbUrl.startsWith('file:')) {
   throw new Error(
-    `[Playwright Safety] Refusing to run local E2E suite against non-local TURSO_DATABASE_URL (${configuredDbUrl}). Use a local SQLite file: URL.`,
+    `[Playwright Safety] Refusing to run local E2E suite against non-local TURSO_DATABASE_URL. Use a local SQLite file: URL.`,
   )
 }
 
@@ -117,8 +119,10 @@ export default defineConfig({
             E2E_SKIP_DISCORD: '1',
             E2E_SKIP_SOCIAL: '1',
             E2E_LOCAL_STORAGE: '1',
+            E2E_MEDIA_ROOT,
+            E2E_MOCK_AI: '1',
           },
-          reuseExistingServer: !process.env.CI,
+          reuseExistingServer: !process.env.CI && process.env.PLAYWRIGHT_REUSE_SERVER === '1',
           timeout: 120_000,
           stdout: 'pipe',
           stderr: 'pipe',

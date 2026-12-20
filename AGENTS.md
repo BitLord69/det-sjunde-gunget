@@ -55,16 +55,22 @@ The band's humour and personality are intentional. Never automatically:
 
 - **Production context:** Assume reported website problems concern the live production site (`https://www.sjundegunget.se/`, deployed on Vercel) unless Janis explicitly states otherwise.
 - **No implicit production authorization:** A production issue report never authorizes production writes, test form submissions, database changes, migrations, file uploads, or deployments.
-- **Test environment isolation:** Run development and regression tests against an isolated local environment (`TURSO_DATABASE_URL=file:local.db` with `E2E_SKIP_EMAIL=1` and `E2E_SKIP_DISCORD=1`). Never assume `localhost` or `file:local.db` alone guarantees isolation — verify active `.env`/shell targets and do not reuse an unknown dev server whose DB target is unverified.
+- **Test isolation:** For authorised local E2E use a verified disposable SQLite file, dedicated media root and isolated server. Confirm effective `TURSO_DATABASE_URL`, `E2E_MEDIA_ROOT`, `E2E_LOCAL_STORAGE=1`, `E2E_SKIP_EMAIL=1`, `E2E_SKIP_DISCORD=1`, `E2E_SKIP_SOCIAL=1` and `E2E_MOCK_AI=1`. Verify outbound isolation independently. Never infer safety from localhost or a file name. Skip unsafe execution and report the gap.
 - **Explicit authorization required:** Never execute `git commit`, `git push`, production deployments, production database migrations, or destructive operations without explicit authorization from Janis.
 - **Temporary scripts:** Follow the global temporary script lifecycle (`project-cleanup`). Remove completed one-off seed, repair, diagnostic, and data-processing scripts after verified execution, while preserving versioned Drizzle migrations, migration metadata, and permanent utilities under `scripts/`.
 - **Backups & Recovery:** Authoritative project backup profile lives at `C:\ProjectBackups\DetSjundeGunget\backup-profile.json` with standalone recovery documentation at `C:\ProjectBackups\DetSjundeGunget\RESTORE-INSTRUCTIONS.md`. Use `/backup` (full/incremental/status/verify) and `/restore` (`READ_ONLY` default; `--test` for isolated recovery verification). Never store encryption keys or raw `.env` secrets inside the repository or Google Drive, and never auto-delete verified snapshots.
+- **Development Continuity:** Active project handover lives at [docs/development-handover.md](docs/development-handover.md). Discover and read it alongside `AGENTS.md` at the start of substantial fresh conversations (continuity evidence only; current source, verified runtime evidence, and explicit user scope remain authoritative; update only during authorized `IMPLEMENTATION` work where doc edits are permitted).
+
+- **Database work:** Read [the migration rule](.agents/rules/database-migrations.md) first. Never automatically target Turso Cloud. Local migrations are writes.
+- **Evidence:** In read-only mode inspect existing evidence only. Commands below describe coverage, not permission to run tests. After authorised corrections verify final changes, reconcile requirements and then finalise permitted documentation and handover.
 
 ---
 
 ## 4. Project-Local Skills & Global Skill Integration
 
-Global skills (`prestanda`, `frontend-quality`, `responsive-testing`, `accessibility-review`, `design-approval`, `regression-verification`, `database-quality`, `data-integrity`, `production-safety`, `project-cleanup`, `code-review`, `release-readiness`, `swedish-recap`) provide the reusable engineering workflows. Project-local skills provide only Det 7:e Gunget-specific extensions:
+Read applicable [language](.agents/rules/language-and-summaries.md), [changelog](.agents/rules/changelog-format.md) and [migration](.agents/rules/database-migrations.md) rules alongside this file. Flag conflicts and preserve the stricter safety boundary. Historical instructions and saved tool permissions confer no current authority.
+
+Use global workflows and relevant specialists on demand (Core §§5.2, 10.6). Trace endpoint errors to the client with `api-error-handling`, interrupted saves and competing edits with `operation-reliability`, and actual SDK/provider behaviour with `integration-contracts`. Inherit the active scope and mode. Local extensions follow.
 
 - **[.agents/skills/gunget-frontend-review/SKILL.md](.agents/skills/gunget-frontend-review/SKILL.md):** Band-specific visitor perspectives (first-time visitor, music fan, event organiser), visual identity/humour boundaries, and local test references.
 - **[.agents/skills/band-discord-recap/SKILL.md](.agents/skills/band-discord-recap/SKILL.md):** Casual, Discord-ready Swedish band updates strictly under 1,900 characters — trigger **only** when Janis explicitly requests a band/Discord recap.
@@ -74,19 +80,19 @@ When `/prestanda` is invoked on Det 7:e Gunget, use the global `prestanda` skill
 - Nuxt 4 & Vue 3 architecture, SSR/hydration, and custom CMS integrity.
 - Drizzle ORM & Turso/libSQL schema, migration, and query safety.
 - Vercel deployment, caching, and Blob storage considerations.
-- Equal administrator permissions (verify no unauthorized role hierarchy is introduced while all admin endpoints enforce auth).
+- Equal administrator permissions (verify equal access and appropriate authentication for each route, including signed provider callbacks separately from admin sessions).
 - Jukebox/vinyl audio lifecycle and playback resource cleanup.
-- External integrations (Resend/email, Discord webhooks, Spotify/YouTube links).
+- External integrations (Brevo email, Discord webhooks, Spotify/YouTube links).
 - Existing SV/EN multilingual architecture (`@nuxtjs/i18n`).
 - Public visitor journeys (via `gunget-frontend-review`) and responsive testing infrastructure.
 
 ---
 
-## 5. Verified Testing & Quality Commands
+## 5. Testing and quality command reference
 
-See [docs/frontend-quality.md](docs/frontend-quality.md) for detailed frontend test usage. Exact current command scope (verified against `package.json`, `playwright.config.ts`, and `.github/workflows/ci.yml`):
+See [docs/frontend-quality.md](docs/frontend-quality.md) for detailed frontend test usage. Check scope before execution against `package.json`, `playwright.config.ts`, and `.github/workflows/ci.yml`:
 
-| Command | Actual Verified Scope |
+| Command | Configured scope |
 | :--- | :--- |
 | `pnpm test:unit` | Node test runner unit & DB regression tests (`tests/unit/*.test.mjs`) |
 | `pnpm test:responsive` | Playwright Chromium (`tests/e2e/responsive`) using `FAST_VIEWPORTS` (6 viewports on 6 routes + 12 SV routes at `390×844` & `1366×768` + 10 breakpoint widths). Set `FULL_VIEWPORT_MATRIX=1` for all 12 mandatory viewports and all 15 breakpoint widths (`639`–`1537 px`). |
@@ -101,5 +107,5 @@ See [docs/frontend-quality.md](docs/frontend-quality.md) for detailed frontend t
 
 **Current test-suite limitations to disclose honestly:**
 - Playwright is configured for **Desktop Chrome (Chromium) only** (no Firefox or WebKit projects configured).
-- Local Playwright (`playwright.config.ts`) sets `E2E_SKIP_EMAIL=1` and `E2E_SKIP_DISCORD=1` and `reuseExistingServer: !process.env.CI`, but does **not** force `TURSO_DATABASE_URL=file:local.db` — verify your shell/env before running locally.
+- For a Playwright-managed local server, `playwright.config.ts` checks the file URL and supplies the flags in §3. It can reuse a running server outside CI. Verify that process independently. `TEST_BASE_URL` (even a loopback address) or `--live` skips managed startup and its local database guard. Never direct write-capable tests at production.
 - CI runs `validate` (`db:migrate`, `db:check`, `test:unit`, `build`, `test:endpoints`, `typecheck`) and `frontend-regression` (`pnpm test:frontend` on Chromium with `TURSO_DATABASE_URL=file:local.db`); CI does not run `lint`, `FULL_VIEWPORT_MATRIX=1`, or `test:visual`.

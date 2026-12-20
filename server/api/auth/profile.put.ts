@@ -1,7 +1,10 @@
-import { and, eq, ne, or, sql } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { admins } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import {
+  ContentConflictError,
+  ContentNotFoundError,
+  updateAdminProfileWithMedia,
+} from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   const currentAdmin = await requireAdminAuth(event)
@@ -29,41 +32,31 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Check if another admin already uses this email or username
-  const existing = await db
-    .select()
-    .from(admins)
-    .where(
-      and(
-        ne(admins.id, currentAdmin.id),
-        or(
-          sql`lower(${admins.email}) = ${email}`,
-          sql`lower(${admins.username}) = ${username}`
-        )
-      )
-    )
-    .limit(1)
-
-  if (existing.length > 0) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'Conflict',
-      message: 'En annan administratör använder redan denna e-postadress eller användarnamn',
-    })
-  }
-
-  const now = new Date()
-
-  await db
-    .update(admins)
-    .set({
+  try {
+    await updateAdminProfileWithMedia(db, {
+      id: currentAdmin.id,
       name,
       email,
       username,
-      avatarUrl,
-      updatedAt: now,
+      avatarUrl: avatarUrl || null,
     })
-    .where(eq(admins.id, currentAdmin.id))
+  } catch (err) {
+    if (err instanceof ContentConflictError) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: err.message,
+      })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: 'Not Found',
+        message: err.message,
+      })
+    }
+    throw err
+  }
 
   const updatedAdmin = {
     id: currentAdmin.id,

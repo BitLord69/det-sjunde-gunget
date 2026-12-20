@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
-export type StorageProviderId = 'local' | 'vercel-blob' | (string & {})
+export type StorageProviderId = 'local' | 'vercel-blob' | 'memory' | (string & {})
 
 export interface StorageUploadInput {
   /** Logical key/path within the storage namespace (e.g. "media/179...-abc.jpg") */
@@ -14,23 +14,78 @@ export interface StorageUploadInput {
   originalFilename?: string
   /** Optional cache-control header hint for remote object stores / CDNs */
   cacheControl?: string
+  /** Optional idempotent upload operation identifier */
+  uploadOperationId?: string
+  /** Optional conditional-write guard (create-only when provider supports conditional writes) */
+  ifNoneMatch?: boolean
+}
+
+export class StorageConditionalWriteConflictError extends Error {
+  readonly statusCode = 412
+  readonly code = 'STORAGE_OBJECT_ALREADY_EXISTS'
+
+  constructor(objectKey: string) {
+    super(`Storage object "${objectKey}" already exists (conditional write precondition failed).`)
+    this.name = 'StorageConditionalWriteConflictError'
+  }
 }
 
 export interface StorageObjectMetadata {
   objectKey: string
   publicUrl: string
   provider: StorageProviderId
+  storeNamespace?: string
   contentType: string
   sizeBytes: number
   sha256: string
   uploadedAt: string
   originalFilename?: string
+  uploadOperationId?: string
+}
+
+export interface StorageObjectHead {
+  objectKey: string
+  publicUrl: string
+  provider: StorageProviderId
+  storeNamespace?: string
+  contentType: string
+  sizeBytes: number
+  uploadedAt?: string
+  etag?: string
+  sha256?: string
+}
+
+export interface StorageListOptions {
+  prefix?: string
+  cursor?: string
+  limit?: number
+}
+
+export interface StorageListPage {
+  objects: StorageObjectHead[]
+  nextCursor: string | null
+  hasMore: boolean
+  complete: boolean
+}
+
+export interface StorageProviderCapabilities {
+  supportsDirectClientUpload: boolean
+  supportsHeadObject: boolean
+  supportsListObjects: boolean
+  supportsConditionalWrite: boolean
+  supportsSha256OnHead: boolean
+  isLocalOnly: boolean
 }
 
 export interface StorageHealthStatus {
   ok: boolean
   provider: StorageProviderId
   reason?: string
+}
+
+export interface StorageInventoryScope {
+  storageProvider: StorageProviderId
+  storeNamespace: string | null
 }
 
 /**
@@ -45,6 +100,10 @@ export interface MediaStorageProvider {
   upload(input: StorageUploadInput): Promise<StorageObjectMetadata>
   delete(objectKeyOrUrl: string): Promise<void>
   getPublicUrl(objectKey: string): string
+  headObject?(objectKeyOrUrl: string): Promise<StorageObjectHead | null>
+  listObjects?(options?: StorageListOptions): Promise<StorageListPage>
+  getCapabilities?(): StorageProviderCapabilities
+  getInventoryScope?(env?: NodeJS.ProcessEnv): StorageInventoryScope
   healthCheck?(): Promise<StorageHealthStatus>
 }
 

@@ -49,6 +49,7 @@ const displayedProducts = computed(() => {
           >
             <NuxtImg
               :src="item.image"
+              :provider="resolveNuxtImgProvider(item.image)"
               :alt="locale === 'en' ? item.typeEn : item.typeSv"
               class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
               loading="lazy"

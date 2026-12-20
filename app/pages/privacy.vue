@@ -70,7 +70,7 @@ const toggleMediaConsent = () => {
       <div class="grid sm:grid-cols-2 gap-4">
         <!-- Necessary Cookies Info -->
         <div class="p-4 rounded-2xl bg-base-200/50 border border-primary/20 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-y-1">
             <span class="font-bold text-sm text-primary flex items-center gap-1.5">
               <span>🔒</span> {{ t('cookies.cat_necessary_title') }}
             </span>
@@ -84,7 +84,7 @@ const toggleMediaConsent = () => {
         <!-- Third-party Media Toggle Card -->
         <div class="p-4 rounded-2xl bg-base-200/50 border border-primary/20 space-y-3 flex flex-col justify-between">
           <div class="space-y-1">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-y-1">
               <span class="font-bold text-sm text-primary flex items-center gap-1.5">
                 <span>🎬</span> {{ t('cookies.cat_media_title') }}
               </span>
@@ -124,7 +124,7 @@ const toggleMediaConsent = () => {
     <div class="space-y-10 text-sm sm:text-base text-base-content/85 leading-relaxed font-sans">
       <!-- 1. Data Controller -->
       <section class="space-y-3">
-        <h2 class="font-heading text-2xl text-primary font-bold flex items-center gap-2">
+        <h2 class="font-heading text-2xl wrap-anywhere text-primary font-bold flex items-center gap-2">
           <span>1.</span> {{ t('privacy.section1_title') }}
         </h2>
         <p>
@@ -139,7 +139,7 @@ const toggleMediaConsent = () => {
 
       <!-- 2. Contact Form & Inquiries -->
       <section class="space-y-3">
-        <h2 class="font-heading text-2xl text-primary font-bold flex items-center gap-2">
+        <h2 class="font-heading text-2xl wrap-anywhere text-primary font-bold flex items-center gap-2">
           <span>2.</span> {{ t('privacy.section2_title') }}
         </h2>
         <p>
@@ -155,7 +155,7 @@ const toggleMediaConsent = () => {
 
       <!-- 3. Newsletter Subscriptions -->
       <section class="space-y-3">
-        <h2 class="font-heading text-2xl text-primary font-bold flex items-center gap-2">
+        <h2 class="font-heading text-2xl wrap-anywhere text-primary font-bold flex items-center gap-2">
           <span>3.</span> {{ t('privacy.section3_title') }}
         </h2>
         <p>
@@ -171,7 +171,7 @@ const toggleMediaConsent = () => {
 
       <!-- 4. Cookies & Storage Detail Table -->
       <section class="space-y-4">
-        <h2 class="font-heading text-2xl text-primary font-bold flex items-center gap-2">
+        <h2 class="font-heading text-2xl wrap-anywhere text-primary font-bold flex items-center gap-2">
           <span>4.</span> {{ t('privacy.section4_title') }}
         </h2>
         <p>
@@ -220,7 +220,7 @@ const toggleMediaConsent = () => {
 
       <!-- 5. GDPR Rights -->
       <section class="space-y-3">
-        <h2 class="font-heading text-2xl text-primary font-bold flex items-center gap-2">
+        <h2 class="font-heading text-2xl wrap-anywhere text-primary font-bold flex items-center gap-2">
           <span>5.</span> {{ t('privacy.section5_title') }}
         </h2>
         <p>

@@ -8,6 +8,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "prepare": "nuxt prepare",
+    "media:reconcile": "node --import ./scripts/lib/register-ts.mjs scripts/reconcile-media.mjs",
     "db:check": "node scripts/check-db.mjs",
     "db:check-remote": "node scripts/check-db.mjs --remote",
     "db:generate": "drizzle-kit generate",

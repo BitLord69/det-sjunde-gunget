@@ -212,6 +212,7 @@ onBeforeUnmount(() => {
             >
               <NuxtImg
                 :src="post.coverImageUrl"
+                :provider="resolveNuxtImgProvider(post.coverImageUrl)"
                 :alt="getNewsTitle(post, locale)"
                 sizes="xs:100vw sm:480px lg:360px"
                 class="w-full h-full object-cover pointer-events-none"

@@ -28,6 +28,9 @@ const form = reactive({
 
 const formSubmitted = ref(false)
 const formLoading = ref(false)
+// Prevent a native GET with contact details before Vue installs @submit.prevent.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 const formError = ref('')
 const fieldErrors = ref<Record<string, string>>({})
 
@@ -400,7 +403,7 @@ const resetForm = () => {
           type="submit"
           class="btn btn-primary w-full font-bold shadow-lg shadow-primary/20 text-base cursor-pointer"
           :class="formLoading ? 'loading' : ''"
-          :disabled="formLoading"
+          :disabled="!mounted || formLoading"
         >
           <span>{{ formLoading ? t('contact.submitting') : t('contact.send_button') }}</span>
         </button>

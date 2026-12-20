@@ -416,3 +416,13 @@ export async function dismissCookieBannerNecessaryOnly(page: Page): Promise<void
     await page.waitForTimeout(250)
   }
 }
+
+// SSR controls can be visible before Vue attaches their event handlers.
+export async function waitForHydration(page: Page) {
+  await page.waitForFunction(() => {
+    const root = document.querySelector<HTMLElement & {
+      __vue_app__?: { $nuxt: { isHydrating: boolean } }
+    }>('#__nuxt')
+    return root?.__vue_app__?.$nuxt.isHydrating === false
+  })
+}

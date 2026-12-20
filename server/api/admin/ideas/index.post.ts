@@ -1,7 +1,6 @@
-import { nanoid } from 'nanoid'
 import { db } from '../../../db/client'
-import { voiceMemos } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import { createVoiceMemoWithMedia } from '../../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   const admin = await requireAdminAuth(event)
@@ -15,14 +14,11 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const id = body.id || `memo-${nanoid(8)}`
-  const now = new Date()
-
   try {
-    await db.insert(voiceMemos).values({
-      id,
-      title: body.title.trim(),
-      audioUrl: body.audioUrl,
+    const created = await createVoiceMemoWithMedia(db, {
+      id: body.id ? String(body.id) : undefined,
+      title: String(body.title).trim(),
+      audioUrl: String(body.audioUrl),
       duration: body.duration ? parseInt(body.duration, 10) : 0,
       key: body.key?.trim() || null,
       bpm: body.bpm ? parseInt(body.bpm, 10) : null,
@@ -30,13 +26,11 @@ export default defineEventHandler(async (event) => {
       notes: body.notes?.trim() || null,
       recordedBy: body.recordedBy?.trim() || admin.name || null,
       linkedSongId: body.linkedSongId || null,
-      createdAt: now,
-      updatedAt: now,
     })
 
     return {
       success: true,
-      id,
+      id: created.id,
     }
   } catch (error: unknown) {
     console.error('[Ideas API] Error saving voice memo:', error)

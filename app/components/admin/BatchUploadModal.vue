@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { generateClientUploadOperationId } from '~/utils/upload-operation-id'
+
 interface Props {
   modelValue: boolean
 }
@@ -22,11 +24,18 @@ interface BatchItem {
   status: 'pending' | 'uploading' | 'saving' | 'done' | 'error'
   errorMsg?: string
   progress: number
+  /** Stable per-item upload/submission operation ID (F32B1-03 & F32B1-04) */
+  uploadOperationId: string
+  /** Cached verified permanent URL if upload succeeded before gallery DB save failed (F32B1-03) */
+  uploadedUrl: string | null
+  /** Resolved frame style persisted across retries when 'random' is selected */
+  resolvedFrameStyle?: string
 }
 
 const isBatchProcessing = ref(false)
 const batchQueue = ref<BatchItem[]>([])
 const batchFileInput = ref<HTMLInputElement | null>(null)
+let batchRunToken = 0
 
 const batchCategory = ref<'photo' | 'fan'>('photo')
 const batchFrameStyle = ref('polaroid')
@@ -34,12 +43,9 @@ const batchBaseCaption = ref('')
 const batchIsEpk = ref(false)
 const batchShowOnBandPage = ref(false)
 
-const { uploadAdminFile } = useAdminUpload()
+const { uploadAdminFile, resetUploadOperation } = useAdminUpload('batch-gallery')
 
-const close = () => {
-  if (isBatchProcessing.value) {
-    if (!confirm('Uppladdning pågår. Vill du verkligen avbryta?')) return
-  }
+const revokeAllQueuePreviews = () => {
   batchQueue.value.forEach((item) => {
     try {
       URL.revokeObjectURL(item.previewUrl)
@@ -47,10 +53,25 @@ const close = () => {
       // Ignore revoke error
     }
   })
+}
+
+const close = () => {
+  if (isBatchProcessing.value) {
+    if (!confirm('Uppladdning pågår. Vill du verkligen avbryta?')) return
+  }
+  batchRunToken += 1
+  revokeAllQueuePreviews()
   batchQueue.value = []
   isBatchProcessing.value = false
+  resetUploadOperation()
   emit('update:modelValue', false)
 }
+
+onBeforeUnmount(() => {
+  batchRunToken += 1
+  revokeAllQueuePreviews()
+  resetUploadOperation()
+})
 
 useModalFocusTrap(isModalOpen, dialogRef, {
   onClose: close,
@@ -81,12 +102,17 @@ const handleBatchFileSelect = (event: Event) => {
       sizeStr,
       status: 'pending',
       progress: 0,
+      uploadOperationId: generateClientUploadOperationId('batch'),
+      uploadedUrl: null,
     })
 
     batchQueue.value.push(item)
 
+    const itemId = item.id
     inspectImageResolution(file).then((res) => {
-      if (res) item.resolution = res
+      if (!res) return
+      const current = batchQueue.value.find((q) => q.id === itemId)
+      if (current) current.resolution = res
     })
   }
 
@@ -102,24 +128,28 @@ const removeBatchItem = (index: number) => {
     } catch {
       // Ignore revoke error
     }
+    resetUploadOperation(`batch-item-${item.id}`)
     batchQueue.value.splice(index, 1)
   }
 }
 
 const clearBatchQueue = () => {
   if (isBatchProcessing.value) return
-  batchQueue.value.forEach((item) => {
-    try {
-      URL.revokeObjectURL(item.previewUrl)
-    } catch {
-      // Ignore revoke error
-    }
-  })
+  revokeAllQueuePreviews()
   batchQueue.value = []
+  resetUploadOperation()
 }
 
 const batchCompletedCount = computed(() => {
   return batchQueue.value.filter((i) => i.status === 'done').length
+})
+
+const batchRemainingCount = computed(() => {
+  return batchQueue.value.filter((i) => i.status !== 'done').length
+})
+
+const batchHasErrors = computed(() => {
+  return batchQueue.value.some((i) => i.status === 'error')
 })
 
 const batchTotalProgress = computed(() => {
@@ -131,36 +161,62 @@ const batchTotalProgress = computed(() => {
 const startBatchUpload = async () => {
   if (isBatchProcessing.value || !batchQueue.value.length) return
   isBatchProcessing.value = true
+  const runToken = ++batchRunToken
 
   let successCount = 0
 
   for (const item of batchQueue.value) {
+    if (runToken !== batchRunToken || !props.modelValue) break
     if (item.status === 'done') continue
 
+    item.errorMsg = undefined
     try {
-      item.status = 'uploading'
-      item.progress = 10
+      let url = item.uploadedUrl
+      if (!url) {
+        item.status = 'uploading'
+        item.progress = 10
 
-      const url = await uploadAdminFile(item.file, {
-        onProgress: (p) => {
-          item.progress = Math.min(90, Math.max(10, p))
-        },
-      })
+        if (!item.uploadOperationId) {
+          item.uploadOperationId = generateClientUploadOperationId('batch')
+        }
+
+        url = await uploadAdminFile(item.file, {
+          uploadOperationId: item.uploadOperationId,
+          contextKey: `batch-item-${item.id}`,
+          onOperationIdChange: (nextId) => {
+            item.uploadOperationId = nextId || generateClientUploadOperationId('batch')
+          },
+          onProgress: (p) => {
+            if (runToken === batchRunToken) {
+              item.progress = Math.min(90, Math.max(10, p))
+            }
+          },
+        })
+
+        // Cache permanent verified URL immediately so gallery save failure never re-uploads (F32B1-03)
+        item.uploadedUrl = url
+      }
+
+      if (runToken !== batchRunToken || !props.modelValue) break
 
       item.status = 'saving'
       item.progress = 95
 
       const cleanFileName = item.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
       const caption = batchBaseCaption.value.trim() || cleanFileName
+      if (!item.resolvedFrameStyle) {
+        item.resolvedFrameStyle = batchFrameStyle.value === 'random'
+          ? ['polaroid', 'pinned', 'taped', 'wood', 'grunge'][Math.floor(Math.random() * 5)]
+          : batchFrameStyle.value
+      }
 
       await $fetch('/api/admin/gallery', {
         method: 'POST',
         body: {
+          uploadOperationId: item.uploadOperationId,
           category: batchCategory.value,
           mediaUrl: url,
-          frameStyle: batchFrameStyle.value === 'random'
-            ? ['polaroid', 'pinned', 'taped', 'wood', 'grunge'][Math.floor(Math.random() * 5)]
-            : batchFrameStyle.value,
+          frameStyle: item.resolvedFrameStyle,
           captionSv: caption,
           captionEn: caption,
           isEpk: batchIsEpk.value,
@@ -169,17 +225,22 @@ const startBatchUpload = async () => {
         },
       })
 
+      if (runToken !== batchRunToken || !props.modelValue) break
+
       item.status = 'done'
       item.progress = 100
       successCount++
     } catch (err: unknown) {
+      if (runToken !== batchRunToken) break
       item.status = 'error'
       item.errorMsg = err instanceof Error ? err.message : 'Fel vid uppladdning'
       console.error(`Fel vid batchuppladdning av ${item.name}:`, err)
     }
   }
 
-  isBatchProcessing.value = false
+  if (runToken === batchRunToken) {
+    isBatchProcessing.value = false
+  }
   if (successCount > 0) {
     emit('uploaded', successCount)
   }
@@ -222,6 +283,7 @@ const startBatchUpload = async () => {
         <button
           type="button"
           class="btn btn-ghost btn-sm btn-circle text-lg"
+          aria-label="Stäng batch-uppladdning"
           :disabled="isBatchProcessing"
           @click="close"
         >
@@ -247,7 +309,8 @@ const startBatchUpload = async () => {
           </div>
           <button
             type="button"
-            class="btn btn-secondary btn-sm rounded-full font-bold px-6 mt-1 pointer-events-none"
+            class="btn btn-secondary btn-sm rounded-full font-bold px-6 mt-1 cursor-pointer"
+            @click.stop="triggerBatchFilePicker"
           >
             + Välj filer (flervalsstöd)
           </button>
@@ -263,8 +326,9 @@ const startBatchUpload = async () => {
           <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
             <!-- Kategori -->
             <div>
-              <label class="block font-bold text-base-content/80 mb-1">Kategori</label>
+              <label for="batch-category" class="block font-bold text-base-content/80 mb-1">Kategori</label>
               <select
+                id="batch-category"
                 v-model="batchCategory"
                 :disabled="isBatchProcessing"
                 class="select select-bordered select-sm w-full bg-base-100 text-xs"
@@ -276,8 +340,9 @@ const startBatchUpload = async () => {
 
             <!-- Ramstil -->
             <div>
-              <label class="block font-bold text-base-content/80 mb-1">Ramstil</label>
+              <label for="batch-frame-style" class="block font-bold text-base-content/80 mb-1">Ramstil</label>
               <select
+                id="batch-frame-style"
                 v-model="batchFrameStyle"
                 :disabled="isBatchProcessing"
                 class="select select-bordered select-sm w-full bg-base-100 text-xs"
@@ -293,8 +358,9 @@ const startBatchUpload = async () => {
 
             <!-- Gemensam text / prefix -->
             <div class="sm:col-span-2 lg:col-span-1">
-              <label class="block font-bold text-base-content/80 mb-1">Gemensam bildtext (valfritt)</label>
+              <label for="batch-base-caption" class="block font-bold text-base-content/80 mb-1">Gemensam bildtext (valfritt)</label>
               <input
+                id="batch-base-caption"
                 v-model="batchBaseCaption"
                 type="text"
                 placeholder="t.ex. Höganäs Bryggeri 2026"
@@ -382,6 +448,7 @@ const startBatchUpload = async () => {
                   </span>
                   <span v-else-if="item.status === 'error'" class="text-error" :title="item.errorMsg">
                     ⚠️ {{ item.errorMsg || 'Fel' }}
+                    <span v-if="item.uploadedUrl" class="text-[10px] text-warning ml-1">(bild uppladdad — sparas vid omförsök)</span>
                   </span>
                 </div>
               </div>
@@ -391,6 +458,7 @@ const startBatchUpload = async () => {
                 v-if="!isBatchProcessing && item.status !== 'done'"
                 type="button"
                 class="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-error shrink-0"
+                :aria-label="`Ta bort ${item.name} från kön`"
                 @click="removeBatchItem(idx)"
               >
                 ✕
@@ -414,7 +482,7 @@ const startBatchUpload = async () => {
       </div>
 
       <!-- Footer Actions -->
-      <div class="flex items-center justify-between pt-4 border-t border-primary/20 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-primary/20 shrink-0">
         <button
           type="button"
           class="btn btn-ghost btn-sm rounded-xl font-bold cursor-pointer"
@@ -432,7 +500,7 @@ const startBatchUpload = async () => {
         >
           <span v-if="isBatchProcessing" class="loading loading-spinner loading-xs" />
           <span v-else>🚀</span>
-          <span>{{ isBatchProcessing ? 'Laddar upp...' : `Starta uppladdning (${batchQueue.length} st)` }}</span>
+          <span>{{ isBatchProcessing ? 'Laddar upp...' : (batchHasErrors ? `Försök igen (${batchRemainingCount} kvar)` : `Starta uppladdning (${batchRemainingCount} st)`) }}</span>
         </button>
       </div>
     </div>

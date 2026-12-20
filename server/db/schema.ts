@@ -440,6 +440,75 @@ export const rateLimitEntries = sqliteTable(
   (table) => [index('idx_rate_limit_expires_at').on(table.expiresAt)],
 )
 
+export const mediaAssets = sqliteTable(
+  'media_assets',
+  {
+    id: text('id').primaryKey(),
+    storageProvider: text('storage_provider').notNull(),
+    storeNamespace: text('store_namespace').notNull().default(''),
+    objectKey: text('object_key').notNull(),
+    canonicalUrl: text('canonical_url').notNull(),
+    classification: text('classification').notNull().default('MANAGED_STORAGE'),
+    originalFilename: text('original_filename'),
+    contentType: text('content_type').notNull().default('application/octet-stream'),
+    detectedMediaType: text('detected_media_type'),
+    sizeBytes: integer('size_bytes'),
+    sha256: text('sha256'),
+    width: integer('width'),
+    height: integer('height'),
+    durationSeconds: integer('duration_seconds'),
+    lifecycleStatus: text('lifecycle_status').notNull().default('PENDING_UPLOAD'),
+    verificationStatus: text('verification_status').notNull().default('UNVERIFIED'),
+    isProtected: integer('is_protected', { mode: 'boolean' }).notNull().default(false),
+    protectionReason: text('protection_reason'),
+    uploadOperationId: text('upload_operation_id'),
+    lastVerifiedAt: integer('last_verified_at', { mode: 'timestamp_ms' }),
+    unreferencedSince: integer('unreferenced_since', { mode: 'timestamp_ms' }),
+    retentionEligibleAt: integer('retention_eligible_at', { mode: 'timestamp_ms' }),
+    adminNote: text('admin_note'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('media_assets_identity_unique').on(
+      table.storageProvider,
+      table.storeNamespace,
+      table.objectKey,
+    ),
+    uniqueIndex('media_assets_upload_op_unique').on(table.uploadOperationId),
+    index('media_assets_canonical_url_idx').on(table.canonicalUrl),
+    index('media_assets_sha256_idx').on(table.sha256),
+    index('media_assets_lifecycle_status_idx').on(table.lifecycleStatus),
+    index('media_assets_retention_eligible_idx').on(table.retentionEligibleAt),
+  ],
+)
+
+export const mediaReferences = sqliteTable(
+  'media_references',
+  {
+    id: text('id').primaryKey(),
+    mediaAssetId: text('media_asset_id')
+      .notNull()
+      .references(() => mediaAssets.id, { onDelete: 'cascade' }),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    fieldName: text('field_name').notNull(),
+    locale: text('locale').notNull().default(''),
+    referenceKind: text('reference_kind').notNull().default('direct'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('media_references_unique').on(
+      table.mediaAssetId,
+      table.entityType,
+      table.entityId,
+      table.fieldName,
+      table.locale,
+    ),
+    index('media_references_asset_idx').on(table.mediaAssetId),
+    index('media_references_entity_idx').on(table.entityType, table.entityId),
+  ],
+)
+
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
@@ -485,4 +554,15 @@ export const voiceMemosRelations = relations(voiceMemos, ({ one }) => ({
 export const songsRelations = relations(songs, ({ many }) => ({
   gigSetlistItems: many(gigSetlistItems),
   voiceMemos: many(voiceMemos),
+}))
+
+export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({
+  references: many(mediaReferences),
+}))
+
+export const mediaReferencesRelations = relations(mediaReferences, ({ one }) => ({
+  asset: one(mediaAssets, {
+    fields: [mediaReferences.mediaAssetId],
+    references: [mediaAssets.id],
+  }),
 }))

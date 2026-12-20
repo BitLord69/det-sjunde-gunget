@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import type { Song } from '~/types'
+import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
+import {
+  isTemporaryPreviewUrl,
+  revokePendingMediaDraft,
+  type PendingMediaDraft,
+} from '~/utils/pending-media'
 
 definePageMeta({
   layout: 'admin',
@@ -39,33 +45,43 @@ const availableGalleryPhotos = computed(() => {
   return (galleryItemsData.value || []).filter((item) => (item.category === 'photo' || !item.category) && item.mediaUrl)
 })
 
-const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
+const { isUploading, uploadProgress, uploadAdminFile, resetUploadOperation } = useAdminUpload('admin-songs')
 const { translateField, isFieldTranslating } = useTranslation()
+const audioUploadGuard = createLatestSelectionGuard()
 
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-  const file = input.files[0]
-  if (!file) return
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || isSavingSong.value) return
 
-  try {
-    showToast(`⏳ Laddar upp ${file.name}...`)
-    const url = await uploadAdminFile(file, {
-      onProgress: (p) => {
-        if (p > 0 && p < 100) {
-          showToast(`⏳ Laddar upp ${file.name} (${p}%)...`)
-        }
+  const sessionAtStart = activeFormSessionId
+  await audioUploadGuard.runLatest(
+    async (token) => {
+      showToast(`⏳ Laddar upp ${file.name}...`)
+      return await uploadAdminFile(file, {
+        contextKey: `admin-song-audio-${songForm.id || 'new'}`,
+        onProgress: (p) => {
+          if (token.isCurrent() && sessionAtStart === activeFormSessionId && p > 0 && p < 100) {
+            showToast(`⏳ Laddar upp ${file.name} (${p}%)...`)
+          }
+        },
+      })
+    },
+    {
+      onCommit: (url) => {
+        if (sessionAtStart !== activeFormSessionId || editingSong.value === null) return
+        targetCallback(url)
+        showToast('✓ Filen har laddats upp!')
       },
-    })
-    targetCallback(url)
-    showToast('✓ Filen har laddats upp!')
-  } catch (err: unknown) {
-    console.error('[Upload Failed]:', err)
-    const msg = err instanceof Error ? err.message : 'Kunde inte ladda upp filen'
-    showToast(`⚠️ Uppladdning misslyckades: ${msg}`)
-  } finally {
-    input.value = ''
-  }
+      onError: (err) => {
+        if (sessionAtStart !== activeFormSessionId || editingSong.value === null) return
+        console.error('[Upload Failed]:', err)
+        const msg = err instanceof Error ? err.message : 'Kunde inte ladda upp filen'
+        showToast(`⚠️ Uppladdning misslyckades: ${msg}`)
+      },
+    },
+  )
 }
 
 // ---------------- HASHTAG SELECTION FOR SONGS ----------------
@@ -100,6 +116,14 @@ const songSocialPreview = computed(() => {
 
 // ---------------- SONGS CRUD ----------------
 const editingSong = ref<string | null>(null)
+const editingSongExpectedUpdatedAt = ref<string | null>(null)
+const isSavingSong = ref(false)
+const saveConflictMessage = ref<string | null>(null)
+const saveErrorMessage = ref<string | null>(null)
+const pendingCoverDraft = ref<PendingMediaDraft | null>(null)
+const initialCoverLocalFile = ref<File | null>(null)
+let activeFormSessionId = 0
+
 const songForm = reactive({
   id: '',
   title: '',
@@ -118,16 +142,55 @@ const songForm = reactive({
   postToSocials: false,
 })
 
+const clearPendingCoverDraft = () => {
+  if (pendingCoverDraft.value) {
+    revokePendingMediaDraft(pendingCoverDraft.value)
+    pendingCoverDraft.value = null
+  }
+  initialCoverLocalFile.value = null
+  saveConflictMessage.value = null
+  saveErrorMessage.value = null
+}
+
+const displayedCoverPreviewUrl = computed(() => {
+  return pendingCoverDraft.value?.objectUrl || songForm.coverImage
+})
+
 const { isDirty: isSongDirty, markClean: markSongClean } = useFormDirty(
-  () => songForm,
+  () => ({
+    ...songForm,
+    pendingCoverDraftId: pendingCoverDraft.value?.draftId || '',
+  }),
   computed(() => editingSong.value !== null),
 )
 
+onBeforeUnmount(() => {
+  audioUploadGuard.dispose()
+  resetUploadOperation()
+  clearPendingCoverDraft()
+})
+
+const cancelEditSong = () => {
+  if (isSavingSong.value) return
+  audioUploadGuard.invalidate()
+  resetUploadOperation()
+  clearPendingCoverDraft()
+  activeFormSessionId += 1
+  editingSongExpectedUpdatedAt.value = null
+  editingSong.value = null
+}
+
 const openAddSong = () => {
+  if (isSavingSong.value) return
   if (isSongDirty.value) {
     const ok = confirm('⚠️ Du har osparade ändringar i låtformuläret.\n\nVill du avbryta och skapa en ny låt istället?')
     if (!ok) return
   }
+  audioUploadGuard.invalidate()
+  resetUploadOperation()
+  clearPendingCoverDraft()
+  activeFormSessionId += 1
+  editingSongExpectedUpdatedAt.value = null
   songForm.id = ''
   songForm.title = ''
   songForm.isOriginal = true
@@ -138,7 +201,6 @@ const openAddSong = () => {
   songForm.embedUrl = ''
   songForm.audioUrl = ''
   songForm.coverImage = ''
-  initialCoverUploadUrl.value = null
   songForm.duration = ''
   songForm.lyrics = ''
   songForm.lyricsEn = ''
@@ -155,10 +217,16 @@ const openAddSong = () => {
 }
 
 const openEditSong = (s: Song) => {
+  if (isSavingSong.value) return
   if (isSongDirty.value && editingSong.value !== s.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i låtformuläret.\n\nVill du avbryta och redigera denna låt istället?')
     if (!ok) return
   }
+  audioUploadGuard.invalidate()
+  resetUploadOperation()
+  clearPendingCoverDraft()
+  activeFormSessionId += 1
+  editingSongExpectedUpdatedAt.value = s.updatedAt ? new Date(s.updatedAt).toISOString() : null
   songForm.id = s.id
   songForm.title = s.title
   songForm.isOriginal = !!s.isOriginal
@@ -169,7 +237,6 @@ const openEditSong = (s: Song) => {
   songForm.embedUrl = s.embedUrl || ''
   songForm.audioUrl = s.audioUrl || ''
   songForm.coverImage = s.coverImage || ''
-  initialCoverUploadUrl.value = null
   songForm.duration = s.duration ? String(s.duration) : ''
   songForm.lyrics = s.lyrics || ''
   songForm.lyricsEn = s.lyricsEn || ''
@@ -185,44 +252,153 @@ const openEditSong = (s: Song) => {
   })
 }
 
+const reloadConflictedSong = async () => {
+  const currentId = songForm.id
+  const session = activeFormSessionId
+  await refreshSongs()
+  if (session !== activeFormSessionId || isSavingSong.value) return
+  const latest = (songsData.value || []).find((s: Song) => s.id === currentId)
+  if (latest) {
+    audioUploadGuard.invalidate()
+    clearPendingCoverDraft()
+    editingSongExpectedUpdatedAt.value = latest.updatedAt ? new Date(latest.updatedAt).toISOString() : null
+    songForm.title = latest.title
+    songForm.isOriginal = !!latest.isOriginal
+    songForm.originalArtist = latest.originalArtist || ''
+    songForm.lyricsBy = latest.lyricsBy || ''
+    songForm.musicBy = latest.musicBy || ''
+    songForm.embedProvider = latest.embedProvider || 'spotify'
+    songForm.embedUrl = latest.embedUrl || ''
+    songForm.audioUrl = latest.audioUrl || ''
+    songForm.coverImage = latest.coverImage || ''
+    songForm.duration = latest.duration ? String(latest.duration) : ''
+    songForm.lyrics = latest.lyrics || ''
+    songForm.lyricsEn = latest.lyricsEn || ''
+    songForm.chords = latest.chords || ''
+    markSongClean()
+    showToast('✓ Senaste versionen av låten har laddats in.')
+  }
+}
+
 const saveSong = async () => {
-  if (!songForm.title) {
+  if (isSavingSong.value || isUploading.value) return
+
+  // 1. Validate form BEFORE any media upload (invalid form must create ZERO uploads)
+  if (!songForm.title.trim()) {
+    saveErrorMessage.value = 'Vänligen ange en låttitel.'
     showToast('⚠️ Vänligen ange en låttitel!')
     return
   }
+  if (!songForm.embedUrl.trim() && !songForm.audioUrl.trim()) {
+    saveErrorMessage.value = 'Ange en ljudfil eller en extern länk innan du sparar.'
+    showToast('⚠️ Låttitel samt antingen en ljudfil eller en extern länk krävs.')
+    return
+  }
+  if (songForm.coverImage && isTemporaryPreviewUrl(songForm.coverImage)) {
+    saveErrorMessage.value = 'Tillfälliga förhandsvisningslänkar kan inte sparas direkt.'
+    showToast('⚠️ Tillfälliga förhandsvisningslänkar kan inte sparas direkt.')
+    return
+  }
 
-  const res = await $fetch<{ success: boolean; social?: { success?: boolean; message?: string } }>('/api/admin/songs', {
-    method: 'POST',
-    body: {
-      id: songForm.id || undefined,
-      title: songForm.title,
-      isOriginal: songForm.isOriginal,
-      originalArtist: songForm.isOriginal ? null : songForm.originalArtist,
-      lyricsBy: songForm.lyricsBy,
-      musicBy: songForm.musicBy,
-      embedProvider: songForm.embedProvider,
-      embedUrl: songForm.embedUrl,
-      audioUrl: songForm.audioUrl,
-      coverImage: songForm.coverImage,
-      duration: songForm.duration ? parseInt(songForm.duration, 10) : null,
-      lyrics: songForm.lyrics,
-      lyricsEn: songForm.lyricsEn,
-      chords: songForm.chords,
-      postToSocials: songForm.postToSocials,
-      hashtags: selectedSongTags.value,
-    },
-  })
+  saveConflictMessage.value = null
+  saveErrorMessage.value = null
+  isSavingSong.value = true
+  const sessionAtSave = activeFormSessionId
 
-  editingSong.value = null
-  await refreshSongs()
-  if (res.social) {
-    if (res.social.success) {
-      showToast(`✓ Låten sparades! 📱 ${res.social.message}`)
-    } else {
-      showToast(`⚠️ Låten sparades lokalt, men social publicering misslyckades: ${res.social.message}`)
+  try {
+    let finalCoverUrl = songForm.coverImage
+
+    // 2. Persist pending artwork ONCE at explicit save time (reusing cached URL on DB-failure retry)
+    if (pendingCoverDraft.value) {
+      if (pendingCoverDraft.value.uploadedPermanentUrl) {
+        finalCoverUrl = pendingCoverDraft.value.uploadedPermanentUrl
+      } else {
+        try {
+          const draft = pendingCoverDraft.value
+          const file = new File([draft.blob], draft.filename, { type: draft.contentType })
+          const uploadedUrl = await uploadAdminFile(file, {
+            uploadOperationId: draft.uploadOperationId,
+            contextKey: 'admin-song-cover',
+            onOperationIdChange: (nextId) => {
+              draft.uploadOperationId = nextId || undefined
+            },
+          })
+          if (sessionAtSave !== activeFormSessionId) return
+          draft.uploadedPermanentUrl = uploadedUrl
+          finalCoverUrl = uploadedUrl
+        } catch (uploadErr: unknown) {
+          const msg = uploadErr instanceof Error ? uploadErr.message : 'Bilden kunde inte sparas. Dina ändringar finns kvar.'
+          saveErrorMessage.value = `Bilden kunde inte sparas. Dina ändringar finns kvar. (${msg})`
+          showToast('⚠️ Bilden kunde inte sparas. Dina ändringar finns kvar.')
+          return
+        }
+      }
     }
-  } else {
-    showToast('✓ Låten har sparats!')
+
+    // 3. Submit validated database update with optimistic concurrency check
+    const res = await $fetch<{
+      success: boolean
+      id: string
+      updatedAt?: string
+      social?: { success?: boolean; message?: string }
+    }>('/api/admin/songs', {
+      method: 'POST',
+      body: {
+        id: songForm.id || undefined,
+        expectedUpdatedAt: songForm.id ? editingSongExpectedUpdatedAt.value : undefined,
+        title: songForm.title.trim(),
+        isOriginal: songForm.isOriginal,
+        originalArtist: songForm.isOriginal ? null : songForm.originalArtist,
+        lyricsBy: songForm.lyricsBy,
+        musicBy: songForm.musicBy,
+        embedProvider: songForm.embedProvider,
+        embedUrl: songForm.embedUrl.trim(),
+        audioUrl: songForm.audioUrl.trim(),
+        coverImage: finalCoverUrl,
+        duration: songForm.duration ? parseInt(songForm.duration, 10) : null,
+        lyrics: songForm.lyrics,
+        lyricsEn: songForm.lyricsEn,
+        chords: songForm.chords,
+        postToSocials: songForm.postToSocials,
+        hashtags: selectedSongTags.value,
+      },
+    })
+
+    if (sessionAtSave !== activeFormSessionId) return
+
+    songForm.coverImage = finalCoverUrl
+    clearPendingCoverDraft()
+    editingSongExpectedUpdatedAt.value = null
+    editingSong.value = null
+    isSavingSong.value = false
+    await refreshSongs()
+    if (sessionAtSave !== activeFormSessionId) return
+    if (res.social) {
+      if (res.social.success) {
+        showToast(`✓ Låten sparades! 📱 ${res.social.message}`)
+      } else {
+        showToast(`⚠️ Låten sparades lokalt, men social publicering misslyckades: ${res.social.message}`)
+      }
+    } else {
+      showToast('✓ Låten har sparats!')
+    }
+  } catch (err: unknown) {
+    if (sessionAtSave !== activeFormSessionId) return
+    const errObj = err as { statusCode?: number; status?: number; data?: { statusCode?: number; message?: string; data?: { code?: string } }; message?: string }
+    const statusCode = errObj?.statusCode || errObj?.status || errObj?.data?.statusCode
+    const msg = errObj?.data?.message || errObj?.message || 'Kunde inte spara låten. Dina ändringar finns kvar.'
+
+    if (statusCode === 409 || errObj?.data?.data?.code === 'CONFLICT') {
+      saveConflictMessage.value = msg
+      showToast(`⚠️ ${msg}`)
+    } else {
+      saveErrorMessage.value = msg
+      showToast(`⚠️ ${msg}`)
+    }
+  } finally {
+    if (sessionAtSave === activeFormSessionId) {
+      isSavingSong.value = false
+    }
   }
 }
 
@@ -251,41 +427,43 @@ const deleteSong = async (id: string) => {
 
 // ---------------- COVER STUDIO (7"-SINGEL ARTWORK) ----------------
 const showAiCoverModal = ref(false)
-const initialCoverUploadUrl = ref<string | null>(null)
 
-const openAiCoverGenerator = (explicitUploadUrl?: string) => {
-  initialCoverUploadUrl.value = explicitUploadUrl || null
+const openAiCoverGenerator = (localFile?: File | null) => {
+  if (isSavingSong.value) return
+  initialCoverLocalFile.value = localFile || null
   showAiCoverModal.value = true
 }
 
-const handleCoverPhotoUpload = async (event: Event) => {
+const handleCoverPhotoUpload = (event: Event) => {
   const input = event.target as HTMLInputElement
   if (!input.files || input.files.length === 0) return
   const file = input.files[0]
+  input.value = ''
   if (!file) return
 
-  try {
-    showToast(`⏳ Laddar upp ${file.name} till Cover Studio...`)
-    const url = await uploadAdminFile(file, {
-      onProgress: (p) => {
-        if (p > 0 && p < 100) {
-          showToast(`⏳ Laddar upp ${file.name} (${p}%)...`)
-        }
-      },
-    })
-    showToast('✓ Fotot laddades upp! Skapar nu omslag med bandnamn & låttitel...')
-    openAiCoverGenerator(url)
-  } catch (err: unknown) {
-    console.error('[Cover Upload Failed]:', err)
-    const msg = err instanceof Error ? err.message : 'Kunde inte ladda upp filen'
-    showToast(`⚠️ Uppladdning misslyckades: ${msg}`)
-  } finally {
-    input.value = ''
-  }
+  // Zero premature upload: pass the local File directly to Cover Studio for browser-side preview
+  openAiCoverGenerator(file)
 }
 
-const onCoverStudioApplied = (coverUrl: string) => {
-  songForm.coverImage = coverUrl
+const onCoverStudioDraftApplied = (draft: PendingMediaDraft) => {
+  if (isSavingSong.value || editingSong.value === null) {
+    revokePendingMediaDraft(draft)
+    return
+  }
+  if (pendingCoverDraft.value && pendingCoverDraft.value.draftId !== draft.draftId) {
+    revokePendingMediaDraft(pendingCoverDraft.value)
+  }
+  pendingCoverDraft.value = draft
+  initialCoverLocalFile.value = null
+  saveErrorMessage.value = null
+}
+
+const onManualCoverUrlInput = () => {
+  if (isSavingSong.value) return
+  if (pendingCoverDraft.value) {
+    revokePendingMediaDraft(pendingCoverDraft.value)
+    pendingCoverDraft.value = null
+  }
 }
 
 // ---------------- COVER PREVIEW MODAL ----------------
@@ -483,22 +661,22 @@ const sortedSongs = computed(() => {
   <div class="mx-auto max-w-7xl px-3 sm:px-6 pt-3 pb-10 lg:px-10 space-y-6 font-sans">
 
     <!-- CMS Tab Navigation -->
-    <AdminNavBar :dirty="isSongDirty" @discard="editingSong = null" />
+    <AdminNavBar :dirty="isSongDirty" @discard="cancelEditSong" />
 
     <!-- SONGS & JUKEBOX -->
     <div class="space-y-6">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="font-heading text-2xl text-primary font-bold">Hantera låtskatt & jukebox</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="font-heading text-xl sm:text-2xl text-primary font-bold">Hantera låtskatt & jukebox</h2>
           <p class="text-xs text-base-content/70">Lägg till egna låtar och covers från Spotify, Bandcamp eller YouTube.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-5 cursor-pointer" @click="openAddSong">
+        <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-4 sm:px-5 cursor-pointer shrink-0" :disabled="isSavingSong" @click="openAddSong">
           + Ny låt
         </button>
       </div>
 
       <!-- Add/Edit Song Modal Form -->
-      <div v-if="editingSong" class="stage-card p-4 sm:p-8 rounded-2xl border border-primary/40 space-y-4 shadow-2xl">
+      <fieldset v-if="editingSong" :disabled="isSavingSong" class="stage-card min-w-0 p-4 sm:p-8 rounded-2xl border border-primary/40 space-y-4 shadow-2xl">
         <div class="flex items-center justify-between border-b border-primary/20 pb-3 gap-3 flex-wrap sm:flex-nowrap">
           <div class="flex items-center gap-2">
             <h3 class="font-heading text-xl text-primary font-bold">
@@ -513,19 +691,60 @@ const sortedSongs = computed(() => {
             <button
               type="button"
               class="btn btn-ghost btn-sm rounded-full text-xs cursor-pointer"
-              @click="editingSong = null"
+              :disabled="isSavingSong"
+              @click="cancelEditSong"
             >
               Avbryt
             </button>
             <button
               type="button"
               class="btn btn-primary btn-sm rounded-full font-bold px-4 shadow-md hover:scale-105 transition-transform flex items-center gap-1.5 cursor-pointer"
+              :disabled="isSavingSong || isUploading"
               @click="saveSong"
             >
-              <span>💾</span>
-              <span>Spara låt</span>
+              <span v-if="isSavingSong" class="loading loading-spinner loading-xs" />
+              <span v-else>💾</span>
+              <span>{{ isSavingSong ? 'Sparar...' : 'Spara låt' }}</span>
             </button>
           </div>
+        </div>
+
+        <!-- Concurrency Conflict Banner -->
+        <div
+          v-if="saveConflictMessage"
+          role="alert"
+          class="p-3.5 rounded-xl bg-warning/15 border border-warning/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+        >
+          <div class="font-semibold text-warning-content sm:text-warning flex items-center gap-2">
+            <span>⚠️</span>
+            <span>{{ saveConflictMessage }}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              class="btn btn-xs btn-warning font-bold cursor-pointer"
+              @click="reloadConflictedSong"
+            >
+              ↻ Ladda senaste versionen
+            </button>
+          </div>
+        </div>
+
+        <!-- Save Error Banner -->
+        <div
+          v-if="saveErrorMessage"
+          role="alert"
+          class="p-3 rounded-xl bg-error/15 border border-error/40 text-xs text-error flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+        >
+          <span class="font-semibold">⚠️ {{ saveErrorMessage }}</span>
+          <button
+            type="button"
+            class="btn btn-xs btn-outline btn-error font-bold cursor-pointer shrink-0"
+            :disabled="isSavingSong"
+            @click="saveSong"
+          >
+            ↻ Försök igen
+          </button>
         </div>
 
         <div class="grid sm:grid-cols-2 gap-4 text-sm">
@@ -554,17 +773,19 @@ const sortedSongs = computed(() => {
           </div>
 
           <!-- Audio File Uploader & Direct Audio URL -->
-          <div class="sm:col-span-2 p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-2">
-            <div class="flex items-center justify-between">
+          <div class="sm:col-span-2 p-3 sm:p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-1">
               <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">🎙️ Ljudfil / MP3 (Egen uppladdning)</label><AdminHelpTooltip topic="songs-audio-upload" /></span>
               <span class="text-[10px] text-base-content/60 font-mono">MP3, WAV, AAC, M4A</span>
             </div>
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 v-model="songForm.audioUrl"
+                :disabled="isSavingSong"
                 type="text"
                 placeholder="/media/uploads/min-lat.mp3 eller klistra in URL"
                 class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs"
+                @input="audioUploadGuard.invalidate()"
               >
               <label class="btn btn-primary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center w-full sm:w-auto" :class="isUploading ? 'loading' : ''">
                 <span v-if="isUploading && uploadProgress > 0">⏳ Laddar upp ({{ uploadProgress }}%)...</span>
@@ -572,6 +793,7 @@ const sortedSongs = computed(() => {
                 <input
                   type="file"
                   accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg"
+                  :disabled="isSavingSong"
                   class="hidden"
                   @change="uploadFile($event, url => songForm.audioUrl = url)"
                 >
@@ -586,8 +808,8 @@ const sortedSongs = computed(() => {
           </div>
 
           <!-- Cover Artwork Image Uploader & Cover Studio -->
-          <div class="sm:col-span-2 p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-3">
-            <div class="flex items-center justify-between">
+          <div class="sm:col-span-2 p-3 sm:p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-3 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-1">
               <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">🎨 7"-singelomslag & Artwork</label><AdminHelpTooltip topic="songs-cover-studio" /></span>
               <span class="text-[10px] text-base-content/60 font-mono">Titel & Bandnamn stämplas automatiskt</span>
             </div>
@@ -597,10 +819,11 @@ const sortedSongs = computed(() => {
                 v-model="songForm.coverImage"
                 type="text"
                 placeholder="/images/records/mitt-omslag.jpg eller klicka på Omslagsstudio"
-                class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs"
+                class="input input-bordered w-full grow bg-base-200 input-sm font-mono text-xs min-w-0"
+                @input="onManualCoverUrlInput"
               >
 
-              <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+              <div class="grid grid-cols-1 min-[380px]:grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full sm:w-auto">
                 <!-- Cover Studio Trigger Button -->
                 <button
                   type="button"
@@ -612,13 +835,12 @@ const sortedSongs = computed(() => {
                   <span>Cover Studio</span>
                 </button>
 
-                <!-- Photo Upload with Automatic Title & Bandname Compositing -->
-                <label class="btn btn-outline btn-secondary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center" :class="isUploading ? 'loading' : ''" title="Ladda upp ett eget foto – bandnamn och låttitel stämplas automatiskt på omslaget!">
-                  <span v-if="isUploading && uploadProgress > 0">⏳ ({{ uploadProgress }}%)</span>
-                  <span v-else>📷 Ladda upp foto</span>
+                <!-- Local Photo Selection into Cover Studio (Zero premature upload!) -->
+                <label class="btn btn-outline btn-secondary btn-sm rounded-lg cursor-pointer whitespace-nowrap justify-center" title="Välj ett eget foto – bandnamn och låttitel stämplas lokalt innan uppladdning!">
+                  <span>📷 Välj foto</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
                     class="hidden"
                     @change="handleCoverPhotoUpload"
                   >
@@ -627,19 +849,19 @@ const sortedSongs = computed(() => {
             </div>
 
             <p class="text-[10px] text-base-content/60">
-              Ladda upp ett foto eller klicka på <strong>"Cover Studio"</strong>. Motorn stämplar automatiskt <strong>"Det 7:e Gunget"</strong> och låtens titel med vinylring och 70-talstypografi.
+              Välj ett foto eller klicka på <strong>"Cover Studio"</strong>. Motorn stämplar automatiskt <strong>"Det 7:e Gunget"</strong> och låtens titel med vinylring och 70-talstypografi. Bilden laddas upp först när du sparar låten.
             </p>
 
             <!-- Live Cover Preview in Edit Form -->
-            <div v-if="songForm.coverImage" class="flex items-center gap-4 pt-2">
+            <div v-if="displayedCoverPreviewUrl" class="flex items-center gap-4 pt-2">
               <button
                 type="button"
                 class="w-16 h-16 object-cover rounded-lg border border-primary/40 shadow cursor-pointer overflow-hidden group relative shrink-0"
                 title="Klicka för att justera eller slumpa ny stil i studion"
-                @click="openAiCoverGenerator(songForm.coverImage)"
+                @click="openAiCoverGenerator()"
               >
                 <img
-                  :src="songForm.coverImage"
+                  :src="displayedCoverPreviewUrl"
                   alt="Förhandsgranskning"
                   class="w-full h-full object-cover group-hover:scale-110 transition-transform"
                 >
@@ -647,16 +869,31 @@ const sortedSongs = computed(() => {
                   ✏️
                 </div>
               </button>
-              <div class="text-xs">
-                <span class="text-emerald-400 font-bold block">✓ Omslag tilldelat</span>
-                <span class="text-[10px] text-base-content/60 font-mono truncate max-w-xs block">{{ songForm.coverImage }}</span>
-                <button
-                  type="button"
-                  class="text-[11px] text-primary hover:underline cursor-pointer font-semibold mt-0.5 inline-block"
-                  @click="openAiCoverGenerator(songForm.coverImage)"
-                >
-                  Öppna i Omslagsstudion för att ändra stil →
-                </button>
+              <div class="text-xs min-w-0">
+                <span v-if="pendingCoverDraft" class="text-amber-400 font-bold block">
+                  ⏳ Nytt omslag valt (sparas när du klickar på Spara låt)
+                </span>
+                <span v-else class="text-emerald-400 font-bold block">✓ Omslag tilldelat</span>
+                <span class="text-[10px] text-base-content/60 font-mono truncate max-w-xs block">
+                  {{ pendingCoverDraft ? pendingCoverDraft.filename : songForm.coverImage }}
+                </span>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+                  <button
+                    type="button"
+                    class="text-[11px] text-primary hover:underline cursor-pointer font-semibold inline-block"
+                    @click="openAiCoverGenerator()"
+                  >
+                    Öppna i Omslagsstudion för att ändra stil →
+                  </button>
+                  <button
+                    v-if="pendingCoverDraft"
+                    type="button"
+                    class="text-[11px] text-error hover:underline cursor-pointer font-semibold inline-block"
+                    @click="clearPendingCoverDraft"
+                  >
+                    Ångra nytt omslag
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -678,10 +915,10 @@ const sortedSongs = computed(() => {
             <label class="block text-xs font-bold text-secondary mb-1">Låt-URL / Inbäddnings-ID</label>
             <input v-model="songForm.embedUrl" type="text" placeholder="https://open.spotify.com/track/..." class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
           </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
               <span class="inline-flex items-center gap-1.5"><label class="text-xs font-bold text-secondary">Låttext (svenska)</label><AdminHelpTooltip topic="songs-lrc-sync" /></span>
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <!-- AI Sync Button -->
                 <button
                   type="button"
@@ -806,14 +1043,25 @@ const sortedSongs = computed(() => {
         </div>
 
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 pt-3">
-          <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer w-full sm:w-auto" @click="saveSong">
-            Spara låt
+          <button
+            type="button"
+            class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer w-full sm:w-auto"
+            :disabled="isSavingSong || isUploading"
+            @click="saveSong"
+          >
+            <span v-if="isSavingSong" class="loading loading-spinner loading-xs mr-1" />
+            <span>{{ isSavingSong ? 'Sparar...' : 'Spara låt' }}</span>
           </button>
-          <button type="button" class="btn btn-ghost btn-sm rounded-full cursor-pointer w-full sm:w-auto" @click="editingSong = null">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm rounded-full cursor-pointer w-full sm:w-auto"
+            :disabled="isSavingSong"
+            @click="cancelEditSong"
+          >
             Avbryt
           </button>
         </div>
-      </div>
+      </fieldset>
 
       <!-- Songs Repertoire List (Mobile Cards + Desktop Sortable Table) -->
       <AdminSongsRepertoireList
@@ -835,14 +1083,16 @@ const sortedSongs = computed(() => {
     <!-- VINTAGE VINYL & AI COVER STUDIO MODAL -->
     <AdminCoverStudioModal
       v-model="showAiCoverModal"
+      :song-key="editingSong || 'none'"
       :song-title="songForm.title"
       :is-original="songForm.isOriginal"
       :original-artist="songForm.originalArtist"
       :lyrics="songForm.lyrics"
       :current-cover-image="songForm.coverImage"
-      :initial-uploaded-url="initialCoverUploadUrl"
+      :pending-cover-draft="pendingCoverDraft"
+      :initial-local-file="initialCoverLocalFile"
       :gallery-photos="availableGalleryPhotos"
-      @apply="onCoverStudioApplied"
+      @apply-draft="onCoverStudioDraftApplied"
       @toast="showToast"
     />
 

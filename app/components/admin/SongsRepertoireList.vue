@@ -38,7 +38,7 @@ const emit = defineEmits<{
 <template>
   <!-- Songs Mobile Cards View (md:hidden) -->
   <div class="block md:hidden space-y-3">
-    <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-base-200/90 border border-primary/20 text-xs font-semibold">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-base-200/90 border border-primary/20 text-xs font-semibold">
       <div class="flex items-center gap-1.5 text-primary">
         <span>🎶</span>
         <span class="font-bold">{{ songs.length }} låtar</span>
@@ -133,10 +133,10 @@ const emit = defineEmits<{
         </button>
       </div>
 
-      <div class="grid grid-cols-3 gap-2 pt-1 border-t border-primary/10">
+      <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-primary/10">
         <button
           type="button"
-          class="btn btn-xs btn-outline btn-secondary rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
+          class="btn btn-xs btn-outline btn-secondary rounded-xl font-bold flex items-center justify-center gap-1 px-1.5 py-1.5 h-auto min-w-0 text-[11px] cursor-pointer"
           title="Dela låten till sociala medier"
           @click="emit('share', song)"
         >
@@ -148,25 +148,25 @@ const emit = defineEmits<{
             <line x1="8.7" y1="10.7" x2="15.3" y2="7.3" />
             <line x1="8.7" y1="13.3" x2="15.3" y2="16.7" />
           </svg>
-          <span>Dela</span>
+          <span class="truncate">Dela</span>
         </button>
         <button
           type="button"
-          class="btn btn-xs btn-outline btn-primary rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
+          class="btn btn-xs btn-outline btn-primary rounded-xl font-bold flex items-center justify-center gap-1 px-1.5 py-1.5 h-auto min-w-0 text-[11px] cursor-pointer"
           title="Redigera låt"
           @click="emit('edit', song)"
         >
-          <span>✏️</span>
-          <span>Redigera</span>
+          <span class="shrink-0">✏️</span>
+          <span class="truncate">Redigera</span>
         </button>
         <button
           type="button"
-          class="btn btn-xs btn-outline btn-error rounded-xl font-bold flex items-center justify-center gap-1 py-1.5 h-auto cursor-pointer"
+          class="btn btn-xs btn-outline btn-error rounded-xl font-bold flex items-center justify-center gap-1 px-1.5 py-1.5 h-auto min-w-0 text-[11px] cursor-pointer"
           title="Ta bort låt"
           @click="emit('delete', song.id)"
         >
-          <span>🗑️</span>
-          <span>Ta bort</span>
+          <span class="shrink-0">🗑️</span>
+          <span class="truncate">Ta bort</span>
         </button>
       </div>
     </div>

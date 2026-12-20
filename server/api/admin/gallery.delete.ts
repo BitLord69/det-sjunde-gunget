@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { galleryItems } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import { deleteGalleryItemWithMedia } from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -11,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'ID is required' })
   }
 
-  await db.delete(galleryItems).where(eq(galleryItems.id, body.id))
+  await deleteGalleryItemWithMedia(db, String(body.id))
 
   return { success: true, deleted: body.id }
 })

@@ -14,8 +14,8 @@ const props = withDefaults(
     title: '',
     provider: 'youtube',
     directUrl: '',
-    iframeClass: 'w-full h-[180px] sm:h-[260px] border-0 rounded-2xl',
-    containerClass: 'w-full rounded-2xl overflow-hidden bg-black/80 border border-primary/30 shadow-2xl flex items-center justify-center min-h-[180px] sm:min-h-[260px]',
+    iframeClass: 'w-full h-45 sm:h-65 border-0 rounded-2xl',
+    containerClass: 'w-full rounded-2xl overflow-hidden bg-black/80 border border-primary/30 shadow-2xl flex items-center justify-center min-h-45 sm:min-h-65',
   },
 )
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UploadOperationTracker } from '../utils/upload-operation-id'
+
 const { t } = useI18n()
 
 interface Props {
@@ -18,6 +20,7 @@ const previewUrl = ref<string | null>(null)
 const isSubmitting = ref(false)
 const uploadSuccess = ref(false)
 const uploadErrorMessage = ref('')
+const uploadOpTracker = new UploadOperationTracker({ prefix: 'fan' })
 
 const uploadForm = reactive({
   name: '',
@@ -44,16 +47,27 @@ const resetForm = () => {
   uploadForm.location = ''
   uploadForm.takenWhen = ''
   uploadForm.rulesAccepted = false
+  if (previewUrl.value && previewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(previewUrl.value)
+  }
   selectedFile.value = null
   previewUrl.value = null
   uploadSuccess.value = false
   uploadErrorMessage.value = ''
+  uploadOpTracker.reset('fan-central-modal')
 }
 
 watch(() => props.isOpen, (newVal) => {
   if (newVal) {
     resetForm()
+  } else {
+    uploadOpTracker.reset('fan-central-modal')
   }
+})
+
+watch(() => uploadForm.email, () => {
+  // Prevent accidental operation identity reuse across different uploader emails
+  uploadOpTracker.reset('fan-central-modal')
 })
 
 const triggerFileInput = () => {
@@ -69,6 +83,10 @@ const validateAndSetFile = (file: File) => {
     uploadErrorMessage.value = t('fan_central.modal_error_too_large')
     return false
   }
+  if (previewUrl.value && previewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(previewUrl.value)
+  }
+  uploadOpTracker.reset('fan-central-modal')
   selectedFile.value = file
   uploadErrorMessage.value = ''
   previewUrl.value = URL.createObjectURL(file)
@@ -109,24 +127,41 @@ const submitUpload = async () => {
 
   isSubmitting.value = true
 
+  const file = selectedFile.value
+  const normalizedEmail = uploadForm.email.trim().toLowerCase()
+  const opScope = {
+    contextKey: 'fan-central-modal',
+    userScope: normalizedEmail,
+    file: {
+      name: file.name,
+      size: file.size,
+      lastModified: file.lastModified,
+      type: file.type,
+    },
+  }
+  const uploadOperationId = uploadOpTracker.getOrCreate(opScope)
+
   try {
     const formData = new FormData()
-    formData.append('file', selectedFile.value)
+    formData.append('file', file)
     formData.append('email', uploadForm.email.trim())
     if (uploadForm.name.trim()) formData.append('uploaderName', uploadForm.name.trim())
     if (uploadForm.caption.trim()) formData.append('caption', uploadForm.caption.trim())
     if (uploadForm.location.trim()) formData.append('location', uploadForm.location.trim())
     if (uploadForm.takenWhen.trim()) formData.append('takenWhen', uploadForm.takenWhen.trim())
     formData.append('rulesAccepted', 'true')
+    formData.append('uploadOperationId', uploadOperationId)
 
     await $fetch('/api/fan-central/upload', {
       method: 'POST',
       body: formData,
     })
 
+    uploadOpTracker.markCompleted(opScope)
     uploadSuccess.value = true
     emit('uploaded')
   } catch (err: unknown) {
+    uploadOpTracker.handleFailure(opScope, err)
     console.error('Upload error:', err)
     const errCode = getFetchErrorPayload(err)?.code
     if (errCode === 'RATE_LIMIT_EXCEEDED') {

@@ -1,13 +1,17 @@
-# Database Migrations & Schema Verification Rule
+# Gunget database migrations and verification
 
-Whenever updating `server/db/schema.ts` or migrating data to Turso Cloud:
+Follow [AGENTS.md](../../AGENTS.md) §3 and the global production-safety and database-quality skills. These instructions describe the workflow. They grant no execution or remote access.
 
-1. **Keep Migration Scripts in Sync with Schema**:
-   - Every column added or altered in `server/db/schema.ts` must have a corresponding definition in `scripts/sync-database.mjs` (both in `CREATE TABLE IF NOT EXISTS` and `ALTER TABLE ... ADD COLUMN` try-catch blocks, as well as the batch `INSERT` field list).
+## Before changes
 
-2. **Automated Verification Step**:
-   - Always run `node scripts/sync-database.mjs` to ensure the remote Turso Cloud database is synchronized.
-   - Run a test query verifying table row counts and Drizzle `select()` execution on both local and Turso Cloud database instances.
+- In read-only reviews inspect source, working changes and existing evidence only. Check `drizzle.config.ts`, `server/db/schema.ts`, versioned SQL under `server/db/migrations/`, matching snapshots and `meta/_journal.json`. Compare journal order and tracked, ignored and untracked files. Preserve pending work. Report discrepancies before generating or applying anything.
+- Trace `package.json`, `scripts/migrate-database.mjs`, `scripts/check-db.mjs` and `resolveTargetDatabase` in `scripts/lib/schema-introspect.mjs`. Inspect flags and inherited targets without printing credentials. An explicit URL can override normal selection. The local default can fall back to `file:local.db`, which may hold real work.
 
-3. **Verify API Endpoints & Relations**:
-   - Ensure all endpoints using relational queries (such as `gigSetlistItems.findMany({ with: ... })`) have error handling and that child tables exist remotely with proper foreign keys.
+## Authorised local schema work
+
+- `pnpm db:generate` writes migration artefacts. Review SQL, journal, snapshots, constraints, data preservation and rollback implications together. Never silently regenerate history or substitute an ad hoc sync script.
+- Only against a verified disposable SQLite target, exercise clean creation and representative upgrades using `pnpm db:migrate` (writes), then `pnpm db:check` (schema inspection). Verify retained rows, relations, foreign keys, indexes and affected Drizzle queries and endpoint errors. Keep seeding, copying data and legacy reconciliation separate. Do not treat local success as cloud evidence.
+
+## Remote boundary
+
+No automatic cloud queries, comparisons, exports or migrations. Obtain explicit scope for remote inspection separately from writes. A dry run may still connect. Remote commands, environment confirmations and historical permissions confer no approval. Production migration requires Janis's explicit authorisation, verified target, fresh verified backup, isolated recovery acceptance and a reviewed rollback plan. Stop on uncertainty.

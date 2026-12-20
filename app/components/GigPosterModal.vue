@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Gig } from '~/types'
 import {
   bandPhotos,
   downloadBlankSunburstTemplate,
@@ -14,6 +15,12 @@ import {
   type PosterThemeKey,
 } from '~/utils/gig-poster-canvas'
 
+import {
+  dataUrlToBlob,
+  prepareLocalSourcePhotoForStudio,
+  revokeObjectUrlSafe,
+} from '~/utils/pending-media'
+
 interface GalleryPhotoItem {
   id: string
   url: string
@@ -27,7 +34,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'posterSaved', gigId: string, posterUrl: string): void
+  (e: 'posterSaved', gigId: string, posterUrl: string, updatedAt?: string): void
+  (e: 'reloadGig', fresh: Gig): void
 }>()
 
 const isOpen = computed({
@@ -71,10 +79,11 @@ const fileInputRef = ref<HTMLInputElement | null>(null)
 
 // Admin auth & upload for direct Story broadcasting & saving poster
 const { adminUser } = useAdminAuth()
-const { uploadAdminFile } = useAdminUpload()
+const { uploadAdminFile, resetUploadOperation } = useAdminUpload('gig-poster-studio')
 const isPublishingStory = ref(false)
 const storyPublishResult = ref<{ success: boolean; message: string } | null>(null)
 const isSavingOfficialPoster = ref(false)
+const isReloadingGig = ref(false)
 const officialPosterSavedResult = ref<{ success: boolean; message: string } | null>(null)
 
 // Fetch site gallery photos for user selection
@@ -136,25 +145,111 @@ const activePhotoUrl = computed(() => {
 // Format dimensions
 const dimensions = computed(() => getPosterDimensions(selectedFormat.value))
 
-// Handle Custom Photo Upload
-const onFileUpload = (e: Event) => {
+// Handle Custom Photo Upload (Zero premature upload — local browser object URL only; latest-wins race guard)
+let customPhotoSelectionSeq = 0
+const onFileUpload = async (e: Event) => {
   const target = e.target as HTMLInputElement
   const file = target.files?.[0]
+  target.value = ''
   if (!file) return
 
-  if (customUploadedPhoto.value && customUploadedPhoto.value.startsWith('blob:')) {
-    URL.revokeObjectURL(customUploadedPhoto.value)
+  const seq = ++customPhotoSelectionSeq
+  const gigIdAtStart = props.gig?.id
+  try {
+    const prepared = await prepareLocalSourcePhotoForStudio(file)
+    if (seq !== customPhotoSelectionSeq || !isOpen.value || props.gig?.id !== gigIdAtStart) {
+      revokeObjectUrlSafe(prepared.objectUrl)
+      return
+    }
+    revokeObjectUrlSafe(customUploadedPhoto.value)
+    customUploadedPhoto.value = prepared.objectUrl
+    imageSource.value = 'upload'
+    aiPosterError.value = null
+  } catch (err: unknown) {
+    if (seq !== customPhotoSelectionSeq || !isOpen.value) return
+    aiPosterError.value = err instanceof Error ? err.message : 'Kunde inte läsa vald bildfil.'
   }
-  customUploadedPhoto.value = URL.createObjectURL(file)
-  imageSource.value = 'upload'
 }
+
+let posterAiAbortController: AbortController | null = null
+let posterAiSequence = 0
+let lastUploadedPosterSignature = ''
+let lastUploadedPosterUrl: string | null = null
+let pendingPosterOpSignature = ''
+let pendingPosterUploadOpId: string | null = null
+let lastUploadedStorySignature = ''
+let lastUploadedStoryUrl: string | null = null
+let pendingStoryOpSignature = ''
+let pendingStoryUploadOpId: string | null = null
+const expectedGigUpdatedAt = ref<string | null>(null)
+const posterConflictDetected = ref(false)
+const posterConflictMessage = ref<string | null>(null)
+const posterConflictLatestUpdatedAt = ref<string | null>(null)
+const hasCachedUploadedPoster = ref(false)
+
+let studioGeneration = 0
+let currentRenderId = 0
+
+const cleanupPosterTemporaryResources = () => {
+  if (posterAiAbortController) {
+    posterAiAbortController.abort()
+    posterAiAbortController = null
+  }
+  posterAiSequence += 1
+  customPhotoSelectionSeq += 1
+  isGeneratingPosterAi.value = false
+  revokeObjectUrlSafe(customUploadedPhoto.value)
+  customUploadedPhoto.value = null
+  revokeObjectUrlSafe(aiGeneratedPosterImageUrl.value)
+  aiGeneratedPosterImageUrl.value = null
+  lastUploadedPosterSignature = ''
+  lastUploadedPosterUrl = null
+  hasCachedUploadedPoster.value = false
+  pendingPosterOpSignature = ''
+  pendingPosterUploadOpId = null
+  lastUploadedStorySignature = ''
+  lastUploadedStoryUrl = null
+  pendingStoryOpSignature = ''
+  pendingStoryUploadOpId = null
+  posterConflictDetected.value = false
+  posterConflictMessage.value = null
+  posterConflictLatestUpdatedAt.value = null
+  resetUploadOperation()
+}
+
+watch(
+  [isOpen, () => props.gig?.id],
+  ([open], [, previousId]) => {
+    studioGeneration++
+    currentRenderId++
+    isSavingOfficialPoster.value = false
+    isPublishingStory.value = false
+    isReloadingGig.value = false
+    officialPosterSavedResult.value = null
+    storyPublishResult.value = null
+    expectedGigUpdatedAt.value = props.gig?.updatedAt ? new Date(props.gig.updatedAt).toISOString() : null
+    if (import.meta.client) {
+      document.body.style.overflow = open ? 'hidden' : ''
+    }
+    if (!open || (previousId && previousId !== props.gig?.id)) {
+      cleanupPosterTemporaryResources()
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  studioGeneration++
+  currentRenderId++
+  cleanupPosterTemporaryResources()
+  if (import.meta.client) {
+    document.body.style.overflow = ''
+  }
+})
 
 const triggerFileUpload = () => {
   fileInputRef.value?.click()
 }
-
-// Render lock to avoid race conditions during fast typing
-let currentRenderId = 0
 
 // Draw the authentic vintage poster on Canvas
 const drawPoster = async () => {
@@ -181,6 +276,7 @@ const drawPoster = async () => {
     },
     () => renderId !== currentRenderId,
   )
+  return renderId === currentRenderId
 }
 
 // Watchers to trigger redrawing
@@ -207,12 +303,10 @@ watch(
   ],
   () => {
     if (isOpen.value && props.gig) {
-      nextTick(() => {
-        drawPoster()
-      })
+      void drawPoster()
     }
   },
-  { deep: true },
+  { deep: true, flush: 'post' },
 )
 
 // Download PNG Image
@@ -286,43 +380,92 @@ const printPoster = () => {
   printWindow.document.close()
 }
 
+const buildCurrentArtworkSignature = (formatKind: 'a4' | 'story') => {
+  return JSON.stringify({
+    gigId: props.gig?.id || '',
+    venue: props.gig?.venue,
+    city: props.gig?.city,
+    date: props.gig?.date,
+    status: props.gig?.status,
+    formatKind,
+    theme: selectedTheme.value,
+    font: selectedFont.value,
+    topPresenter: topPresenter.value,
+    headline: headline.value,
+    subheadline: subheadline.value,
+    customNotes: customNotes.value,
+    includeBandMembers: includeBandMembers.value,
+    useBandLogo: useBandLogo.value,
+    logoSize: logoSize.value,
+    activePhotoUrl: activePhotoUrl.value,
+    photoFilter: photoFilter.value,
+  })
+}
+
 // Publish directly as 24h Story to Facebook & Instagram (for admin)
 const publishStory = async () => {
-  if (!props.gig) return
+  if (!props.gig?.id || isPublishingStory.value || isSavingOfficialPoster.value) return
   isPublishingStory.value = true
   storyPublishResult.value = null
 
-  try {
-    if (selectedFormat.value !== 'story') {
-      selectedFormat.value = 'story'
-      await nextTick()
-      await drawPoster()
-      await new Promise((r) => setTimeout(r, 120))
-    }
+  const generation = studioGeneration
+  const gigId = props.gig.id
+  const storySignature = buildCurrentArtworkSignature('story')
+  const current = () => generation === studioGeneration && isOpen.value &&
+    selectedFormat.value === 'story' && storySignature === buildCurrentArtworkSignature('story')
 
+  try {
+    selectedFormat.value = 'story'
+    await nextTick()
+    if (!current() || !(await drawPoster()) || !current()) return
     const canvas = canvasRef.value
     if (!canvas) throw new Error('Ingen canvas tillgänglig')
 
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('Kunde inte läsa bild från canvas')
+    let uploadedUrl = lastUploadedStorySignature === storySignature ? lastUploadedStoryUrl : null
 
-    const safeVenue = (props.gig.venue || 'gig').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()
-    const file = new File([blob], `story-${safeVenue}-${Date.now()}.png`, { type: 'image/png' })
+    if (!uploadedUrl) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (!current()) return
+      if (!blob) throw new Error('Kunde inte läsa bild från canvas')
 
-    const uploadedUrl = await uploadAdminFile(file)
-    if (!uploadedUrl) throw new Error('Kunde inte ladda upp affischen')
+      const safeVenue = (props.gig.venue || 'gig').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()
+      const file = new File([blob], `story-${safeVenue}.png`, { type: 'image/png', lastModified: 1 })
+      if (pendingStoryOpSignature !== storySignature || !pendingStoryUploadOpId) {
+        pendingStoryOpSignature = storySignature
+        pendingStoryUploadOpId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `story-up-${crypto.randomUUID()}`
+          : `story-up-${Date.now()}`
+      }
+
+      uploadedUrl = await uploadAdminFile(file, {
+        uploadOperationId: pendingStoryUploadOpId,
+        contextKey: `gig-story-${gigId}`,
+        onOperationIdChange: (nextId) => {
+          if (!current()) return
+          pendingStoryUploadOpId = nextId || null
+          if (!nextId) pendingStoryOpSignature = ''
+        },
+      })
+      if (!current()) return
+      if (!uploadedUrl) throw new Error('Kunde inte ladda upp affischen')
+      lastUploadedStorySignature = storySignature
+      lastUploadedStoryUrl = uploadedUrl
+      pendingStoryOpSignature = ''
+      pendingStoryUploadOpId = null
+    }
 
     const res = await $fetch<{ success: boolean; social?: { success?: boolean; message?: string } }>('/api/admin/social/broadcast', {
       method: 'POST',
       body: {
         type: 'gig',
-        id: props.gig.id,
+        id: gigId,
         imageUrl: uploadedUrl,
         isStory: true,
         customNotes: `Det 7:e Gunget live på ${props.gig.venue}, ${props.gig.city}!`,
       },
     })
 
+    if (!current()) return
     if (res.social?.success) {
       storyPublishResult.value = {
         success: true,
@@ -331,10 +474,11 @@ const publishStory = async () => {
     } else {
       storyPublishResult.value = {
         success: false,
-        message: `⚠️ Kunde inte publicera Story: ${res.social?.message || 'Okänt fel'}`,
+        message: `⚠️ Kunde inte publicera Story: ${res.social?.message || 'Okänt fel'} (bilden är redan uppladdad och återanvänds vid omförsök)`,
       }
     }
   } catch (err: unknown) {
+    if (!current()) return
     const errWithData = err as { data?: { message?: string } }
     const errorMsg =
       errWithData?.data?.message
@@ -347,81 +491,194 @@ const publishStory = async () => {
       message: `⚠️ ${errorMsg}`,
     }
   } finally {
-    isPublishingStory.value = false
+    if (generation === studioGeneration) isPublishingStory.value = false
+  }
+}
+
+const fetchLatestGig = async (gigId: string) => {
+  const res = await $fetch<{ all?: Gig[] }>('/api/gigs', {
+    headers: { 'Cache-Control': 'no-cache' },
+  })
+  const fresh = res?.all?.find((g) => g.id === gigId)
+  if (!fresh?.updatedAt) throw new Error('Kunde inte läsa spelningens senaste version.')
+  return { fresh, version: new Date(fresh.updatedAt).toISOString() }
+}
+
+const reloadLatestGigAfterConflict = async () => {
+  if (!props.gig?.id || isReloadingGig.value || isSavingOfficialPoster.value) return
+  const generation = studioGeneration
+  isReloadingGig.value = true
+  try {
+    const { fresh, version } = await fetchLatestGig(props.gig.id)
+    if (generation !== studioGeneration) return
+    expectedGigUpdatedAt.value = version
+    posterConflictDetected.value = false
+    posterConflictMessage.value = null
+    posterConflictLatestUpdatedAt.value = null
+    emit('reloadGig', fresh)
+    officialPosterSavedResult.value = {
+      success: true,
+      message: '✓ Senaste versionen av spelningen är inläst. Dina affischändringar finns kvar — granska och spara när du är redo.',
+    }
+  } catch {
+    if (generation !== studioGeneration) return
+    posterConflictMessage.value = 'Kunde inte läsa in senaste versionen. Försök igen.'
+  } finally {
+    if (generation === studioGeneration) isReloadingGig.value = false
   }
 }
 
 // Save currently composed poster as the official poster for this gig
-const saveAsOfficialPoster = async () => {
-  if (!props.gig?.id) return
+const saveAsOfficialPoster = async (options?: { overwriteAfterConflict?: boolean }) => {
+  if (!props.gig?.id || isSavingOfficialPoster.value || isReloadingGig.value || isPublishingStory.value) return
   isSavingOfficialPoster.value = true
   officialPosterSavedResult.value = null
 
-  try {
-    if (selectedFormat.value !== 'a4') {
-      selectedFormat.value = 'a4'
-      await nextTick()
-      await drawPoster()
-      await new Promise((r) => setTimeout(r, 120))
-    }
+  const generation = studioGeneration
+  const gigId = props.gig.id
+  const posterSignature = buildCurrentArtworkSignature('a4')
+  const current = () => generation === studioGeneration && isOpen.value &&
+    selectedFormat.value === 'a4' && posterSignature === buildCurrentArtworkSignature('a4')
+  let tokenToUse = expectedGigUpdatedAt.value
+  let savingMetadata = false
 
+  try {
+    selectedFormat.value = 'a4'
+    await nextTick()
+    if (!current() || !(await drawPoster()) || !current()) return
     const canvas = canvasRef.value
     if (!canvas) throw new Error('Ingen canvas tillgänglig')
 
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('Kunde inte läsa bild från canvas')
+    let uploadedUrl = lastUploadedPosterSignature === posterSignature ? lastUploadedPosterUrl : null
 
-    const safeVenue = (props.gig.venue || 'gig').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()
-    const file = new File([blob], `affisch-${safeVenue}-${Date.now()}.png`, { type: 'image/png' })
+    if (!uploadedUrl) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (!current()) return
+      if (!blob) throw new Error('Kunde inte läsa bild från canvas')
 
-    const uploadedUrl = await uploadAdminFile(file)
-    if (!uploadedUrl) throw new Error('Kunde inte ladda upp affischen')
+      const safeVenue = (props.gig.venue || 'gig').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()
+      const file = new File([blob], `affisch-${safeVenue}.png`, { type: 'image/png', lastModified: 1 })
 
-    await $fetch('/api/admin/gigs/poster', {
+      if (pendingPosterOpSignature !== posterSignature || !pendingPosterUploadOpId) {
+        pendingPosterOpSignature = posterSignature
+        pendingPosterUploadOpId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `poster-up-${crypto.randomUUID()}`
+          : `poster-up-${Date.now()}`
+      }
+      uploadedUrl = await uploadAdminFile(file, {
+        uploadOperationId: pendingPosterUploadOpId,
+        contextKey: `gig-poster-${gigId}`,
+        onOperationIdChange: (nextId) => {
+          if (!current()) return
+          pendingPosterUploadOpId = nextId || null
+          if (!nextId) pendingPosterOpSignature = ''
+        },
+      })
+      if (!current()) return
+      if (!uploadedUrl) throw new Error('Kunde inte ladda upp affischen')
+      lastUploadedPosterSignature = posterSignature
+      lastUploadedPosterUrl = uploadedUrl
+      hasCachedUploadedPoster.value = true
+      pendingPosterOpSignature = ''
+      pendingPosterUploadOpId = null
+    }
+
+    if (options?.overwriteAfterConflict) {
+      tokenToUse = posterConflictLatestUpdatedAt.value || (await fetchLatestGig(gigId)).version
+    }
+    if (!current()) return
+    if (!tokenToUse) throw new Error('Spelningens version saknas. Läs in spelningen igen.')
+    savingMetadata = true
+    const saveRes = await $fetch<{ success: boolean; updatedAt?: string }>('/api/admin/gigs/poster', {
       method: 'POST',
       body: {
-        gigId: props.gig.id,
+        gigId: gigId,
         posterUrl: uploadedUrl,
+        expectedUpdatedAt: tokenToUse,
       },
     })
 
-    emit('posterSaved', props.gig.id, uploadedUrl)
+    if (!current()) return
+    if (saveRes?.updatedAt) {
+      expectedGigUpdatedAt.value = saveRes.updatedAt
+    }
+    posterConflictDetected.value = false
+    posterConflictMessage.value = null
+    posterConflictLatestUpdatedAt.value = null
+    emit('posterSaved', gigId, uploadedUrl, saveRes?.updatedAt)
 
     officialPosterSavedResult.value = {
       success: true,
       message: '✓ Sparad som officiell affisch för giget!',
     }
   } catch (err: unknown) {
-    const errWithData = err as { data?: { message?: string } }
+    if (!current()) return
+    const errWithData = err as {
+      statusCode?: number
+      status?: number
+      data?: {
+        statusCode?: number
+        message?: string
+        data?: { code?: string; currentUpdatedAt?: string }
+      }
+    }
+    const status = errWithData?.statusCode ?? errWithData?.status ?? errWithData?.data?.statusCode
     const errorMsg =
       errWithData?.data?.message
         ? errWithData.data.message
         : err instanceof Error
           ? err.message
           : 'Kunde inte spara affischen'
+    if (savingMetadata && status === 409 && errWithData.data?.data?.code === 'CONFLICT') {
+      // NEVER silently overwrite expectedGigUpdatedAt on 409 — require explicit user choice!
+      posterConflictDetected.value = true
+      posterConflictMessage.value = errorMsg || 'En annan administratör har uppdaterat spelningen sedan du öppnade affischstudion.'
+      posterConflictLatestUpdatedAt.value = errWithData?.data?.data?.currentUpdatedAt || null
+    }
     officialPosterSavedResult.value = {
       success: false,
       message: `⚠️ ${errorMsg}`,
     }
   } finally {
-    isSavingOfficialPoster.value = false
+    if (generation === studioGeneration) isSavingOfficialPoster.value = false
   }
 }
 
-// Generate AI Background Artwork via Gemini / Fallback
+// Generate AI Background Artwork via Gemini / Fallback (Temporary Preview ONLY — ZERO permanent upload)
 const generatePosterWithAi = async () => {
   if (!props.gig) return
+  if (posterAiAbortController) {
+    posterAiAbortController.abort()
+    posterAiAbortController = null
+  }
+  const controller = new AbortController()
+  posterAiAbortController = controller
+  const seq = ++posterAiSequence
+  const gigIdAtStart = props.gig.id
+
+  const isStale = () => {
+    return (
+      seq !== posterAiSequence
+      || !isOpen.value
+      || props.gig?.id !== gigIdAtStart
+      || controller.signal.aborted
+    )
+  }
+
   isGeneratingPosterAi.value = true
   aiPosterError.value = null
 
   try {
     const res = await $fetch<{
       success: boolean
-      imageUrl: string
+      temporary?: boolean
+      previewDataUrl?: string
+      imageUrl?: string
       prompt: string
       engine: string
     }>('/api/admin/gigs/generate-poster-ai', {
       method: 'POST',
+      signal: controller.signal,
       body: {
         venue: props.gig.venue,
         city: props.gig.city,
@@ -432,22 +689,36 @@ const generatePosterWithAi = async () => {
       },
     })
 
-    if (res.success && res.imageUrl) {
-      aiGeneratedPosterImageUrl.value = res.imageUrl
+    if (isStale()) return
+
+    const previewData = res.previewDataUrl || res.imageUrl
+    if (res.success && previewData && previewData.startsWith('data:image/')) {
+      const blob = dataUrlToBlob(previewData)
+      const objectUrl = URL.createObjectURL(blob)
+      revokeObjectUrlSafe(aiGeneratedPosterImageUrl.value)
+      aiGeneratedPosterImageUrl.value = objectUrl
       imageSource.value = 'ai'
       await nextTick()
       await drawPoster()
     } else {
-      aiPosterError.value = 'Inget bildresultat returnerades från AI-motorn.'
+      aiPosterError.value = 'Förhandsvisningen kunde inte skapas. Försök igen.'
     }
   } catch (err: unknown) {
+    if (isStale()) return
+    const errName = (err as { name?: string })?.name
+    if (errName === 'AbortError') return
     const errorObj = err as { statusCode?: number; data?: { statusCode?: number; statusMessage?: string; message?: string }; message?: string }
     const isAuth = errorObj?.statusCode === 401 || errorObj?.data?.statusCode === 401 || errorObj?.data?.statusMessage === 'Unauthorized'
     aiPosterError.value = isAuth
       ? 'Inloggningen har löpt ut. Logga in igen i en ny flik för att skapa AI-bild.'
-      : (errorObj?.data?.message || errorObj?.data?.statusMessage || errorObj?.message || 'Kunde inte generera AI-bild.')
+      : (errorObj?.data?.message || errorObj?.data?.statusMessage || errorObj?.message || 'Förhandsvisningen kunde inte skapas. Försök igen.')
   } finally {
-    isGeneratingPosterAi.value = false
+    if (seq === posterAiSequence) {
+      if (posterAiAbortController === controller) {
+        posterAiAbortController = null
+      }
+      isGeneratingPosterAi.value = false
+    }
   }
 }
 </script>
@@ -621,7 +892,7 @@ const generatePosterWithAi = async () => {
             </div>
 
             <!-- Image Source Selector Tabs -->
-            <div class="grid grid-cols-5 gap-1 p-1 bg-base-300/60 rounded-xl">
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-base-300/60 rounded-xl">
               <button
                 type="button"
                 class="py-1.5 px-0.5 rounded-lg text-center font-bold text-[10px] transition-all cursor-pointer truncate"
@@ -931,7 +1202,12 @@ const generatePosterWithAi = async () => {
             :copy-toast="copyToast"
             :official-poster-saved-result="officialPosterSavedResult"
             :story-publish-result="storyPublishResult"
-            @save-official="saveAsOfficialPoster"
+            :poster-conflict-message="posterConflictMessage"
+            :has-cached-uploaded-poster="hasCachedUploadedPoster"
+            :is-reloading-gig="isReloadingGig"
+            @save-official="saveAsOfficialPoster()"
+            @reload-latest-gig="reloadLatestGigAfterConflict"
+            @overwrite-official-after-conflict="saveAsOfficialPoster({ overwriteAfterConflict: true })"
             @publish-story="publishStory"
             @download="downloadPoster"
             @copy="copyPosterToClipboard"
@@ -940,7 +1216,7 @@ const generatePosterWithAi = async () => {
         </div>
 
         <!-- Live Canvas Preview Right -->
-        <div class="flex flex-col items-center justify-center bg-base-300/40 p-4 rounded-2xl border border-primary/20 sticky top-0">
+        <div class="flex flex-col items-center justify-center bg-base-300/40 p-4 rounded-2xl border border-primary/20 lg:sticky lg:top-0">
           <div class="text-[10px] uppercase font-mono font-bold text-base-content/60 pb-2 flex items-center gap-2">
             <span>Förhandsgranskning: {{ dimensions.label }}</span>
             <span>•</span>
@@ -957,7 +1233,7 @@ const generatePosterWithAi = async () => {
       </div>
 
       <!-- Footer -->
-      <div class="flex items-center justify-between pt-2 border-t border-primary/20 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-primary/20 shrink-0">
         <span class="text-xs text-base-content/60">
           Tips: Ladda ner som Story (9:16) för Instagram & Facebook, eller Affisch (3:4) för utskrift!
         </span>

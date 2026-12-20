@@ -77,7 +77,7 @@ watch(() => route.path, () => {
                 class="w-6 h-6 rounded-full text-[10px] font-bold overflow-hidden shadow-sm flex items-center justify-center"
                 :class="isProfilePage ? 'bg-neutral text-primary' : 'bg-primary text-primary-content'"
               >
-                <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :alt="adminUser.name" class="w-full h-full object-cover" />
+                <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :provider="resolveNuxtImgProvider(adminUser.avatarUrl)" :alt="adminUser.name" class="w-full h-full object-cover" />
                 <span v-else>{{ adminUser.name.charAt(0) }}</span>
               </div>
             </div>
@@ -167,7 +167,7 @@ watch(() => route.path, () => {
                 class="w-7 h-7 rounded-full text-[11px] font-bold overflow-hidden shadow-xs flex items-center justify-center"
                 :class="isProfilePage ? 'bg-neutral text-primary' : 'bg-primary text-primary-content'"
               >
-                <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :alt="adminUser.name" class="w-full h-full object-cover" />
+                <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :provider="resolveNuxtImgProvider(adminUser.avatarUrl)" :alt="adminUser.name" class="w-full h-full object-cover" />
                 <span v-else>{{ adminUser.name.charAt(0) }}</span>
               </div>
             </div>
@@ -191,7 +191,7 @@ watch(() => route.path, () => {
             <div class="flex items-center gap-2.5 p-2 rounded-xl bg-base-200/80 border border-primary/20">
               <div class="avatar placeholder shrink-0">
                 <div class="w-9 h-9 rounded-full bg-primary text-primary-content font-bold text-sm flex items-center justify-center overflow-hidden shadow-sm">
-                  <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :alt="adminUser.name" class="w-full h-full object-cover" />
+                  <NuxtImg v-if="adminUser.avatarUrl" :src="adminUser.avatarUrl" :provider="resolveNuxtImgProvider(adminUser.avatarUrl)" :alt="adminUser.name" class="w-full h-full object-cover" />
                   <span v-else>{{ adminUser.name.charAt(0) }}</span>
                 </div>
               </div>

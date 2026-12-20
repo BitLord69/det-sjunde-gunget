@@ -7,6 +7,7 @@ export interface GigPosterItem {
   date: string | number | Date
   status?: string | null
   posterUrl?: string | null
+  updatedAt?: string | number | Date | null
 }
 
 export type PosterFontKey = 'poetsen' | 'righteous' | 'calistoga' | 'caprasimo' | 'oleo' | 'lemon' | 'rye'

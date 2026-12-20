@@ -21,11 +21,15 @@ export interface RenderCoverOptions {
   photoFilter: 'natural' | 'vintage_warm' | 'bw' | 'punchy'
   badgeFormat: '45_rpm' | 'stereo' | 'mono'
   sourceImageUrl: string
+  returnDataUrl?: boolean
 }
 
 export interface RenderCoverResult {
   dataUrl: string
   blob: Blob
+  width: number
+  height: number
+  contentType: string
   chosenStyle: string
   chosenLayout: string
   chosenAging: string
@@ -163,8 +167,17 @@ export async function renderCoverStudioCanvas(options: RenderCoverOptions): Prom
   // 3. Ladda källbilden
   const img = await loadImage(options.sourceImageUrl)
 
+  // Explicit dark vintage sleeve background so transparent PNGs flatten cleanly into JPEG
+  ctx.fillStyle = '#100c0a'
+  ctx.fillRect(0, 0, width, height)
+
   // 4. Rita basbild (cover fit, centrerad)
-  const imgAspect = img.width / img.height
+  const imgW = img.naturalWidth || img.width
+  const imgH = img.naturalHeight || img.height
+  if (!imgW || !imgH) {
+    throw new Error('Källbilden saknar giltiga dimensioner')
+  }
+  const imgAspect = imgW / imgH
   let drawW = width
   let drawH = height
   let drawX = 0
@@ -681,8 +694,8 @@ export async function renderCoverStudioCanvas(options: RenderCoverOptions): Prom
 
   ctx.restore()
 
-  // 8. Konvertera canvas till dataUrl och Blob
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.94)
+  // 8. Konvertera canvas till Blob (och valfri dataUrl) och frigör canvas-minne omedelbart
+  const dataUrl = options.returnDataUrl ? canvas.toDataURL('image/jpeg', 0.94) : ''
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => {
@@ -691,9 +704,16 @@ export async function renderCoverStudioCanvas(options: RenderCoverOptions): Prom
     }, 'image/jpeg', 0.94)
   })
 
+  // Release GPU/RAM backing store immediately to prevent accumulation across repeated previews
+  canvas.width = 0
+  canvas.height = 0
+
   return {
     dataUrl,
     blob,
+    width,
+    height,
+    contentType: 'image/jpeg',
     chosenStyle,
     chosenLayout,
     chosenAging,

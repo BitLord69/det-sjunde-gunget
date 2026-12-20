@@ -25,55 +25,69 @@
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createClient } from '@libsql/client'
-import 'dotenv/config'
+import { execFileSync } from 'node:child_process'
+import { rm } from 'node:fs/promises'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { randomUUID, pbkdf2Sync } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { once } from 'node:events'
 
-const isLiveArg = process.argv.includes('--live')
-let BASE_URL = process.env.TEST_BASE_URL || (isLiveArg ? 'https://sjundegunget.se' : 'http://localhost:3000')
-
-const dbClient = createClient({
-  url: process.env.TURSO_DATABASE_URL || 'file:local.db',
-  ...(process.env.TURSO_AUTH_TOKEN ? { authToken: process.env.TURSO_AUTH_TOKEN } : {}),
+if (process.argv.includes('--live') || process.env.TEST_BASE_URL) {
+  throw new Error('Endpoint tests require a dedicated disposable server')
+}
+const root = mkdtempSync(join(tmpdir(), 'gunget-endpoints-'))
+const url = pathToFileURL(join(root, 'test.db')).href
+const password = randomUUID()
+const memberId = randomUUID()
+const port = 20000 + Math.floor(Math.random() * 20000)
+const BASE_URL = 'http://127.0.0.1:' + port
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+    /^(path|home|userprofile|appdata|localappdata|temp|tmp|systemroot|windir|comspec|pathext|ci)$/i.test(k))),
+  TURSO_DATABASE_URL: url,
+  DOTENV_CONFIG_PATH: join(root, 'empty.env'),
+  E2E_MEDIA_ROOT: join(root, 'media'),
+  E2E_SKIP_EMAIL: '1', E2E_SKIP_DISCORD: '1', E2E_SKIP_SOCIAL: '1',
+  E2E_LOCAL_STORAGE: '1', E2E_MOCK_AI: '1', NUXT_TELEMETRY_DISABLED: '1',
+  NODE_OPTIONS: '--import=' + new URL('./lib/endpoint-network.mjs', import.meta.url).href,
+}
+writeFileSync(env.DOTENV_CONFIG_PATH, '')
+execFileSync(process.execPath, ['scripts/migrate-database.mjs'], { env })
+const dbClient = createClient({ url })
+const salt = randomUUID()
+await dbClient.execute({
+  sql: 'INSERT INTO admins (id,name,email,username,role,password_hash,salt) VALUES (?,?,?,?,?,?,?)',
+  args: ['fixture', 'Janis', 'fixture@example.com', 'janis', 'admin', pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex'), salt],
 })
-
+await dbClient.execute({
+  sql: 'INSERT INTO band_members (id,name,role,bio_sv) VALUES (?,?,?,?)',
+  args: [memberId, 'Janis', 'Vocals', 'Fixture'],
+})
+await dbClient.execute("INSERT INTO site_settings (key,value) VALUES ('youtube_channel_id','UCabcdefghijklmnopqrstuv')")
+async function galleryVersion(id) {
+  const result = await dbClient.execute({ sql: 'SELECT updated_at FROM gallery_items WHERE id = ?', args: [id] })
+  return result.rows[0].updated_at
+}
 let passed = 0
 let failed = 0
 const results = []
 let spawnedServerProcess = null
 
 async function ensureServer() {
-  const candidates = process.env.TEST_BASE_URL
-    ? [process.env.TEST_BASE_URL]
-    : isLiveArg
-      ? ['https://sjundegunget.se']
-      : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:3002']
-
-  for (const candidate of candidates) {
-    try {
-      const res = await fetch(`${candidate}/api/band`, { signal: AbortSignal.timeout(1500) })
-      if (res.status === 200) {
-        BASE_URL = candidate
-        return
-      }
-    } catch {
-      // Try next port
-    }
-  }
-
-  BASE_URL = 'http://localhost:3005'
-  console.log(`ℹ Ingen aktiv server svarade. Startar temporär server på ${BASE_URL} för testkörning...`)
-  const isWindows = process.platform === 'win32'
-  spawnedServerProcess = spawn('node', ['./node_modules/nuxt/bin/nuxt.mjs', 'dev', '--port', '3005'], {
-    env: { ...process.env, PORT: '3005', E2E_SKIP_EMAIL: '1', E2E_SKIP_DISCORD: '1' },
-    stdio: 'ignore',
-    shell: isWindows,
-  })
+  spawnedServerProcess = spawn(process.execPath, [
+    './node_modules/nuxt/bin/nuxt.mjs', 'dev', '--host', '127.0.0.1',
+    '--port', String(port), '--no-fork', '--dotenv', env.DOTENV_CONFIG_PATH,
+  ], { env, stdio: 'inherit' })
 
   const maxAttempts = 60
   for (let i = 0; i < maxAttempts; i++) {
+    if (spawnedServerProcess.exitCode !== null) throw new Error('Endpoint server exited before startup')
     await new Promise((r) => setTimeout(r, 1000))
     try {
       const res = await fetch(`${BASE_URL}/api/band`, { signal: AbortSignal.timeout(1000) })
-      if (res.status === 200) {
+      if (res.status === 200 && (await res.json()).some(m => m.id === memberId)) {
         console.log(`✓ Test-server är igång och svarar på ${BASE_URL}.\n`)
         return
       }
@@ -113,7 +127,7 @@ async function run() {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: 'janis', password: 'gunget2026!' }),
+      body: JSON.stringify({ identifier: 'janis', password }),
     })
     const loginData = await loginRes.json()
     const setCookie = loginRes.headers.get('set-cookie')
@@ -137,7 +151,7 @@ async function run() {
     // Hämta befintlig medlemsdata för Janis
     const currentRes = await fetch(`${BASE_URL}/api/band`, { headers: { 'Cache-Control': 'no-cache' } })
     const members = await currentRes.json()
-    const janis = members.find((m) => m.id === 'member-janis') || members[0]
+    const janis = members.find((m) => m.id === memberId)
     const testStamp = Date.now()
     const newBioSv = `Frontman & munspelskung. Test-uppdatering ${testStamp}`
 
@@ -145,7 +159,7 @@ async function run() {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
-        id: janis.id,
+        id: janis.id, expectedUpdatedAt: janis.updatedAt,
         name: janis.name,
         role: janis.role,
         bioSv: newBioSv,
@@ -205,7 +219,7 @@ async function run() {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
-        id: testGigId,
+        id: testGigId, expectedUpdatedAt: createData.updatedAt,
         venue: 'Katalin Blues Club & Bar',
         city: 'Uppsala',
         date: new Date(Date.now() + 86400000 * 30).toISOString(),
@@ -250,7 +264,7 @@ async function run() {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
-        id: testSongId,
+        id: testSongId, expectedUpdatedAt: createData.updatedAt,
         title: 'Midnattsblues i G-moll (Remaster)',
         isOriginal: true,
         embedProvider: 'spotify',
@@ -295,7 +309,7 @@ async function run() {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
-        id: testGalId,
+        id: testGalId, expectedUpdatedAt: await galleryVersion(testGalId),
         mediaUrl: '/media/gallery/test-live.jpg',
         frameStyle: 'wood',
         captionSv: 'Uppdaterad: Fantastisk konsert på Fasching!',
@@ -515,7 +529,7 @@ async function run() {
     const toggleRes = await fetch(`${BASE_URL}/api/admin/gallery/toggle-epk`, {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ id: testGalId, resolution: '3000x2000' }),
+      body: JSON.stringify({ id: testGalId, expectedUpdatedAt: await galleryVersion(testGalId), resolution: '3000x2000' }),
     })
     const toggleData = await toggleRes.json()
     assert(toggleRes.status === 200 && toggleData.isEpk === true, 'Galleribild markerad som EPK-pressbild (200)')
@@ -611,7 +625,7 @@ async function run() {
       headers: authHeaders,
       body: JSON.stringify({
         name: 'Janis (Lead Vocals)',
-        email: 'janis_k@hotmail.com',
+        email: 'fixture@example.com',
         avatarUrl: '/media/band/17..7de Gunget photoshoot1 21-6 26-4.jpg',
       }),
     })
@@ -622,7 +636,7 @@ async function run() {
     await fetch(`${BASE_URL}/api/auth/profile`, {
       method: 'PUT',
       headers: authHeaders,
-      body: JSON.stringify({ name: 'Janis', email: 'janis_k@hotmail.com' }),
+      body: JSON.stringify({ name: 'Janis', email: 'fixture@example.com' }),
     })
   } catch (err) {
     assert(false, 'Adminprofil test misslyckades', err.message)
@@ -737,7 +751,7 @@ async function run() {
 
     // G. Gemensam daglig cron-endpoint (/api/cron/daily-sync)
     try {
-      const cronHeaders = process.env.CRON_SECRET ? { Authorization: `Bearer ${process.env.CRON_SECRET}` } : {}
+      const cronHeaders = {}
       const cronRes = await fetch(`${BASE_URL}/api/cron/daily-sync`, {
         headers: cronHeaders,
       })
@@ -830,11 +844,6 @@ async function run() {
     console.log('  ✓ Alla tillfälliga testposter raderades framgångsrikt.')
   } catch (err) {
     console.error('  ! Städning gav varning:', err.message)
-  } finally {
-    if (spawnedServerProcess) {
-      console.log('🛑 Stänger ner temporär test-server...')
-      spawnedServerProcess.kill()
-    }
   }
 
   const durationSec = ((Date.now() - startTime) / 1000).toFixed(2)
@@ -843,14 +852,18 @@ async function run() {
   console.log('============================================================\n')
 
   if (failed > 0) {
-    process.exit(1)
+    process.exitCode = 1
   }
 }
 
-run().catch((e) => {
-  if (spawnedServerProcess) {
+try {
+  await run()
+} finally {
+  dbClient.close()
+  if (spawnedServerProcess && spawnedServerProcess.exitCode === null) {
+    const stopped = once(spawnedServerProcess, 'exit')
     spawnedServerProcess.kill()
+    await stopped
   }
-  console.error('Testsvit kraschade:', e)
-  process.exit(1)
-})
+  await rm(root, { recursive: true, force: true, maxRetries: 10 })
+}

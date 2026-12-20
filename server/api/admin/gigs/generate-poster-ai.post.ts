@@ -1,5 +1,10 @@
 import { requireAdminAuth } from '../../../utils/auth'
-import { generateAiStudioImage, persistGeneratedStudioImage } from '../../../utils/aiImageStudio'
+import { generateAiStudioImage } from '../../../utils/aiImageStudio'
+import {
+  ImageIntegrityError,
+  buildTemporaryPreviewDataUrl,
+  encodeVerifiedImageBuffer,
+} from '../../../utils/imageIntegrity'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -48,18 +53,38 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // 3. Persist image to Vercel Blob, local storage, or data URL fallback
-  const publicUrl = await persistGeneratedStudioImage({
-    imageBuffer,
-    folder: 'posters',
-    filePrefix: 'poster-ai',
-    slugSource: venue || 'gig',
-    maxSlugLength: 25,
-  })
+  // 3. Validate and encode as a temporary preview ONLY (ZERO permanent storage writes)
+  let encodedPreview
+  try {
+    encodedPreview = await encodeVerifiedImageBuffer(imageBuffer, {
+      targetFormat: 'jpeg',
+      width: 1024,
+      height: 640,
+      fit: 'cover',
+      quality: 90,
+    })
+  } catch (err) {
+    if (err instanceof ImageIntegrityError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
+    }
+    throw createError({
+      statusCode: 500,
+      message: 'Förhandsvisningen kunde inte skapas. Försök igen.',
+    })
+  }
+
+  const previewDataUrl = buildTemporaryPreviewDataUrl(encodedPreview)
 
   return {
     success: true,
-    imageUrl: publicUrl,
+    temporary: true,
+    previewDataUrl,
+    imageUrl: previewDataUrl,
+    contentType: encodedPreview.contentType,
+    extension: encodedPreview.extension,
+    width: encodedPreview.width,
+    height: encodedPreview.height,
+    sizeBytes: encodedPreview.sizeBytes,
     prompt,
     engine: usedEngine,
   }

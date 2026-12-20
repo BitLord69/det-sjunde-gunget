@@ -1,7 +1,9 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { admins, adminSessions } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import {
+  ContentBadRequestError,
+  deleteAdminUserWithMedia,
+} from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   const currentAdmin = await requireAdminAuth(event)
@@ -25,20 +27,18 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Atomically guard against removing the final administrator and clean up sessions
-  await db.transaction(async (tx) => {
-    const allAdmins = await tx.select({ id: admins.id }).from(admins)
-    if (allAdmins.length <= 1) {
+  try {
+    await deleteAdminUserWithMedia(db, String(idToDelete))
+  } catch (err) {
+    if (err instanceof ContentBadRequestError) {
       throw createError({
         statusCode: 400,
         statusMessage: 'Bad Request',
-        message: 'Det måste finnas minst en administratör kvar i systemet',
+        message: err.message,
       })
     }
-
-    await tx.delete(adminSessions).where(eq(adminSessions.userId, idToDelete))
-    await tx.delete(admins).where(eq(admins.id, idToDelete))
-  })
+    throw err
+  }
 
   return {
     success: true,

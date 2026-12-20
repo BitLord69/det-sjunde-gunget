@@ -469,6 +469,7 @@ const exportTechRiderAsTxt = () => {
             <div class="relative aspect-[4/3] overflow-hidden bg-black">
               <NuxtImg
                 :src="photo.url"
+                :provider="resolveNuxtImgProvider(photo.url)"
                 :alt="locale === 'en' ? photo.titleEn : photo.title"
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter contrast-105"
                 loading="lazy"

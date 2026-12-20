@@ -1,5 +1,7 @@
-# Språk & Sammanfattningsregler (Language & Summary Rules)
+# Gunget communication and summaries
 
-- **Huvudspråk för kommunikation och sammanfattningar:** All kommunikation, sessionssammanfattningar (recaps), idéer och genomgångar till användaren SKALL ALLTID skrivas på **svenska** och vara formaterade som ren, kopierbar **Markdown i ett kodblock (` ```markdown ... ``` `)** så att användaren enkelt kan kopiera innehållet med ett klick.
-- **Format:** Använd alltid tydliga rubriker (#, ##), tabeller, punktlistor och fetstil för att göra informationen lättläst och strukturerad.
-- **Idéhantering:** Nya idéer skall alltid presenteras i en separat sektion och kräver användarens uttryckliga godkännande ("OK") innan de skrivs in i projektdokumentationen (`band-website-spec_1.md` eller motsvarande).
+Follow [AGENTS.md](../../AGENTS.md) §§1 and 2.6. Use English for technical work, progress, general summaries and reviews unless Janis requests another language. Preserve existing Swedish content, admin UI, manual and SV/EN localisation.
+
+- Follow global one-click formatting for substantial technical reports. Routine answers need no code block. Honour explicit format requests.
+- Use the global Swedish recap guidance for an explicitly requested Swedish technical recap. Only an explicit band or Discord audience selects [the band recap skill](../skills/band-discord-recap/SKILL.md).
+- Separate unsolicited ideas. Obtain Janis's explicit approval before adding them to project documentation, specifications or code.

@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db } from '../../../db/client'
-import { epkDocuments } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import {
+  ContentNotFoundError,
+  saveEpkDocumentWithMedia,
+} from '../../../utils/media/contentTransactions'
 
 const documentSchema = z.object({
   id: z.string().optional(),
@@ -31,43 +32,26 @@ export default defineEventHandler(async (event) => {
   }
   const validated = parsed.data
 
-  if (validated.id) {
-    // Update existing document
-    await db
-      .update(epkDocuments)
-      .set({
-        titleSv: validated.titleSv,
-        titleEn: validated.titleEn || null,
-        descriptionSv: validated.descriptionSv || null,
-        descriptionEn: validated.descriptionEn || null,
-        fileUrl: validated.fileUrl,
-        fileType: validated.fileType || 'pdf',
-        fileSize: validated.fileSize || null,
-        category: validated.category || 'poster',
-        sortOrder: validated.sortOrder || 0,
-        isActive: validated.isActive,
-        updatedAt: new Date(),
-      })
-      .where(eq(epkDocuments.id, validated.id))
+  try {
+    const saved = await saveEpkDocumentWithMedia(db, {
+      id: validated.id,
+      titleSv: validated.titleSv,
+      titleEn: validated.titleEn || null,
+      descriptionSv: validated.descriptionSv || null,
+      descriptionEn: validated.descriptionEn || null,
+      fileUrl: validated.fileUrl,
+      fileType: validated.fileType || 'pdf',
+      fileSize: validated.fileSize || null,
+      category: validated.category || 'poster',
+      sortOrder: validated.sortOrder || 0,
+      isActive: validated.isActive,
+    })
 
-    return { success: true, id: validated.id }
+    return { success: true, id: saved.id }
+  } catch (err) {
+    if (err instanceof ContentNotFoundError) {
+      throw createError({ statusCode: 404, message: err.message })
+    }
+    throw err
   }
-
-  // Insert new document
-  const id = `doc-${nanoid(8)}`
-  await db.insert(epkDocuments).values({
-    id,
-    titleSv: validated.titleSv,
-    titleEn: validated.titleEn || null,
-    descriptionSv: validated.descriptionSv || null,
-    descriptionEn: validated.descriptionEn || null,
-    fileUrl: validated.fileUrl,
-    fileType: validated.fileType || 'pdf',
-    fileSize: validated.fileSize || null,
-    category: validated.category || 'poster',
-    sortOrder: validated.sortOrder || 0,
-    isActive: validated.isActive,
-  })
-
-  return { success: true, id }
 })

@@ -1,7 +1,11 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { bandMembers } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import {
+  ContentBadRequestError,
+  ContentConflictError,
+  ContentNotFoundError,
+  saveBandMemberWithMedia,
+} from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -11,11 +15,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'ID, name and role are required' })
   }
 
-  await db
-    .update(bandMembers)
-    .set({
-      name: body.name,
-      role: body.role,
+  try {
+    await saveBandMemberWithMedia(db, {
+      expectedUpdatedAt: body.expectedUpdatedAt,
+      id: String(body.id),
+      name: String(body.name),
+      role: String(body.role),
       roleEn: body.roleEn || null,
       bioSv: body.bioSv || '',
       bioEn: body.bioEn || '',
@@ -28,9 +33,16 @@ export default defineEventHandler(async (event) => {
       weaknessEn: body.weaknessEn || null,
       coffeeConsumption: body.coffeeConsumption || null,
       coffeeConsumptionEn: body.coffeeConsumptionEn || null,
-      updatedAt: new Date(),
     })
-    .where(eq(bandMembers.id, body.id))
+  } catch (err) {
+    if (err instanceof ContentConflictError || err instanceof ContentBadRequestError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({ statusCode: 404, message: err.message })
+    }
+    throw err
+  }
 
   return { success: true, id: body.id, updated: true }
 })

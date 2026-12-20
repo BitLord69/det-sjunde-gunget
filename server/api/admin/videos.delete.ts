@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../db/client'
-import { videos } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import { deleteVideoWithMedia } from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -15,7 +14,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await db.delete(videos).where(eq(videos.id, body.id))
+  await deleteVideoWithMedia(db, String(body.id))
 
   return { success: true }
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Song } from '~/types'
+import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
 
 type BandIdea = {
   id: string
@@ -289,7 +290,13 @@ const drawVisualizer = () => {
 }
 
 // ----------------- UPLOAD AUDIO (RECORDED OR FILE) -----------------
-const { uploadAdminFile } = useAdminUpload()
+const { uploadAdminFile, resetUploadOperation } = useAdminUpload('admin-ideas')
+const ideaAudioGuard = createLatestSelectionGuard()
+
+onBeforeUnmount(() => {
+  ideaAudioGuard.dispose()
+  resetUploadOperation()
+})
 
 const uploadRecordedBlob = async (): Promise<string | null> => {
   if (!recordedBlob.value) return null
@@ -299,7 +306,7 @@ const uploadRecordedBlob = async (): Promise<string | null> => {
 
   isUploadingAudio.value = true
   try {
-    const url = await uploadAdminFile(file)
+    const url = await uploadAdminFile(file, { contextKey: 'admin-idea-recording' })
     return url
   } catch (err: unknown) {
     showToast(`⚠️ Uppladdning av inspelning misslyckades: ${getErrorMessage(err, 'Serverfel')}`)
@@ -311,26 +318,34 @@ const uploadRecordedBlob = async (): Promise<string | null> => {
 
 const handleFileUpload = async (event: Event) => {
   const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-  const file = input.files[0]
+  const file = input.files?.[0]
+  input.value = ''
   if (!file) return
 
   isUploadingAudio.value = true
-
-  try {
-    showToast(`⏳ Laddar upp ${file.name}...`)
-    const url = await uploadAdminFile(file)
-    ideaForm.value.audioUrl = url
-    if (!ideaForm.value.title) {
-      ideaForm.value.title = file.name.replace(/\.[^/.]+$/, '')
-    }
-    showToast('✓ Ljudfilen har laddats upp!')
-  } catch (err: unknown) {
-    showToast(`⚠️ Filuppladdning misslyckades: ${getErrorMessage(err, 'Kunde inte ladda upp filen')}`)
-  } finally {
-    isUploadingAudio.value = false
-    input.value = ''
-  }
+  await ideaAudioGuard.runLatest(
+    async () => {
+      showToast(`⏳ Laddar upp ${file.name}...`)
+      return await uploadAdminFile(file, { contextKey: 'admin-idea-file' })
+    },
+    {
+      onCommit: (url) => {
+        ideaForm.value.audioUrl = url
+        if (!ideaForm.value.title) {
+          ideaForm.value.title = file.name.replace(/\.[^/.]+$/, '')
+        }
+        showToast('✓ Ljudfilen har laddats upp!')
+      },
+      onError: (err) => {
+        showToast(`⚠️ Filuppladdning misslyckades: ${getErrorMessage(err, 'Kunde inte ladda upp filen')}`)
+      },
+      onFinally: (wasCurrent) => {
+        if (wasCurrent) {
+          isUploadingAudio.value = false
+        }
+      },
+    },
+  )
 }
 
 // ----------------- SAVE IDEA -----------------

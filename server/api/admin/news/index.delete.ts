@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../../db/client'
-import { newsPosts } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import { deleteNewsPostWithMedia } from '../../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -19,7 +18,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'News post ID is required' })
   }
 
-  await db.delete(newsPosts).where(eq(newsPosts.id, id))
+  await deleteNewsPostWithMedia(db, id)
 
   return { success: true, id }
 })

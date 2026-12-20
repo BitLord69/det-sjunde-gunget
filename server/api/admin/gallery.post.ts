@@ -1,8 +1,12 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { db } from '../../db/client'
-import { galleryItems } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import { DirectUploadValidationError } from '../../utils/directUploadPolicy'
+import {
+  ContentBadRequestError,
+  ContentConflictError,
+  ContentNotFoundError,
+  saveGalleryItemWithMedia,
+} from '../../utils/media/contentTransactions'
 import { publishToSocialMedia } from '../../utils/social'
 import { isSafeAssetOrHttpUrl } from '../../utils/url-validation'
 
@@ -14,36 +18,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Giltig mediaUrl krävs.' })
   }
 
-  const id = body.id || `gal-${nanoid(8)}`
-  const now = new Date()
-
-  if (body.id) {
-    await db
-      .update(galleryItems)
-      .set({
-        category: body.category || 'photo',
-        mediaUrl: body.mediaUrl,
-        frameStyle: body.frameStyle || 'random',
-        rotation: parseInt(body.rotation || 0),
-        captionSv: body.captionSv || null,
-        captionEn: body.captionEn || null,
-        altTextSv: body.altTextSv || 'Det 7:e Gunget bild',
-        altTextEn: body.altTextEn || 'Det 7:e Gunget photo',
-        isEpk: Boolean(body.isEpk),
-        epkTitleSv: body.epkTitleSv || null,
-        epkTitleEn: body.epkTitleEn || null,
-        epkResolution: body.epkResolution || null,
-        showOnBandPage: Boolean(body.showOnBandPage),
-        updatedAt: now,
-      })
-      .where(eq(galleryItems.id, body.id))
-  } else {
-    await db.insert(galleryItems).values({
-      id,
+  let saved: { id: string; updated: boolean; deduplicated?: boolean }
+  try {
+    saved = await saveGalleryItemWithMedia(db, {
+      expectedUpdatedAt: body.expectedUpdatedAt,
+      id: body.id ? String(body.id) : undefined,
+      uploadOperationId: typeof body.uploadOperationId === 'string' ? body.uploadOperationId : undefined,
       category: body.category || 'photo',
       mediaUrl: body.mediaUrl,
       frameStyle: body.frameStyle || 'random',
-      rotation: parseInt(body.rotation || 0),
+      rotation: parseInt(body.rotation || 0, 10) || 0,
       captionSv: body.captionSv || null,
       captionEn: body.captionEn || null,
       altTextSv: body.altTextSv || 'Det 7:e Gunget bild',
@@ -53,12 +37,21 @@ export default defineEventHandler(async (event) => {
       epkTitleEn: body.epkTitleEn || null,
       epkResolution: body.epkResolution || null,
       showOnBandPage: Boolean(body.showOnBandPage),
-      createdAt: now,
-      updatedAt: now,
     })
+  } catch (err) {
+    if (err instanceof DirectUploadValidationError) {
+      throw createError({ statusCode: err.statusCode, message: err.message, data: { code: err.code } })
+    }
+    if (err instanceof ContentConflictError || err instanceof ContentBadRequestError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({ statusCode: 404, message: err.message })
+    }
+    throw err
   }
 
-  // Cross-post to Facebook & Instagram if requested
+  // Cross-post to Facebook & Instagram strictly AFTER the DB transaction commits
   let socialResult = null
   if (body.postToSocials) {
     socialResult = await publishToSocialMedia({
@@ -72,8 +65,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
-    id: body.id || id,
-    updated: Boolean(body.id),
+    id: saved.id,
+    updated: saved.updated,
     social: socialResult,
   }
 })

@@ -7,6 +7,8 @@ import {
   SetlistValidationError,
 } from '../../utils/gigSetlist'
 import { publishToSocialMedia } from '../../utils/social'
+import { isPermanentMediaReference } from '../../utils/imageIntegrity'
+import { InvalidConcurrencyTokenError } from '../../utils/optimisticConcurrency'
 import { isSafeAssetOrHttpUrl } from '../../utils/url-validation'
 
 const ALLOWED_GIG_STATUSES = new Set(['upcoming', 'sold_out', 'free', 'cancelled', 'completed'] as const)
@@ -36,7 +38,7 @@ export default defineEventHandler(async (event) => {
   if (body.ticketUrl && typeof body.ticketUrl === 'string' && !isSafeAssetOrHttpUrl(body.ticketUrl, false)) {
     throw createError({ statusCode: 400, message: 'Ogiltig biljett-URL (måste börja med http:// eller https://).' })
   }
-  if (body.posterUrl && typeof body.posterUrl === 'string' && !isSafeAssetOrHttpUrl(body.posterUrl, true)) {
+  if (body.posterUrl && typeof body.posterUrl === 'string' && !isPermanentMediaReference(body.posterUrl)) {
     throw createError({ statusCode: 400, message: 'Ogiltig affisch-URL.' })
   }
 
@@ -66,14 +68,11 @@ export default defineEventHandler(async (event) => {
       notesEn: typeof body.notesEn === 'string' ? body.notesEn || null : null,
       posterUrl: typeof body.posterUrl === 'string' ? body.posterUrl || null : null,
       hasPosterUrl: Object.prototype.hasOwnProperty.call(body, 'posterUrl') && body.posterUrl !== undefined,
-      expectedUpdatedAt:
-        typeof body.expectedUpdatedAt === 'number' || typeof body.expectedUpdatedAt === 'string'
-          ? body.expectedUpdatedAt
-          : null,
+      expectedUpdatedAt: body.expectedUpdatedAt,
       parsedSetlist,
     })
   } catch (err: unknown) {
-    if (err instanceof SetlistValidationError || err instanceof GigConflictError) {
+    if (err instanceof SetlistValidationError || err instanceof GigConflictError || err instanceof InvalidConcurrencyTokenError) {
       throw createError({ statusCode: err.statusCode, message: err.message })
     }
     throw err

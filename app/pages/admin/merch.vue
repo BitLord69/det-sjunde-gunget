@@ -140,6 +140,7 @@ const formatSyncTimestamp = (ts?: number | null) => {
               <div class="aspect-square bg-black/40 rounded-lg overflow-hidden flex items-center justify-center p-2 mb-2">
                 <NuxtImg
                   :src="item.image"
+                  :provider="resolveNuxtImgProvider(item.image)"
                   :alt="item.typeSv"
                   class="w-full h-full object-contain group-hover:scale-105 transition-transform"
                   loading="lazy"

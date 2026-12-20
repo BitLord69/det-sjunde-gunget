@@ -70,6 +70,7 @@ useModalFocusTrap(isStatsOpen, statsDialogRef, {
         <NuxtImg
           v-if="previewSong.coverImage"
           :src="previewSong.coverImage"
+          :provider="resolveNuxtImgProvider(previewSong.coverImage)"
           :alt="previewSong.title"
           class="w-full h-full object-cover"
         />

@@ -139,3 +139,40 @@ test('4C GET handlers enforce real session checks, equal access, private caching
     process.env.MEDIA_REGISTRY_MODE = 'required'
   }
 })
+
+test('reviewed news cover allows display only and fails closed on drift', async t => {
+  const { reviewedCoverHash, reviewedCoverSize, loadReviewedCover } = await import('../../shared/utils/reviewed-cover.ts')
+  const client = createClient({ url: 'file::memory:' })
+  t.after(() => client.close())
+  const db = await setup(client)
+  const config = { ...env, DetSjundeGunget_Public_READ_WRITE_TOKEN: 'vercel_blob_rw_example123_syntheticsecret' }
+  const storeNamespace = 'example123.public.blob.vercel-storage.com'
+  const canonicalUrl = 'https://' + storeNamespace + '/cover.jpg'
+  await db.insert(schema.mediaAssets).values({
+    ...photo, id: 'cover', canonicalUrl, objectKey: 'cover.jpg', storageProvider: 'vercel-blob',
+    storeNamespace, detectedMediaType: 'image/webp', width: 1024, height: 1024,
+    sizeBytes: reviewedCoverSize, sha256: reviewedCoverHash,
+    lifecycleStatus: 'REQUIRES_REVIEW', verificationStatus: 'MISMATCH',
+  })
+  await db.insert(schema.mediaReferences).values({
+    id: 'news', entityId: 'post', entityType: 'news_post', fieldName: 'cover_image_url', mediaAssetId: 'cover',
+  })
+  const item = () => getLibraryAsset(db, 'cover', config)
+  const cover = await item()
+  assert.equal(cover.reviewSource, canonicalUrl)
+  assert.equal(cover.previewUrl, null)
+  assert.equal((await getLibraryAsset(db, 'cover', env)).reviewSource, null)
+  for (const change of ["is_protected=1", "sha256='different'", "detected_media_type='image/jpeg'", "width=1"]) {
+    await client.execute('SAVEPOINT drift')
+    await client.execute("UPDATE media_assets SET " + change + " WHERE id='cover'")
+    assert.equal((await item()).reviewSource, null)
+    await client.execute('ROLLBACK TO drift')
+    await client.execute('RELEASE drift')
+  }
+  await client.execute("UPDATE media_references SET entity_type='fan_submission' WHERE id='news'")
+  assert.equal((await item()).reviewSource, null)
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array(reviewedCoverSize), {
+    headers: { 'content-length': String(reviewedCoverSize) },
+  }))
+  await assert.rejects(loadReviewedCover(canonicalUrl, new AbortController().signal), /Unexpected image contents/)
+})

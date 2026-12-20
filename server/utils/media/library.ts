@@ -1,3 +1,4 @@
+import { reviewedCoverHash, reviewedCoverSize } from '../../../shared/utils/reviewed-cover'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { galleryItems, mediaAssets as assets } from '../../db/schema'
 import { isTrustedMediaUrl } from '../storage/index'
@@ -68,6 +69,11 @@ const kind = sql<string>`case
   else 'other' end`
 const indexed = sql`exists (select 1 from media_references r where ${linked})`
 const columns = {
+  reviewedCover: sql<number>`case when ${assets.sha256} = ${reviewedCoverHash}
+    and ${assets.detectedMediaType} = 'image/webp'
+    and exists (select 1 from media_references r where ${linked}
+      and r.entity_type = 'news_post' and r.field_name = 'cover_image_url')
+    then 1 else 0 end`.mapWith(Number),
   id: assets.id, name: displayName, type: kind, contentType: assets.contentType,
   width: assets.width, height: assets.height, sizeBytes: assets.sizeBytes,
   durationSeconds: assets.durationSeconds, createdAt: assets.createdAt,
@@ -84,17 +90,23 @@ function queryAssets(db: DrizzleExecutor) {
 }
 
 function present(row: Awaited<ReturnType<typeof queryAssets>>[number], env: NodeJS.ProcessEnv) {
-  const { canonicalUrl, storageProvider, storeNamespace, objectKey, restricted, ...item } = row
+  const { canonicalUrl, storageProvider, storeNamespace, objectKey, restricted, reviewedCover, ...item } = row
   const resolved = resolveMediaIdentity(canonicalUrl, env)
   const managed = item.classification === 'MANAGED_STORAGE' && resolved?.classification === 'MANAGED_STORAGE'
     && resolved.storageProvider === storageProvider && resolved.storeNamespace === storeNamespace
     && resolved.objectKey === objectKey && resolved.canonicalUrl === canonicalUrl
-  const canPreview = managed && !restricted && item.verificationStatus === 'VERIFIED'
-    && ['ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED'].includes(item.lifecycleStatus)
-    && !item.isProtected && /^image\/(jpeg|png|webp|gif|avif)$/.test(item.contentType)
+  const safeImage = managed && !restricted && !item.isProtected && /^image\/(jpeg|png|webp|gif|avif)$/.test(item.contentType)
     && !/[?#\\]/.test(canonicalUrl) && !objectKey.split('/').some(part => part === '..' || part === '.')
     && (storageProvider === 'local' || isTrustedMediaUrl(canonicalUrl, env))
-  return { ...item, ownershipConfirmed: managed, previewUrl: canPreview ? canonicalUrl : null }
+  const canPreview = safeImage && item.verificationStatus === 'VERIFIED'
+    && ['ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED'].includes(item.lifecycleStatus)
+  // previewUrl also authorizes replacement. Never use it for this exception.
+  const displayOnly = safeImage && reviewedCover === 1 && storageProvider === 'vercel-blob'
+    && item.verificationStatus === 'MISMATCH' && item.lifecycleStatus === 'REQUIRES_REVIEW'
+    && item.contentType === 'image/jpeg' && item.sizeBytes === reviewedCoverSize
+    && item.width === 1024 && item.height === 1024 && item.indexedReferenceCount === 1
+  return { ...item, ownershipConfirmed: managed, previewUrl: canPreview ? canonicalUrl : null,
+    reviewSource: displayOnly ? canonicalUrl : null }
 }
 
 async function ready(db: DrizzleExecutor, env: NodeJS.ProcessEnv) {

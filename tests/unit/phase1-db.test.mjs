@@ -18,7 +18,7 @@ import {
   GigConflictError,
 } from '../../server/utils/gigSetlist.ts'
 
-// Independent explicit list of all 28 authoritative application tables (TEST-FINAL-01)
+// Independent explicit list of all 30 authoritative application tables (TEST-FINAL-01 + Phase 3 Media Registry)
 const EXACT_EXPECTED_TABLES = [
   'account',
   'admin_accounts',
@@ -34,6 +34,8 @@ const EXACT_EXPECTED_TABLES = [
   'gallery_items',
   'gig_setlist_items',
   'gigs',
+  'media_assets',
+  'media_references',
   'merch_products',
   'messages',
   'news_posts',

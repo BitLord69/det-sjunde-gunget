@@ -1,8 +1,11 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { db } from '../../db/client'
-import { videos } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import {
+  ContentBadRequestError,
+  ContentConflictError,
+  ContentNotFoundError,
+  saveVideoWithMedia,
+} from '../../utils/media/contentTransactions'
 import { publishToSocialMedia } from '../../utils/social'
 import { extractYouTubeId } from '../../utils/youtubeSync'
 import { getServerErrorMessage } from '../../utils/error-message'
@@ -29,7 +32,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const now = new Date()
-  const id = body.id || `vid-${nanoid(8)}`
   const publishedAt = body.publishedAt ? new Date(body.publishedAt) : now
   const thumbnailUrl = body.thumbnailUrl || `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`
   const cleanUrl = `https://www.youtube.com/watch?v=${youtubeId}`
@@ -44,22 +46,30 @@ export default defineEventHandler(async (event) => {
     publishedAt,
     isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
     sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : 0,
-    updatedAt: now,
   }
 
-  if (body.id) {
-    // Uppdatera befintlig video
-    await db.update(videos).set(data).where(eq(videos.id, body.id))
-  } else {
-    // Skapa ny video
-    await db.insert(videos).values({
-      id,
+  let saved: { id: string; updated: boolean; updatedAt: Date }
+  try {
+    saved = await saveVideoWithMedia(db, {
+      expectedUpdatedAt: body.expectedUpdatedAt,
+      id: body.id ? String(body.id) : undefined,
       ...data,
-      createdAt: now,
     })
+  } catch (err) {
+    if (err instanceof ContentConflictError || err instanceof ContentBadRequestError) {
+      throw createError({ statusCode: err.statusCode, message: err.message })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: 'Not Found',
+        message: err.message,
+      })
+    }
+    throw err
   }
 
-  // Om användaren valt att posta till sociala medier
+  // Om användaren valt att posta till sociala medier (strictly AFTER commit)
   let socialResult = null
   if (body.postToSocials) {
     try {
@@ -78,8 +88,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
-    id,
-    video: { id, ...data },
+    id: saved.id,
+    video: { id: saved.id, ...data, updatedAt: saved.updatedAt },
     social: socialResult,
   }
 })

@@ -1,9 +1,24 @@
+import { createRequire } from 'node:module'
 import tailwindcss from '@tailwindcss/vite'
+
+function windowsLibsqlBinary() {
+  const client = createRequire(createRequire(import.meta.url).resolve('@libsql/client'))
+  return createRequire(client.resolve('libsql')).resolve('@libsql/win32-x64-msvc')
+}
 
 const SITE_URL = 'https://www.sjundegunget.se'
 
 // Nuxt configuration for Det 7:e Gunget
 export default defineNuxtConfig({
+  // libSQL loads its optional Windows binary dynamically. Trace the installed
+  // driver's own binary so standalone Windows builds can run without NODE_PATH.
+  nitro: {
+    externals: {
+      traceInclude: process.platform === 'win32' && process.arch === 'x64'
+        ? [windowsLibsqlBinary()]
+        : [],
+    },
+  },
   future: {
     compatibilityVersion: 4,
   },
@@ -86,6 +101,7 @@ export default defineNuxtConfig({
   image: {
     quality: 80,
     format: ['webp'],
+    none: {},
   },
   routeRules: {
     '/admin': { ssr: false },

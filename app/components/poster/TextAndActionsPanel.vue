@@ -16,6 +16,9 @@ defineProps<{
   copyToast: boolean
   officialPosterSavedResult: { success: boolean; message: string } | null
   storyPublishResult: { success: boolean; message: string } | null
+  posterConflictMessage?: string | null
+  hasCachedUploadedPoster?: boolean
+  isReloadingGig?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +28,8 @@ const emit = defineEmits<{
   'update:customNotes': [val: string]
   'update:includeBandMembers': [val: boolean]
   saveOfficial: []
+  reloadLatestGig: []
+  overwriteOfficialAfterConflict: []
   publishStory: []
   download: []
   copy: []
@@ -107,7 +112,41 @@ const emit = defineEmits<{
   <!-- 4. Quick Actions Panel -->
   <div class="pt-1 flex flex-col gap-2">
     <div
-      v-if="officialPosterSavedResult"
+      v-if="posterConflictMessage"
+      role="alert"
+      class="p-3.5 rounded-xl border bg-warning/15 border-warning/50 text-base-content text-xs space-y-2.5"
+    >
+      <div class="font-bold text-warning flex items-start gap-1.5">
+        <span>⚠️</span>
+        <span>{{ posterConflictMessage }}</span>
+      </div>
+      <p class="text-[11px] text-base-content/80 leading-relaxed">
+        Dina affischändringar<span v-if="hasCachedUploadedPoster"> och den uppladdade bilden</span> finns kvar. Välj hur du vill fortsätta utan att skriva över något av misstag:
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-outline btn-xs rounded-lg font-bold cursor-pointer"
+          :disabled="isReloadingGig || isSavingOfficialPoster"
+          @click="emit('reloadLatestGig')"
+        >
+          <span v-if="isReloadingGig" class="loading loading-spinner loading-xs" />
+          <span>↻ Ladda senaste spelningen</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-warning btn-xs rounded-lg font-bold text-stone-900 cursor-pointer"
+          :disabled="isReloadingGig || isSavingOfficialPoster"
+          @click="emit('overwriteOfficialAfterConflict')"
+        >
+          <span>💾 Spara min affisch ändå</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="officialPosterSavedResult && !posterConflictMessage"
+      role="status"
       class="p-3 rounded-xl border text-xs font-bold transition-all"
       :class="officialPosterSavedResult.success ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : 'bg-rose-500/10 border-rose-500/40 text-rose-400'"
     >
@@ -116,6 +155,7 @@ const emit = defineEmits<{
 
     <div
       v-if="storyPublishResult"
+      role="status"
       class="p-3 rounded-xl border text-xs font-bold transition-all"
       :class="storyPublishResult.success ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400' : 'bg-rose-500/10 border-rose-500/40 text-rose-400'"
     >

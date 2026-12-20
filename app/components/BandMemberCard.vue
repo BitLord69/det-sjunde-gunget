@@ -33,6 +33,7 @@ defineProps<Props>()
       <div class="frame-polaroid mb-6 overflow-hidden rounded">
         <NuxtImg
           :src="member.photoUrl || '/media/brand/Logotyp_mini.webp'"
+          :provider="resolveNuxtImgProvider(member.photoUrl)"
           :alt="member.name"
           class="w-full aspect-[4/5] object-cover rounded filter contrast-105"
           loading="lazy"

@@ -1,11 +1,14 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db } from '../../../db/client'
-import { newsPosts } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import { isPermanentMediaReference } from '../../../utils/imageIntegrity'
+import {
+  ContentConflictError,
+  ContentNotFoundError,
+  saveNewsPostWithMedia,
+} from '../../../utils/media/contentTransactions'
+import { InvalidConcurrencyTokenError } from '../../../utils/optimisticConcurrency'
 import { publishToSocialMedia } from '../../../utils/social'
-import { isSafeAssetOrHttpUrl } from '../../../utils/url-validation'
 
 const newsSchema = z.object({
   id: z.string().trim().max(100).optional(),
@@ -16,6 +19,7 @@ const newsSchema = z.object({
   coverImageUrl: z.string().trim().max(1000).optional().nullable(),
   isPublished: z.boolean().optional(),
   publishedAt: z.string().optional().nullable(),
+  expectedUpdatedAt: z.union([z.number(), z.string()]).optional().nullable(),
   postToSocials: z.boolean().optional(),
   hashtags: z.array(z.string().trim().max(64)).max(30).optional(),
 })
@@ -33,8 +37,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = parsed.data
-  if (body.coverImageUrl && !isSafeAssetOrHttpUrl(body.coverImageUrl, true)) {
-    throw createError({ statusCode: 400, message: 'Ogiltig bild-URL.' })
+  if (body.coverImageUrl && !isPermanentMediaReference(body.coverImageUrl)) {
+    throw createError({
+      statusCode: 400,
+      message: 'Ogiltig bild-URL. Tillfälliga förhandsvisningar kan inte sparas direkt i databasen.',
+    })
   }
 
   const now = new Date()
@@ -51,36 +58,40 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const values = {
-    titleSv: body.titleSv,
-    titleEn: body.titleEn || null,
-    bodySv: body.bodySv,
-    bodyEn: body.bodyEn || null,
-    coverImageUrl: body.coverImageUrl || null,
-    publishedAt,
-    updatedAt: now,
-  }
-
-  const isUpdate = Boolean(body.id)
-  const id = body.id || `news-${nanoid(8)}`
-
-  if (isUpdate) {
-    const existing = await db.select({ id: newsPosts.id }).from(newsPosts).where(eq(newsPosts.id, id)).limit(1)
-    if (!existing[0]) {
-      throw createError({ statusCode: 404, message: 'Nyhetsinlägget hittades inte.' })
-    }
-    await db
-      .update(newsPosts)
-      .set(values)
-      .where(eq(newsPosts.id, id))
-  } else {
-    await db.insert(newsPosts).values({
-      id,
-      ...values,
-      createdAt: now,
+  let saved: { id: string; updatedAt: Date; updated: boolean }
+  try {
+    saved = await saveNewsPostWithMedia(db, {
+      id: body.id,
+      titleSv: body.titleSv,
+      titleEn: body.titleEn || null,
+      bodySv: body.bodySv,
+      bodyEn: body.bodyEn || null,
+      coverImageUrl: body.coverImageUrl || null,
+      publishedAt,
+      expectedUpdatedAt: body.expectedUpdatedAt,
     })
+  } catch (err) {
+    if (err instanceof InvalidConcurrencyTokenError) {
+      throw createError({ statusCode: 400, message: err.message, data: { code: err.code } })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({ statusCode: 404, message: err.message })
+    }
+    if (err instanceof ContentConflictError) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: err.message,
+        data: {
+          code: err.code,
+          currentUpdatedAt: err.currentUpdatedAt,
+        },
+      })
+    }
+    throw err
   }
 
+  // Publish to social media strictly AFTER the DB transaction commits
   let socialResult = null
   const isLiveNow = Boolean(publishedAt && publishedAt.getTime() <= Date.now())
   if (body.postToSocials && isLiveNow) {
@@ -89,7 +100,7 @@ export default defineEventHandler(async (event) => {
         type: 'news',
         title: body.titleSv,
         notes: body.bodySv,
-        imageUrl: values.coverImageUrl || undefined,
+        imageUrl: body.coverImageUrl || undefined,
         hashtags: body.hashtags,
       })
     } catch (socialErr: unknown) {
@@ -102,8 +113,9 @@ export default defineEventHandler(async (event) => {
 
   return {
     success: true,
-    id,
-    updated: isUpdate,
+    id: saved.id,
+    updatedAt: saved.updatedAt.toISOString(),
+    updated: saved.updated,
     social: socialResult,
   }
 })

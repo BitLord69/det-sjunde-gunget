@@ -1,12 +1,15 @@
-import { db } from '../../../db/client'
-import { siteSettings } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
 import {
   DEFAULT_BAND_REFERENCE_REL_PATH,
   generateAiStudioImage,
   loadPublicMediaBuffer,
-  persistGeneratedStudioImage,
 } from '../../../utils/aiImageStudio'
+import {
+  ImageIntegrityError,
+  buildTemporaryPreviewDataUrl,
+  encodeVerifiedImageBuffer,
+  escapeSvgText,
+} from '../../../utils/imageIntegrity'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -40,30 +43,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Auto-save custom prompt to siteSettings if provided
-  if (customPrompt && customPrompt.trim()) {
-    try {
-      const now = new Date()
-      await db
-        .insert(siteSettings)
-        .values({
-          key: 'custom_cover_prompt',
-          value: customPrompt.trim(),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: siteSettings.key,
-          set: {
-            value: customPrompt.trim(),
-            updatedAt: now,
-          },
-        })
-    } catch {
-      // Ignore settings save error
-    }
-  }
-
   let imageBuffer: Buffer | null
   let usedEngine: string
   let chosenStyle = stylePreset || 'auto'
@@ -91,10 +70,16 @@ export default defineEventHandler(async (event) => {
       imageBuffer = await loadPublicMediaBuffer(event, chosenPhoto)
       usedEngine = 'vinyl'
     } catch (photoErr) {
+      if (photoErr instanceof ImageIntegrityError) {
+        throw createError({
+          statusCode: photoErr.statusCode,
+          message: photoErr.message,
+        })
+      }
       console.error('[GenerateCover] Failed to read band photo:', photoErr)
       throw createError({
         statusCode: 400,
-        message: 'Kunde inte läsa det valda fotot. Kontrollera att filen finns eller prova att ladda upp på nytt.',
+        message: 'Kunde inte läsa det valda fotot. Kontrollera att filen finns eller prova att välja en annan bild.',
       })
     }
   } else {
@@ -148,17 +133,17 @@ The only 4 band members on stage:
   }
 
   // ----------------------------------------------------
-  // 3. Dynamic & Varied Vintage Sleeve Typography Compositing
+  // 3. Dynamic & Varied Vintage Sleeve Typography Compositing (Preview Only — ZERO permanent persistence)
   // ----------------------------------------------------
-  try {
-    const sharp = (await import('sharp')).default
-    const width = 800
-    const height = 800
+  const width = 800
+  const height = 800
+  let encodedPreview
 
+  try {
     if (source === 'photo' || textRenderer === 'theme') {
       const cleanBand = 'DET 7:e GUNGET'
       const rawTitle = (title || 'Det 7:e Gunget').toUpperCase()
-      const cleanTitle = rawTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      const cleanTitle = escapeSvgText(rawTitle)
 
       // Formulate subtitle
       let cleanSubtitle = (subtitle || '').trim()
@@ -171,10 +156,10 @@ The only 4 band members on stage:
           cleanSubtitle = 'SKANDINAVISK BLUESROCK'
         }
       }
-      cleanSubtitle = cleanSubtitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      cleanSubtitle = escapeSvgText(cleanSubtitle)
 
       // Formulate catalog number
-      const catNum = (catalogNumber || `D7G-${String(titleHash % 89 + 10).padStart(2, '0')}`).toUpperCase()
+      const catNum = escapeSvgText((catalogNumber || `D7G-${String(titleHash % 89 + 10).padStart(2, '0')}`).toUpperCase())
 
       // Formulate badge string
       let badgeLabel = '45 RPM'
@@ -567,47 +552,64 @@ The only 4 band members on stage:
       </svg>
       `
 
-      // Photo Filters & Resizing with Sharp
-      let sharpChain = sharp(imageBuffer).resize(width, height, { fit: 'cover', position: 'center' })
-
-      if (photoFilter === 'bw') {
-        sharpChain = sharpChain.grayscale().modulate({ brightness: 0.98 })
-      } else if (photoFilter === 'vintage_warm') {
-        sharpChain = sharpChain.modulate({ brightness: 0.96, saturation: 1.22, hue: -4 })
-      } else if (photoFilter === 'punchy') {
-        sharpChain = sharpChain.modulate({ brightness: 1.02, saturation: 1.35 })
-      } else {
-        // Natural
-        sharpChain = sharpChain.modulate({ brightness: 0.98, saturation: 1.05 })
-      }
-
-      imageBuffer = await sharpChain
-        .composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }])
-        .jpeg({ quality: 94 })
-        .toBuffer()
+      // Photo Filters, EXIF auto-orientation, transparency flatten, SVG composite & verified JPEG output
+      encodedPreview = await encodeVerifiedImageBuffer(imageBuffer, {
+        targetFormat: 'jpeg',
+        width,
+        height,
+        fit: 'cover',
+        quality: 92,
+        transform: (pipeline) => {
+          let sharpChain = pipeline
+          if (photoFilter === 'bw') {
+            sharpChain = sharpChain.grayscale().modulate({ brightness: 0.98 })
+          } else if (photoFilter === 'vintage_warm') {
+            sharpChain = sharpChain.modulate({ brightness: 0.96, saturation: 1.22, hue: -4 })
+          } else if (photoFilter === 'punchy') {
+            sharpChain = sharpChain.modulate({ brightness: 1.02, saturation: 1.35 })
+          } else {
+            sharpChain = sharpChain.modulate({ brightness: 0.98, saturation: 1.05 })
+          }
+          return sharpChain.composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }])
+        },
+      })
     } else {
-      // Pure native AI text: Just format cleanly to 800x800 without SVG overlay
-      imageBuffer = await sharp(imageBuffer)
-        .resize(width, height, { fit: 'cover', position: 'center' })
-        .jpeg({ quality: 94 })
-        .toBuffer()
+      // Pure native AI text: Format cleanly to 800x800 verified JPEG without SVG overlay
+      encodedPreview = await encodeVerifiedImageBuffer(imageBuffer, {
+        targetFormat: 'jpeg',
+        width,
+        height,
+        fit: 'cover',
+        quality: 92,
+      })
     }
   } catch (compErr) {
-    console.warn('[GenerateCover] Sharp compositing warning:', compErr)
+    if (compErr instanceof ImageIntegrityError) {
+      throw createError({
+        statusCode: compErr.statusCode,
+        message: compErr.message,
+      })
+    }
+    console.error('[GenerateCover] Image compositing failed:', compErr)
+    throw createError({
+      statusCode: 500,
+      message: 'Förhandsvisningen kunde inte skapas. Försök igen.',
+    })
   }
 
-  const publicUrl = await persistGeneratedStudioImage({
-    imageBuffer,
-    folder: 'records',
-    filePrefix: 'cover',
-    slugSource: title || 'omslag',
-    maxSlugLength: 30,
-  })
+  const previewDataUrl = buildTemporaryPreviewDataUrl(encodedPreview)
 
   return {
     success: true,
-    url: publicUrl,
-    coverUrl: publicUrl,
+    temporary: true,
+    previewDataUrl,
+    url: previewDataUrl,
+    coverUrl: previewDataUrl,
+    contentType: encodedPreview.contentType,
+    extension: encodedPreview.extension,
+    width: encodedPreview.width,
+    height: encodedPreview.height,
+    sizeBytes: encodedPreview.sizeBytes,
     engine: usedEngine,
     styleName: chosenStyle,
     layout: chosenLayout,

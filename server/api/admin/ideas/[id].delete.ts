@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../../db/client'
-import { voiceMemos } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import { deleteVoiceMemoWithMedia } from '../../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -11,7 +10,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    await db.delete(voiceMemos).where(eq(voiceMemos.id, id))
+    await deleteVoiceMemoWithMedia(db, id)
 
     return {
       success: true,

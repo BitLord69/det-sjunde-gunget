@@ -25,6 +25,8 @@ const { translateField, isFieldTranslating } = useTranslation()
 
 // ---------------- GIGS CRUD ----------------
 const editingGig = ref<string | null>(null)
+const editingGigExpectedUpdatedAt = ref<string | null>(null)
+const gigConflictMessage = ref<string | null>(null)
 const gigForm = reactive({
   id: '',
   venue: '',
@@ -100,6 +102,8 @@ const openAddGig = () => {
     const ok = confirm('⚠️ Du har osparade ändringar i gigformuläret.\n\nVill du avbryta och skapa ett nytt gig istället?')
     if (!ok) return
   }
+  editingGigExpectedUpdatedAt.value = null
+  gigConflictMessage.value = null
   gigForm.id = ''
   gigForm.venue = ''
   gigForm.city = 'Ängelholm'
@@ -126,6 +130,8 @@ const openEditGig = (gig: Gig) => {
     const ok = confirm('⚠️ Du har osparade ändringar i gigformuläret.\n\nVill du avbryta och redigera detta gig istället?')
     if (!ok) return
   }
+  editingGigExpectedUpdatedAt.value = gig.updatedAt ? new Date(gig.updatedAt).toISOString() : null
+  gigConflictMessage.value = null
   const d = new Date(gig.date)
   gigForm.id = gig.id
   gigForm.venue = gig.venue
@@ -172,12 +178,25 @@ const gigSocialPreview = computed(() => {
 
 const isSavingGig = ref(false)
 
+const reloadConflictedGig = async () => {
+  const currentId = gigForm.id
+  await refreshGigs()
+  const latest = (gigsData.value?.all || []).find((g: Gig) => g.id === currentId)
+  if (latest) {
+    gigConflictMessage.value = null
+    openEditGig(latest)
+    showToast('✓ Senaste versionen av spelningen har laddats in.')
+  }
+}
+
 const saveGig = async () => {
+  if (isSavingGig.value) return
   if (!gigForm.venue || !gigForm.city || !gigForm.date) {
     showToast('⚠️ Vänligen fyll i spelplats, stad och datum!')
     return
   }
 
+  gigConflictMessage.value = null
   isSavingGig.value = true
   try {
     // Robust tidsvalidering som hanterar punkter, kolon och mellanslag
@@ -201,6 +220,7 @@ const saveGig = async () => {
       method: 'POST',
       body: {
         id: gigForm.id || undefined,
+        expectedUpdatedAt: gigForm.id ? editingGigExpectedUpdatedAt.value : undefined,
         venue: gigForm.venue.trim(),
         city: gigForm.city.trim(),
         date: targetDate.toISOString(),
@@ -227,8 +247,13 @@ const saveGig = async () => {
     }
   } catch (err: unknown) {
     console.error('Error saving gig:', err)
-    const msg = err instanceof Error ? err.message : 'Kunde inte spara gig'
-    showToast(`⚠️ Fel vid sparande: ${msg}`)
+    const errObj = err as { statusCode?: number; status?: number; data?: { statusCode?: number; message?: string }; message?: string }
+    const statusCode = errObj?.statusCode || errObj?.status || errObj?.data?.statusCode
+    const msg = errObj?.data?.message || errObj?.message || 'Kunde inte spara gig'
+    if (statusCode === 409) {
+      gigConflictMessage.value = msg
+    }
+    showToast(`⚠️ ${msg}`)
   } finally {
     isSavingGig.value = false
   }
@@ -256,9 +281,23 @@ const openPosterModal = (gig: Gig) => {
   posterModalOpen.value = true
 }
 
-const onPosterSaved = async (_gigId: string, _posterUrl: string) => {
+const onPosterSaved = async (gigId: string, posterUrl: string, updatedAt?: string) => {
   await refreshGigs()
+  if (selectedPosterGig.value && selectedPosterGig.value.id === gigId) {
+    const fresh = (gigsData.value?.all || []).find((g) => g.id === gigId)
+    selectedPosterGig.value = fresh || {
+      ...selectedPosterGig.value,
+      posterUrl,
+      ...(updatedAt ? { updatedAt: new Date(updatedAt) } : {}),
+    }
+  }
   showToast('✓ Officiell affisch har sparats för giget!')
+}
+
+const onReloadPosterGig = (fresh: Gig) => {
+  if (selectedPosterGig.value?.id === fresh.id) {
+    selectedPosterGig.value = fresh
+  }
 }
 
 const deleteGig = async (id: string) => {
@@ -372,6 +411,17 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
           <span v-if="isGigDirty" class="badge badge-warning badge-sm font-bold animate-pulse">
             ⚠️ Osparade ändringar
           </span>
+        </div>
+
+        <div
+          v-if="gigConflictMessage"
+          role="alert"
+          class="p-3 rounded-xl bg-warning/15 border border-warning/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+        >
+          <span class="font-semibold">⚠️ {{ gigConflictMessage }}</span>
+          <button type="button" class="btn btn-xs btn-warning font-bold cursor-pointer shrink-0" @click="reloadConflictedGig">
+            ↻ Ladda senaste versionen
+          </button>
         </div>
 
         <div class="grid sm:grid-cols-2 gap-4 text-sm">
@@ -831,6 +881,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
       v-model="posterModalOpen"
       :gig="selectedPosterGig"
       @poster-saved="onPosterSaved"
+      @reload-gig="onReloadPosterGig"
     />
   </div>
 </template>

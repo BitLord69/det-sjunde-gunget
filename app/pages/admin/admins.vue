@@ -201,7 +201,7 @@ const deleteAdminUser = async (admin: AdminAccountItem) => {
             <div class="flex items-center gap-2.5">
               <div class="avatar placeholder">
                 <div class="w-8 h-8 rounded-full bg-primary text-primary-content text-xs font-bold overflow-hidden shadow">
-                  <NuxtImg v-if="admin.avatarUrl" :src="admin.avatarUrl" :alt="admin.name" class="w-full h-full object-cover" />
+                  <NuxtImg v-if="admin.avatarUrl" :src="admin.avatarUrl" :provider="resolveNuxtImgProvider(admin.avatarUrl)" :alt="admin.name" class="w-full h-full object-cover" />
                   <span v-else>{{ admin.name.charAt(0) }}</span>
                 </div>
               </div>
@@ -251,7 +251,7 @@ const deleteAdminUser = async (admin: AdminAccountItem) => {
               <td class="flex items-center gap-3 py-3">
                 <div class="avatar placeholder">
                   <div class="w-8 h-8 rounded-full bg-primary text-primary-content text-xs font-bold overflow-hidden shadow">
-                    <NuxtImg v-if="admin.avatarUrl" :src="admin.avatarUrl" :alt="admin.name" class="w-full h-full object-cover" />
+                    <NuxtImg v-if="admin.avatarUrl" :src="admin.avatarUrl" :provider="resolveNuxtImgProvider(admin.avatarUrl)" :alt="admin.name" class="w-full h-full object-cover" />
                     <span v-else>{{ admin.name.charAt(0) }}</span>
                   </div>
                 </div>

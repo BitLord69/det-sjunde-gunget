@@ -1,8 +1,14 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import type { db as defaultDb } from '../db/client'
 import { gigs, gigSetlistItems, songs } from '../db/schema'
+import { buildGigMediaSlots } from './media/references'
+import { syncMediaSlotsIfReady, type ClockFn, type DrizzleExecutor } from './media/registry'
+import {
+  computeNextUpdatedAt,
+  parseExpectedUpdatedAtStrict,
+} from './optimisticConcurrency'
 
 const MAX_SETLIST_ITEMS = 300
 const MAX_TITLE_LENGTH = 200
@@ -153,16 +159,27 @@ export interface SaveGigInput {
   notesEn?: string | null
   posterUrl?: string | null
   hasPosterUrl?: boolean
-  expectedUpdatedAt?: number | string | null
+  expectedUpdatedAt?: unknown
   parsedSetlist: ParsedSetlistResult
+}
+
+export interface SaveGigOptions {
+  clock?: ClockFn
+  env?: NodeJS.ProcessEnv
+  afterParentWrite?: (tx: DrizzleExecutor) => Promise<void>
 }
 
 export async function saveGigWithSetlist(
   dbInstance: typeof defaultDb,
   input: SaveGigInput,
+  options: SaveGigOptions = {},
 ): Promise<{ id: string; updatedAt: Date }> {
+  const clock = options.clock ?? (() => new Date())
+  const env = options.env ?? process.env
   const id = input.id || `gig-${nanoid(8)}`
-  const now = new Date()
+  const now = clock()
+
+  let savedUpdatedAt = now
 
   await dbInstance.transaction(async (tx) => {
     if (input.id) {
@@ -177,18 +194,7 @@ export async function saveGigWithSetlist(
         throw new SetlistValidationError('Spelningen kunde inte hittas.')
       }
 
-      if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== null) {
-        const expectedMs =
-          typeof input.expectedUpdatedAt === 'number'
-            ? input.expectedUpdatedAt
-            : new Date(input.expectedUpdatedAt).getTime()
-        const currentMs = existing.updatedAt instanceof Date ? existing.updatedAt.getTime() : Number(existing.updatedAt)
-        if (!Number.isNaN(expectedMs) && currentMs !== expectedMs) {
-          throw new GigConflictError(
-            'Spelningen har ändrats av en annan administratör sedan du öppnade den. Ladda om sidan och försök igen.',
-          )
-        }
-      }
+      savedUpdatedAt = computeNextUpdatedAt(existing.updatedAt, clock().getTime())
 
       const updateValues: Partial<typeof gigs.$inferInsert> = {
         venue: input.venue,
@@ -198,7 +204,7 @@ export async function saveGigWithSetlist(
         status: input.status || 'upcoming',
         notesSv: input.notesSv || null,
         notesEn: input.notesEn || null,
-        updatedAt: now,
+        updatedAt: savedUpdatedAt,
       }
       if (input.hasPosterUrl) {
         updateValues.posterUrl = input.posterUrl || null
@@ -207,7 +213,29 @@ export async function saveGigWithSetlist(
         updateValues.setlist = input.parsedSetlist.setlistJson
       }
 
-      await tx.update(gigs).set(updateValues).where(eq(gigs.id, input.id))
+      const parsedExpected = parseExpectedUpdatedAtStrict(input.expectedUpdatedAt)
+      if (parsedExpected.mode === 'expected') {
+        const updatedRows = await tx
+          .update(gigs)
+          .set(updateValues)
+          .where(and(eq(gigs.id, input.id), eq(gigs.updatedAt, parsedExpected.date)))
+          .returning({ id: gigs.id })
+
+        if (updatedRows.length === 0) {
+          throw new GigConflictError(
+            'En annan administratör har uppdaterat spelningen. Dina ändringar finns kvar.',
+          )
+        }
+      } else {
+        const updatedRows = await tx
+          .update(gigs)
+          .set(updateValues)
+          .where(eq(gigs.id, input.id))
+          .returning({ id: gigs.id })
+        if (updatedRows.length === 0) {
+          throw new SetlistValidationError('Spelningen kunde inte hittas.')
+        }
+      }
     } else {
       await tx.insert(gigs).values({
         id,
@@ -220,8 +248,8 @@ export async function saveGigWithSetlist(
         notesEn: input.notesEn || null,
         posterUrl: input.posterUrl || null,
         setlist: input.parsedSetlist.mode === 'replace' ? input.parsedSetlist.setlistJson : null,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: savedUpdatedAt,
+        updatedAt: savedUpdatedAt,
       })
     }
 
@@ -262,7 +290,25 @@ export async function saveGigWithSetlist(
         await tx.insert(gigSetlistItems).values(rowsToInsert)
       }
     }
+
+    if (options.afterParentWrite) {
+      await options.afterParentWrite(tx)
+    }
+
+    const gigSlots = buildGigMediaSlots(
+      {
+        id,
+        posterUrl: input.posterUrl || null,
+        notesSv: input.notesSv || null,
+        notesEn: input.notesEn || null,
+      },
+      {
+        includePoster: Boolean(input.hasPosterUrl || !input.id),
+        includeNotes: true,
+      },
+    )
+    await syncMediaSlotsIfReady(tx, gigSlots, clock, env)
   })
 
-  return { id, updatedAt: now }
+  return { id, updatedAt: savedUpdatedAt }
 }

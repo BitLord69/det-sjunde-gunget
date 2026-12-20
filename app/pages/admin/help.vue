@@ -26,6 +26,7 @@ const tocItems: TocItem[] = [
   { id: 'sec-admin-setlist', label: 'Setlist', sub: true },
   { id: 'sec-admin-ideas', label: 'Idébank', sub: true },
   { id: 'sec-admin-gallery', label: 'Galleri & EPK', sub: true },
+  { id: 'sec-admin-media', label: 'Mediebibliotek', sub: true },
   { id: 'sec-admin-fancentral', label: 'Fan Central', sub: true },
   { id: 'sec-admin-analytics', label: 'Statistik & Radar', sub: true },
   { id: 'sec-admin-settings', label: 'Inställningar & Notiser', sub: true },

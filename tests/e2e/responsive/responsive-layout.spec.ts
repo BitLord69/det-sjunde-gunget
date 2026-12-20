@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openFixtureJukebox } from '../helpers/audio-fixtures'
 import {
   FAST_VIEWPORTS,
   MANDATORY_VIEWPORTS,
@@ -206,22 +207,17 @@ test.describe('MOB-03, EPK-01, BOOK-01 & MUSIC-02: Godkända mobilförbättringa
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/music', { waitUntil: 'load' })
+    await openFixtureJukebox(page)
     await dismissCookieBannerNecessaryOnly(page)
     await assertNoDocumentOverflow(page, 'MUSIC-02 mobile /music')
 
     const quickSelect = page.locator('main select').first()
     await assertControlNotClipped(quickSelect, 'MUSIC-02 mobile quick track select')
 
-    const optionCount = await quickSelect.locator('option').count()
-    if (optionCount > 1) {
-      const secondVal = await quickSelect.locator('option').nth(1).getAttribute('value')
-      if (secondVal) {
-        await quickSelect.selectOption(secondVal)
-        await page.waitForTimeout(200)
-        await expect(quickSelect).toHaveValue(secondVal)
-      }
-    }
+    await expect(quickSelect.locator('option')).toHaveCount(4)
+    await quickSelect.selectOption('fixture-second')
+    await expect(quickSelect).toHaveValue('fixture-second')
+    await expect(page.getByTestId('jukebox-cabinet')).toHaveAttribute('data-song-id', 'fixture-second')
 
     const allLink = page.locator('a[href="#title-strips"]').first()
     await assertControlNotClipped(allLink, 'MUSIC-02 jump to title-strips')

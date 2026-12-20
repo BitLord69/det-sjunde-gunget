@@ -105,10 +105,10 @@
           <ol class="list-decimal list-inside text-xs sm:text-sm text-base-content/90 space-y-1.5 pl-2">
             <li>Gå till <NuxtLink to="/admin/songs" class="text-primary font-bold underline">Låtar (/admin/songs)</NuxtLink> och klicka på <strong>Redigera</strong> på låten, eller skapa en ny.</li>
             <li>Klicka på knappen <strong>🎨 Cover Studio</strong>.</li>
-            <li><strong>Välj bildkälla:</strong> Välj ur bandets officiella photoshoot (7 foton), bläddra i sajtens galleri, ladda upp ett eget foto eller skapa ett motiv med AI.</li>
+            <li><strong>Välj bildkälla:</strong> Välj ur bandets officiella photoshoot (7 foton), bläddra i sajtens galleri, välj ett eget lokalt foto eller skapa ett motiv med AI (inget laddas upp permanent under förhandsvisningen).</li>
             <li><strong>Blixtsnabb förhandsgranskning:</strong> Omslaget renderas i realtid direkt i webbläsaren med äkta 70-talstypografi, färgpaletter och vinylringseffekt.</li>
             <li><strong>Slumpa & Anpassa:</strong> Klicka på <strong>🎲 Slumpa stil</strong> för att testa olika färg- och typsnittskombinationer, eller <strong>🎲 Slumpa</strong> för ett unikt katalognummer. Klicka på förhandsvisningsbilden för att granska detaljerna i fullskärm.</li>
-            <li>Klicka på <strong>✓ Använd omslag</strong> – omslaget optimeras, laddas upp till molnet och tilldelas låten automatiskt!</li>
+            <li>Klicka på <strong>✓ Använd omslag</strong> – omslaget läggs som förhandsvisning i låtformuläret och laddas upp till molnet först när du klickar på <strong>Spara låt</strong>!</li>
           </ol>
         </div>
 
@@ -159,6 +159,8 @@
           <li><strong>Automatisk CI & Git Pre-commit Spärr (Regressionsskydd):</strong> En Git pre-commit-hook (<code class="text-secondary font-mono text-xs">.githooks/pre-commit</code>) och GitHub Actions CI-pipeline (<code class="text-secondary font-mono text-xs">.github/workflows/ci.yml</code>) körs automatiskt vid varje commit och pull request. Om någon sparfunktion någonsin skulle sluta fungera avbryts åtgärden omedelbart för att förhindra att trasig kod når produktion.</li>
           <li><strong>Realtidsuppdateringar i Admin & Cache-skydd:</strong> Samtliga administrationssidor använder dubbelspärr mot webbläsarcachning (<code class="text-secondary font-mono text-xs">Cache-Control: no-store, no-cache</code>) så att sparade ändringar på bandmedlemmar, gig, låtar och setlists alltid syns omedelbart och består vid omladdning.</li>
           <li><strong>Hosting & Lagring (Vercel Blob Client Uploads):</strong> Sidan driftas på Vercels globala servrar med automatisk SSL-kryptering (HTTPS). Ljudfiler och stora mediefiler upp till 50 MB laddas upp direkt från webbläsaren till Vercel Blob via säkrade engångstoken, vilket kringgår Vercels serverless-gräns på 4.5 MB och ger blixtsnabb uppladdning med realtidsprocent och tydliga felmeddelanden på svenska.</li>
+          <li><strong>Bildanvändning:</strong> Ett enda bildfält i galleriet kan visa samma foto även på bandsidan och i presskitet. Antalet registrerade bildfält säger därför inte hur många sidor som visar bilden. En nolla i registret betyder inte säkert att bilden är oanvänd.</li>
+          <li><strong>Trygg återhämtning vid uppladdning & affischkonflikter:</strong> Om nätet strular, låt fönstret vara öppet och försök igen med samma fil. Vid massuppladdning kan en bild redan vara uppladdad fast den inte syns i galleriet än. Försök igen i samma kö så återanvänds bilden. Om spelningen har ändrats medan du gjort affischen har du kvar ditt utkast. Läs in senaste spelningen och kontrollera uppgifterna, eller välj att spara din affisch ändå. Att spara affischen och att publicera en Story är två separata åtgärder.</li>
           <li><strong>Nyhetsbrev & E-post:</strong> Formulär på sajten skickar bekräftelser och sparar prenumeranter via Brevo.</li>
           <li><strong>Ingen kod i vardagen:</strong> Allt innehåll uppdateras via detta administrationsgränssnitt!</li>
         </ul>

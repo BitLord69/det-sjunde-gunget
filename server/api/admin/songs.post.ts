@@ -1,79 +1,99 @@
-import { eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { db } from '../../db/client'
-import { songs } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
+import { isPermanentMediaReference } from '../../utils/imageIntegrity'
+import {
+  ContentConflictError,
+  ContentNotFoundError,
+  saveSongWithMedia,
+} from '../../utils/media/contentTransactions'
+import { InvalidConcurrencyTokenError } from '../../utils/optimisticConcurrency'
 import { publishToSocialMedia } from '../../utils/social'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
   const body = await readBody(event)
 
+  if (!body || typeof body !== 'object') {
+    throw createError({ statusCode: 400, message: 'Ogiltig förfrågan.' })
+  }
+
   if (!body.title || (!body.embedUrl && !body.audioUrl)) {
     throw createError({ statusCode: 400, message: 'Låttitel samt antingen en ljudfil eller en extern länk krävs.' })
   }
 
-  const id = body.id || `song-${nanoid(8)}`
-  const now = new Date()
-  const embedUrl = body.embedUrl || body.audioUrl || '#'
-  const embedProvider = body.embedProvider || (body.audioUrl ? 'fil' : 'spotify')
+  if (body.coverImage && !isPermanentMediaReference(String(body.coverImage))) {
+    throw createError({
+      statusCode: 400,
+      message: 'Ogiltig omslagsbild-URL. Tillfälliga förhandsvisningar kan inte sparas direkt i databasen.',
+    })
+  }
 
-  if (body.id) {
-    await db
-      .update(songs)
-      .set({
-        title: body.title,
-        isOriginal: Boolean(body.isOriginal),
-        originalArtist: body.originalArtist || null,
-        lyricsBy: typeof body.lyricsBy === 'string' && body.lyricsBy.trim() ? body.lyricsBy.trim() : null,
-        musicBy: typeof body.musicBy === 'string' && body.musicBy.trim() ? body.musicBy.trim() : null,
-        embedProvider,
-        embedUrl,
-        audioUrl: body.audioUrl || null,
-        coverImage: body.coverImage || null,
-        duration: body.duration ? parseInt(body.duration, 10) : null,
-        lyrics: body.lyrics || null,
-        lyricsEn: body.lyricsEn || null,
-        chords: body.chords || null,
-        updatedAt: now,
-      })
-      .where(eq(songs.id, body.id))
-  } else {
-    await db.insert(songs).values({
-      id,
-      title: body.title,
+  if (body.audioUrl && !isPermanentMediaReference(String(body.audioUrl))) {
+    throw createError({
+      statusCode: 400,
+      message: 'Ogiltig ljudfils-URL.',
+    })
+  }
+
+  const embedUrl = body.embedUrl || body.audioUrl || '#'
+  const embedProvider = (body.embedProvider || 'spotify') as 'spotify' | 'bandcamp' | 'youtube'
+
+  let saved: { id: string; updatedAt: Date; updated: boolean }
+  try {
+    saved = await saveSongWithMedia(db, {
+      id: body.id ? String(body.id) : undefined,
+      title: String(body.title),
       isOriginal: Boolean(body.isOriginal),
       originalArtist: body.originalArtist || null,
       lyricsBy: typeof body.lyricsBy === 'string' && body.lyricsBy.trim() ? body.lyricsBy.trim() : null,
       musicBy: typeof body.musicBy === 'string' && body.musicBy.trim() ? body.musicBy.trim() : null,
-      embedProvider: body.embedProvider || 'spotify',
-      embedUrl: body.embedUrl,
+      embedProvider,
+      embedUrl: String(embedUrl),
       audioUrl: body.audioUrl || null,
       coverImage: body.coverImage || null,
       duration: body.duration ? parseInt(body.duration, 10) : null,
       lyrics: body.lyrics || null,
       lyricsEn: body.lyricsEn || null,
       chords: body.chords || null,
-      createdAt: now,
-      updatedAt: now,
+      expectedUpdatedAt: body.expectedUpdatedAt,
     })
+  } catch (err) {
+    if (err instanceof InvalidConcurrencyTokenError) {
+      throw createError({ statusCode: 400, message: err.message, data: { code: err.code } })
+    }
+    if (err instanceof ContentNotFoundError) {
+      throw createError({ statusCode: 404, message: err.message })
+    }
+    if (err instanceof ContentConflictError) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: err.message,
+        data: {
+          code: err.code,
+          currentUpdatedAt: err.currentUpdatedAt,
+        },
+      })
+    }
+    throw err
   }
 
-  // Cross-post to Facebook & Instagram if requested
+  // Cross-post to Facebook & Instagram strictly AFTER the DB transaction commits
   let socialResult = null
   if (body.postToSocials) {
     socialResult = await publishToSocialMedia({
       type: 'song',
       title: body.title,
       subtitle: body.isOriginal ? 'Original' : `Cover av ${body.originalArtist || ''}`,
-      embedUrl: body.embedUrl,
+      embedUrl,
       hashtags: body.hashtags,
     })
   }
 
   return {
     success: true,
-    id,
+    id: saved.id,
+    updatedAt: saved.updatedAt.toISOString(),
     saved: true,
     social: socialResult,
   }

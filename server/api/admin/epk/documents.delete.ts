@@ -1,7 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { db } from '../../../db/client'
-import { epkDocuments } from '../../../db/schema'
 import { requireAdminAuth } from '../../../utils/auth'
+import { deleteEpkDocumentWithMedia } from '../../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -14,6 +13,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  await db.delete(epkDocuments).where(eq(epkDocuments.id, body.id))
+  await deleteEpkDocumentWithMedia(db, String(body.id))
   return { success: true }
 })

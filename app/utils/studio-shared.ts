@@ -28,16 +28,19 @@ export function loadCrossOriginImage(
   src: string,
   cache?: Map<string, HTMLImageElement>,
 ): Promise<HTMLImageElement> {
-  if (cache?.has(src)) {
+  const isEphemeral = src.startsWith('data:') || src.startsWith('blob:')
+  if (!isEphemeral && cache?.has(src)) {
     return Promise.resolve(cache.get(src)!)
   }
   return new Promise((resolve, reject) => {
     const img = new Image()
-    if (!src.startsWith('data:')) {
+    if (!isEphemeral) {
       img.crossOrigin = 'anonymous'
     }
     img.onload = () => {
-      cache?.set(src, img)
+      if (!isEphemeral) {
+        cache?.set(src, img)
+      }
       resolve(img)
     }
     img.onerror = (e) => reject(new Error(`Kunde inte ladda bild från ${src}: ${e}`))

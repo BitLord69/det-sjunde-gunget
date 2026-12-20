@@ -35,7 +35,7 @@ Evaluate affected public routes and flows through all three Det 7:e Gunget perso
 - Track discovery, direct audio playback, embedded media, and synced/readable lyrics.
 - **Primary-vs-fallback playback verification:** Verify that the selected recording actually plays via `Direct Track` (`audioSourceType = 'file'`) with real `currentTime` advancement — never accept synthesised `Blues Preview Groove` fallback as proof that the original MP3 played.
 - Playback controls (play/pause, resume after pause, seek, volume/mute, repeat, track completion), vinyl effects, rapid track switching, and broken-resource recovery.
-- Separate deterministic local audio tests (`pnpm test:journeys`) from read-only external media integration checks (`pnpm test:media:external`).
+- Separate local journey evidence from external media checks. `pnpm test:media:external` contacts external resources and can write local test artefacts. It requires appropriate authorisation and isolation.
 - Accurate external music destinations (actual `href` vs displayed provider label — never label a direct audio file as Spotify/YouTube).
 - Photo gallery (`/gallery`), videos (`/videos`), Fan Central corkboard (`/fancentral`), and merchandise discovery.
 
@@ -60,4 +60,4 @@ See [docs/frontend-quality.md](../../../docs/frontend-quality.md) and [AGENTS.md
 - `pnpm test:journeys` (first-time visitor, music fan, event organiser journeys)
 - `pnpm test:frontend` (`responsive` + `a11y` + `journeys` on Chromium only)
 - `pnpm test:visual` (requires approved PNG baselines in `tests/e2e/visual/`; never auto-regenerate broken baselines)
-- Always run local E2E against an isolated local SQLite database (`TURSO_DATABASE_URL=file:local.db`) with `E2E_SKIP_EMAIL=1` and `E2E_SKIP_DISCORD=1`.
+- In read-only mode inspect existing evidence only. Before authorised execution follow AGENTS.md §§3 and 5, including disposable targets and server identity checks. Test rapid changes and delayed responses where relevant.

@@ -101,6 +101,7 @@ const resolvedRotation = computed(() => {
 
     <NuxtImg
       :src="mediaUrl"
+      :provider="resolveNuxtImgProvider(mediaUrl)"
       :alt="locale === 'en' && altTextEn ? altTextEn : (altTextSv || captionSv || 'Foto')"
       sizes="xs:100vw sm:50vw lg:420px"
       :class="['w-full object-cover rounded', aspectRatio]"

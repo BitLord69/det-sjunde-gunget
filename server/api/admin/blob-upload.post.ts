@@ -1,80 +1,63 @@
-import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
+import { db } from '../../db/client'
 import { requireAdminAuth } from '../../utils/auth'
-import { getBlobToken } from '../../utils/blob'
-
-const ALLOWED_BLOB_CONTENT_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/wav',
-  'audio/x-wav',
-  'audio/wave',
-  'audio/ogg',
-  'audio/mp4',
-  'audio/x-m4a',
-  'audio/aac',
-  'audio/flac',
-  'audio/webm',
-  'audio/opus',
-  'video/mp4',
-  'video/quicktime',
-  'video/webm',
-  'application/pdf',
-]
+import { BlobUploadHandlerError, processVercelBlobUploadRequest } from '../../utils/blobUploadHandler'
+import { DirectUploadValidationError } from '../../utils/directUploadPolicy'
 
 export default defineEventHandler(async (event) => {
-  await requireAdminAuth(event)
-
-  const token = getBlobToken()
-  if (!token) {
-    throw createError({
-      statusCode: 501,
-      statusMessage: 'Blob Storage Not Configured',
-      message: 'Vercel Blob Storage är inte konfigurerat (BLOB_READ_WRITE_TOKEN saknas).',
-    })
-  }
-
-  let body: HandleUploadBody
+  let body: unknown
   try {
-    body = (await readBody(event)) as HandleUploadBody
-  } catch (parseError: unknown) {
-    const msg = parseError instanceof Error ? parseError.message : 'Kunde inte läsa request body'
+    body = await readBody(event)
+  } catch {
     throw createError({
       statusCode: 400,
       statusMessage: 'Bad Request',
-      message: `Ogiltigt anrop: ${msg}`,
+      message: 'Kunde inte läsa request body för Blob-uppladdning.',
+      data: { code: 'INVALID_UPLOAD_REQUEST' },
     })
   }
 
   try {
-    const jsonResponse = await handleUpload({
+    return await processVercelBlobUploadRequest({
       body,
       request: event.node.req,
-      token,
-      onBeforeGenerateToken: async (_pathname) => {
-        // Dubbelkolla admin-auktorisering
-        await requireAdminAuth(event)
-
-        return {
-          maximumSizeInBytes: 50 * 1024 * 1024, // 50 MB
-          allowedContentTypes: ALLOWED_BLOB_CONTENT_TYPES,
-          addRandomSuffix: true,
-        }
-      },
+      requireAdminAuth: () => requireAdminAuth(event),
+      db,
+      env: process.env,
     })
-
-    return jsonResponse
   } catch (error: unknown) {
-    console.error('[Blob Upload Error]:', error)
+    if (error instanceof DirectUploadValidationError) {
+      throw createError({
+        statusCode: error.statusCode,
+        statusMessage: 'Direct Upload Validation Error',
+        message: error.message,
+        data: { code: error.code },
+      })
+    }
+    if (error instanceof BlobUploadHandlerError) {
+      // Log only safe structured diagnostics (never credentials, tokens, or raw callback signatures)
+      if (error.statusCode >= 500) {
+        console.error(`[Blob Upload] ${error.code} (${error.statusCode})`)
+      }
+      throw createError({
+        statusCode: error.statusCode,
+        statusMessage: error.statusMessage,
+        message: error.message,
+        data: { code: error.code },
+      })
+    }
+
+    // Re-throw h3 auth errors (401/403 from requireAdminAuth) intact
     const errObj = error as { statusCode?: number; statusMessage?: string; message?: string }
+    if (errObj?.statusCode === 401 || errObj?.statusCode === 403) {
+      throw error
+    }
+
+    console.error('[Blob Upload] Unexpected error handling direct upload request')
     throw createError({
-      statusCode: errObj?.statusCode || 400,
-      statusMessage: errObj?.statusMessage || 'Upload Error',
-      message: errObj?.message || 'Kunde inte initiera Vercel Blob-uppladdning.',
+      statusCode: 500,
+      statusMessage: 'Internal Server Error',
+      message: 'Ett oväntat serverfel uppstod vid hantering av Vercel Blob-uppladdning.',
+      data: { code: 'BLOB_UPLOAD_ERROR' },
     })
   }
 })

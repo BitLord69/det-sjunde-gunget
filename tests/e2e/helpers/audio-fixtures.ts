@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Page, Route } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
+import { waitForHydration } from './layout-assertions'
 import { installProductionBlobGuardAsync, type ProductionBlobGuard } from './resource-guard'
 
 const FIXTURE_DIR = path.resolve(process.cwd(), 'tests/e2e/fixtures/audio')
@@ -245,4 +246,28 @@ export async function mountDeterministicJukeboxFixtures(
     },
     releaseDelayed,
   }
+}
+
+// A direct /music load gets its catalogue through SSR, outside page.route.
+// Start a fresh document, then navigate through Nuxt so the fixture handles useFetch.
+export async function openFixtureJukebox(page: Page, { english = false, demo = false } = {}) {
+  const prefix = english ? '/en' : ''
+  await page.goto(prefix + '/about', { waitUntil: 'domcontentloaded' })
+  await waitForHydration(page)
+  const songs = ['first', 'second', '7e_Gunget', 'Himlen_gra_ter'].map((name, sortOrder) => ({
+    id: 'fixture-' + name,
+    title: 'Testlåt ' + (sortOrder + 1),
+    isOriginal: sortOrder < 2,
+    audioUrl: '/tracks/' + name + '.mp3',
+    sortOrder,
+  }))
+  const catalogue = demo
+    ? [...songs, { id: 'song-no-audio-fixture', title: 'Unreleased Demo', isOriginal: false,
+        embedProvider: 'spotify', embedUrl: '', audioUrl: null, coverImage: null, duration: null, sortOrder: 99 }]
+    : songs
+  await page.route('**/api/songs', route => route.fulfill({ json: catalogue }), { times: 1 })
+  const path = prefix + '/music'
+  await page.locator('a[href="' + path + '"]').first().dispatchEvent('click')
+  await page.waitForURL('**' + path)
+  await expect(page.getByTestId('jukebox-cabinet')).toHaveAttribute('data-song-id', songs[0]!.id)
 }

@@ -348,7 +348,7 @@ const discardProfileChanges = () => {
               <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3">
                 <div class="avatar placeholder shrink-0">
                   <div class="w-10 h-10 rounded-full bg-primary text-primary-content font-bold overflow-hidden shadow">
-                    <NuxtImg v-if="profileForm.avatarUrl" :src="profileForm.avatarUrl" :alt="profileForm.name" class="w-full h-full object-cover" />
+                    <NuxtImg v-if="profileForm.avatarUrl" :src="profileForm.avatarUrl" :provider="resolveNuxtImgProvider(profileForm.avatarUrl)" :alt="profileForm.name" class="w-full h-full object-cover" />
                     <span v-else>{{ (profileForm.name || 'A').charAt(0) }}</span>
                   </div>
                 </div>

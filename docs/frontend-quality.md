@@ -4,9 +4,9 @@ Denna guide dokumenterar hur kvalitet, responsivitet, tillgänglighet och visuel
 
 ## 1. Testmiljö & Säkerhet
 
-- Alla lokala tester körs **uteslutande** mot lokal SQLite (`TURSO_DATABASE_URL=file:local.db` eller en engångskopia som `file:test-isolated-cms.db`) med `E2E_SKIP_EMAIL=1`, `E2E_SKIP_DISCORD=1`, `E2E_SKIP_SOCIAL=1` och `E2E_LOCAL_STORAGE=1`.
-- `playwright.config.ts` vägrar starta lokala E2E-sviter om `TURSO_DATABASE_URL` inte är en lokal `file:`-databas.
-- `server/utils/blob.ts`, `server/utils/brevo.ts`, `server/utils/discord.ts` och `server/utils/social.ts` blockerar externa produktionsanrop i icke-produktionsläge när ovanstående E2E-flaggor är satta.
+- Kör lokala E2E-tester endast med tillstånd, en verifierad engångsdatabas i SQLite och en separat mediekatalog. Kontrollera serverns faktiska `TURSO_DATABASE_URL`, `E2E_MEDIA_ROOT`, `E2E_LOCAL_STORAGE=1`, `E2E_SKIP_EMAIL=1`, `E2E_SKIP_DISCORD=1`, `E2E_SKIP_SOCIAL=1` och `E2E_MOCK_AI=1`. En befintlig `local.db` kan innehålla värdefulla data.
+- När Playwright hanterar servern kontrollerar konfigurationen att databasadressen börjar med `file:`. Ange alltid en verifierad engångsdatabas explicit. Utan inställning används fortfarande `file:local.db`. Playwright startar som standard en egen server. Utanför CI kan en separat verifierad testserver återanvändas med `PLAYWRIGHT_REUSE_SERVER=1`. Med `TEST_BASE_URL` eller `--live` hoppas både serverstarten och den lokala databaskontrollen över, även för en lokal adress.
+- Verifiera att externa anrop är isolerade innan testet startar. Vid en ren läsgranskning får du bara granska befintliga testresultat och kod. Testkörningar kan skriva lokala filer.
 - Formulärinlämningar i publika E2E-tester mockas med `page.route('**/api/contact', ...)` så inga riktiga meddelanden eller databasposter skapas.
 - Autentiserade CMS-tester (`pnpm test:ui:admin`) skapar temporära sessioner i den lokala databasen (`playwright/.auth/admin.json`, gitignorerad) och kör mot engångsdatabas vid full isolering.
 - Kör aldrig tunga sviter, formulärtester eller belastningstester mot `https://www.sjundegunget.se/`. Endast strikt läsbara (read-only) verifieringar är tillåtna mot produktion.
@@ -32,8 +32,8 @@ Responsiva hjälpfunktioner i `tests/e2e/helpers/layout-assertions.ts` verifiera
 | `pnpm test:responsive` | Dokument-overflow (`MOB-02`), smal mobilheader (`NEW-02`), EPK-pressfotokort (`NEW-01`), mobiljukebox (`MOB-01`) och desktop-nav (`NAV-01`) |
 | `FULL_VIEWPORT_MATRIX=1 pnpm test:responsive` | Kör samtliga obligatoriska viewports + `305px` effektiv bredd + alla brytpunktsgränser & EPK-bredder |
 | `pnpm test:a11y` | Bokningsformulär (`BOOK-02`), bokningssnabbknappsfokus (`NEW-03`), nyhetskarusell (`A11Y-01`), musiklänkar (`MUSIC-01`) + `@axe-core/playwright` |
-| `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan med deterministiska syntetiska WAV-fixturer, eventarrangör) + komplett deterministisk jukebox-ljudregression på desktop, mobil & surfplatta |
-| `pnpm test:media:external` | Strikt läsbar (read-only) extern mediaintegrationskontroll mot konfigurerade ljud-URL:er i `/api/songs` (hålls separat så externa lagringsfel aldrig döljs av deterministiska tester) |
+| `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan med deterministiska lokala MP3-fixturer, eventarrangör) + komplett deterministisk jukebox-ljudregression på desktop, mobil & surfplatta |
+| `pnpm test:media:external` | Separat godkänd extern läskontroll (kan skapa lokala testfiler) mot konfigurerade ljud-URL:er i `/api/songs` (hålls separat så externa lagringsfel aldrig döljs av deterministiska tester) |
 | `pnpm test:ui:admin` | Autentiserad CMS-verifiering (alla 18 adminsidor, CRUD, persistens efter omladdning, Fan Central, Idébank, Meddelanden, uppladdningsvalidering, utloggning & responsivitet 320–1366 px) |
 | `pnpm test:visual` | Visuell skärmdumpsregression (3 nyckelkomponenter) mot godkända PNG-baslinjer (körs ej i CI; kräver manuellt granskade & godkända baslinjer) |
 | `pnpm test:frontend` | Kör `responsive`, `a11y` och `journeys` samlat på Chromium (snabbmatris om ej `FULL_VIEWPORT_MATRIX=1`) |
@@ -50,3 +50,9 @@ Responsiva hjälpfunktioner i `tests/e2e/helpers/layout-assertions.ts` verifiera
 Se den globala `design-approval`-skillen, [.agents/skills/gunget-frontend-review/SKILL.md](../.agents/skills/gunget-frontend-review/SKILL.md) och [AGENTS.md](../AGENTS.md):
 - Mindre tekniska korrigeringar (labels, `href`-klassning, overflow, `inert` på klonade slides) får genomföras direkt när designen bevaras.
 - Större visuella eller strukturella ändringar kräver isolerad förhandsvisning (desktop + mobil) och explicit godkännande från Janis innan implementering.
+
+## Fas 4G.1 – stabila besökarresor
+
+- Vänta på att Nuxt har hydratiserat sidan med `waitForHydration(page)`. Synliga knappar i serverns HTML kan ännu sakna händelsehanterare. Kontrollera hjälpfunktionen vid uppgradering av Vue eller Nuxt. Bokningsknappen ska vara inaktiv före montering.
+- Använd `openFixtureJukebox` efter att ljudfixturerna har installerats. Klientnavigering från Bandet gör att Playwright kan svara på `/api/songs` med fyra låtar. B1 och B2 används för riktade ljudfel. Bara testet med en saknad inspelning lägger till C1. Direktbesök på musiksidan använder serverns katalog.
+- Kör hela NEW-02 vid 305 px. I fas 4G avbröts kontrollen vid låttexterna innan den nådde integritetssidan. Kontrollera även att låtindexet fungerar med tom katalog.

@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import type { GalleryItem, NewsPost } from '~/types'
+import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
+import {
+  createPendingMediaDraft,
+  dataUrlToBlob,
+  isTemporaryPreviewUrl,
+  prepareLocalSourcePhotoForStudio,
+  revokeObjectUrlSafe,
+  revokePendingMediaDraft,
+  type PendingMediaDraft,
+} from '~/utils/pending-media'
 
 interface NewsHashtag {
   id: string
@@ -25,23 +35,83 @@ useSeoMeta({
 })
 
 const { showToast } = useAdminToast()
-const { isUploading, uploadProgress, uploadAdminFile } = useAdminUpload()
+const { isUploading, uploadProgress, uploadAdminFile, resetUploadOperation } = useAdminUpload('admin-news')
 const { translateField, isFieldTranslating } = useTranslation()
+const isPreparingCover = ref(false)
+const coverSelectionGuard = createLatestSelectionGuard()
+
+const pendingNewsCoverDraft = ref<PendingMediaDraft | null>(null)
+const editingExpectedUpdatedAt = ref<string | null>(null)
+const newsConflictMessage = ref<string | null>(null)
+const newsSaveErrorMessage = ref<string | null>(null)
+const aiNewsError = ref<string | null>(null)
+let newsAiAbortController: AbortController | null = null
+let newsAiSequence = 0
+let newsFormSessionId = 0
+
+const clearPendingNewsCoverDraft = () => {
+  isPreparingCover.value = false
+  coverSelectionGuard.invalidate()
+  if (pendingNewsCoverDraft.value) {
+    revokePendingMediaDraft(pendingNewsCoverDraft.value)
+    pendingNewsCoverDraft.value = null
+  }
+  aiNewsError.value = null
+  newsConflictMessage.value = null
+  newsSaveErrorMessage.value = null
+}
+
+const abortPendingNewsAi = () => {
+  if (newsAiAbortController) {
+    newsAiAbortController.abort()
+    newsAiAbortController = null
+  }
+  newsAiSequence += 1
+  isGeneratingAi.value = false
+}
+
+const displayedNewsCoverUrl = computed(() => {
+  return pendingNewsCoverDraft.value?.objectUrl || form.coverImageUrl
+})
 
 const uploadCoverImage = async (event: Event) => {
+  if (isSaving.value) return
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
+  input.value = ''
   if (!file) return
-  try {
-    const url = await uploadAdminFile(file)
-    form.coverImageUrl = url
-    showToast('✓ Omslagsbild uppladdad!')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Uppladdning misslyckades'
-    showToast(`⚠️ ${msg}`)
-  } finally {
-    input.value = ''
-  }
+
+  const sessionAtStart = newsFormSessionId
+  abortPendingNewsAi()
+  isPreparingCover.value = true
+  await coverSelectionGuard.runLatest(
+    async () => {
+      // Zero premature upload: prepare local preview draft; upload only on Save
+      return await prepareLocalSourcePhotoForStudio(file)
+    },
+    {
+      onFinally: (current) => { if (current) isPreparingCover.value = false },
+      onCommit: (prepared) => {
+        revokeObjectUrlSafe(prepared.objectUrl)
+        if (sessionAtStart !== newsFormSessionId || editingId.value === null) return
+        const draft = createPendingMediaDraft(prepared.blob, prepared.filename, 'local-file')
+        if (pendingNewsCoverDraft.value) {
+          revokePendingMediaDraft(pendingNewsCoverDraft.value)
+        }
+        pendingNewsCoverDraft.value = draft
+        aiNewsError.value = null
+        showToast('✓ Omslagsbild vald för förhandsvisning! Den sparas när du klickar på Spara inlägg.')
+      },
+      onStale: (prepared) => {
+        revokeObjectUrlSafe(prepared.objectUrl)
+      },
+      onError: (err) => {
+        if (sessionAtStart !== newsFormSessionId || editingId.value === null) return
+        const msg = err instanceof Error ? err.message : 'Kunde inte läsa vald bildfil'
+        showToast(`⚠️ ${msg}`)
+      },
+    },
+  )
 }
 
 const isGeneratingAi = ref(false)
@@ -49,15 +119,44 @@ const includeBandInAi = ref(false)
 const aiCustomHint = ref('')
 
 const generateNewsAiImage = async () => {
-  if (isGeneratingAi.value) return
+  if (isSaving.value) return
   if (!form.titleSv.trim() && !form.bodySv.trim() && !aiCustomHint.value.trim()) {
     showToast('⚠️ Skriv åtminstone en rubrik eller text först så AI:n vet vad bilden ska föreställa!')
     return
   }
+
+  if (newsAiAbortController) {
+    newsAiAbortController.abort()
+    newsAiAbortController = null
+  }
+  const controller = new AbortController()
+  newsAiAbortController = controller
+  const seq = ++newsAiSequence
+  const sessionAtStart = newsFormSessionId
+
+  const isStale = () => {
+    return (
+      seq !== newsAiSequence
+      || sessionAtStart !== newsFormSessionId
+      || editingId.value === null
+      || controller.signal.aborted
+    )
+  }
+
+  coverSelectionGuard.invalidate()
+  isPreparingCover.value = false
   isGeneratingAi.value = true
+  aiNewsError.value = null
   try {
-    const res = await $fetch<{ success: boolean; imageUrl: string }>('/api/admin/news/generate-image-ai', {
+    const res = await $fetch<{
+      success: boolean
+      temporary?: boolean
+      previewDataUrl?: string
+      imageUrl?: string
+      extension?: string
+    }>('/api/admin/news/generate-image-ai', {
       method: 'POST',
+      signal: controller.signal,
       body: {
         title: form.titleSv,
         body: form.bodySv,
@@ -65,15 +164,38 @@ const generateNewsAiImage = async () => {
         customHint: aiCustomHint.value,
       },
     })
-    if (res.imageUrl) {
-      form.coverImageUrl = res.imageUrl
-      showToast('✨ Nyhetsbild genererad och sparad!')
+
+    if (isStale()) return
+
+    const previewData = res.previewDataUrl || res.imageUrl
+    if (res.success && previewData && previewData.startsWith('data:image/')) {
+      const blob = dataUrlToBlob(previewData)
+      const safeSlug = (form.titleSv || 'news').toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0, 25)
+      const ext = res.extension || '.jpg'
+      const draft = createPendingMediaDraft(blob, `news-ai-${safeSlug}-${Date.now()}${ext}`, 'server-preview')
+      if (pendingNewsCoverDraft.value) {
+        revokePendingMediaDraft(pendingNewsCoverDraft.value)
+      }
+      pendingNewsCoverDraft.value = draft
+      showToast('✨ Förhandsvisning skapad! Bilden sparas permanent när du klickar på Spara inlägg.')
+    } else {
+      aiNewsError.value = 'Förhandsvisningen kunde inte skapas. Försök igen.'
+      showToast(`⚠️ ${aiNewsError.value}`)
     }
   } catch (err: unknown) {
+    if (isStale()) return
+    const errName = (err as { name?: string })?.name
+    if (errName === 'AbortError') return
     const errObj = err as { data?: { message?: string }; message?: string } | null
-    showToast(`⚠️ ${errObj?.data?.message || errObj?.message || 'Kunde inte generera AI-bild'}`)
+    aiNewsError.value = errObj?.data?.message || errObj?.message || 'Förhandsvisningen kunde inte skapas. Försök igen.'
+    showToast(`⚠️ ${aiNewsError.value}`)
   } finally {
-    isGeneratingAi.value = false
+    if (seq === newsAiSequence) {
+      if (newsAiAbortController === controller) {
+        newsAiAbortController = null
+      }
+      isGeneratingAi.value = false
+    }
   }
 }
 
@@ -111,9 +233,19 @@ const form = reactive({
 })
 
 const { isDirty: isFormDirty, markClean: markNewsClean } = useFormDirty(
-  () => form,
+  () => ({
+    ...form,
+    pendingCoverDraftId: pendingNewsCoverDraft.value?.draftId || '',
+  }),
   computed(() => editingId.value !== null),
 )
+
+onBeforeUnmount(() => {
+  coverSelectionGuard.dispose()
+  resetUploadOperation()
+  abortPendingNewsAi()
+  clearPendingNewsCoverDraft()
+})
 const isScheduledForm = computed(() => {
   if (!form.isPublished || !form.publishedAtInput) return false
   const ts = new Date(form.publishedAtInput).getTime()
@@ -147,20 +279,30 @@ const resetForm = () => {
 }
 
 const openAddNews = () => {
+  if (isSaving.value) return
   if (isFormDirty.value) {
     const ok = confirm('⚠️ Du har osparade ändringar i nyhetsformuläret.\n\nVill du avbryta och börja på ett nytt inlägg istället?')
     if (!ok) return
   }
+  abortPendingNewsAi()
+  clearPendingNewsCoverDraft()
+  newsFormSessionId += 1
+  editingExpectedUpdatedAt.value = null
   resetForm()
   markNewsClean()
   editingId.value = 'new'
 }
 
 const openEditNews = (post: NewsPost) => {
+  if (isSaving.value) return
   if (isFormDirty.value && editingId.value !== post.id) {
     const ok = confirm('⚠️ Du har osparade ändringar i nyhetsformuläret.\n\nVill du avbryta och redigera detta inlägg istället?')
     if (!ok) return
   }
+  abortPendingNewsAi()
+  clearPendingNewsCoverDraft()
+  newsFormSessionId += 1
+  editingExpectedUpdatedAt.value = post.updatedAt ? new Date(post.updatedAt).toISOString() : null
   form.id = post.id
   form.titleSv = post.titleSv || ''
   form.titleEn = post.titleEn || ''
@@ -175,16 +317,72 @@ const openEditNews = (post: NewsPost) => {
   editingId.value = post.id
 }
 
+const reloadConflictedNews = async () => {
+  const currentId = form.id
+  const session = newsFormSessionId
+  await refreshNews()
+  if (session !== newsFormSessionId || isSaving.value) return
+  const latest = (newsList.value || []).find((p: NewsPost) => p.id === currentId)
+  if (latest) {
+    abortPendingNewsAi()
+    clearPendingNewsCoverDraft()
+    editingExpectedUpdatedAt.value = latest.updatedAt ? new Date(latest.updatedAt).toISOString() : null
+    form.titleSv = latest.titleSv || ''
+    form.titleEn = latest.titleEn || ''
+    form.bodySv = latest.bodySv || ''
+    form.bodyEn = latest.bodyEn || ''
+    form.coverImageUrl = latest.coverImageUrl || ''
+    form.isPublished = Boolean(latest.publishedAt)
+    form.publishedAtInput = toDatetimeLocal(latest.publishedAt || latest.createdAt || new Date())
+    markNewsClean()
+    showToast('✓ Senaste versionen av inlägget har laddats in.')
+  }
+}
+
 const cancelEdit = () => {
+  if (isSaving.value) return
   if (isFormDirty.value) {
     const ok = confirm('Är du säker på att du vill avbryta och slänga osparade ändringar?')
     if (!ok) return
   }
+  abortPendingNewsAi()
+  clearPendingNewsCoverDraft()
+  newsFormSessionId += 1
+  editingExpectedUpdatedAt.value = null
   editingId.value = null
 }
 
 const discardForm = () => {
+  if (isSaving.value) return
+  abortPendingNewsAi()
+  clearPendingNewsCoverDraft()
+  newsFormSessionId += 1
+  editingExpectedUpdatedAt.value = null
   editingId.value = null
+}
+
+const clearCoverImage = () => {
+  if (isSaving.value) return
+  abortPendingNewsAi()
+  isPreparingCover.value = false
+  coverSelectionGuard.invalidate()
+  if (pendingNewsCoverDraft.value) {
+    revokePendingMediaDraft(pendingNewsCoverDraft.value)
+    pendingNewsCoverDraft.value = null
+  } else {
+    form.coverImageUrl = ''
+  }
+}
+
+const onManualNewsCoverChange = () => {
+  if (isSaving.value) return
+  abortPendingNewsAi()
+  isPreparingCover.value = false
+  coverSelectionGuard.invalidate()
+  if (pendingNewsCoverDraft.value) {
+    revokePendingMediaDraft(pendingNewsCoverDraft.value)
+    pendingNewsCoverDraft.value = null
+  }
 }
 
 const toggleTag = (tag: string) => {
@@ -196,22 +394,65 @@ const toggleTag = (tag: string) => {
 }
 
 const saveNews = async () => {
+  if (isSaving.value || isGeneratingAi.value || isPreparingCover.value) return
+
+  // 1. Validate form BEFORE any media upload
   if (!form.titleSv.trim() || !form.bodySv.trim()) {
+    newsSaveErrorMessage.value = 'Svensk rubrik och brödtext måste fyllas i.'
     showToast('⚠️ Svensk rubrik och brödtext måste fyllas i.')
     return
   }
+  if (form.coverImageUrl && isTemporaryPreviewUrl(form.coverImageUrl)) {
+    newsSaveErrorMessage.value = 'Tillfälliga förhandsvisningslänkar kan inte sparas direkt.'
+    showToast('⚠️ Tillfälliga förhandsvisningslänkar kan inte sparas direkt.')
+    return
+  }
 
+  newsConflictMessage.value = null
+  newsSaveErrorMessage.value = null
   isSaving.value = true
+  const sessionAtSave = newsFormSessionId
+
   try {
-    const res = await $fetch<{ success: boolean; id: string; social?: { success: boolean; message?: string } }>('/api/admin/news', {
+    let finalCoverUrl = form.coverImageUrl
+
+    // 2. Persist pending image ONCE at Save time (reusing cached URL on DB-failure retry)
+    if (pendingNewsCoverDraft.value) {
+      if (pendingNewsCoverDraft.value.uploadedPermanentUrl) {
+        finalCoverUrl = pendingNewsCoverDraft.value.uploadedPermanentUrl
+      } else {
+        try {
+          const draft = pendingNewsCoverDraft.value
+          const file = new File([draft.blob], draft.filename, { type: draft.contentType })
+          const uploadedUrl = await uploadAdminFile(file, {
+            uploadOperationId: draft.uploadOperationId,
+            contextKey: 'admin-news-cover',
+            onOperationIdChange: (nextId) => {
+              draft.uploadOperationId = nextId || undefined
+            },
+          })
+          if (sessionAtSave !== newsFormSessionId) return
+          draft.uploadedPermanentUrl = uploadedUrl
+          finalCoverUrl = uploadedUrl
+        } catch (uploadErr: unknown) {
+          const msg = uploadErr instanceof Error ? uploadErr.message : 'Bilden kunde inte sparas.'
+          newsSaveErrorMessage.value = `Bilden kunde inte sparas. Dina ändringar finns kvar. (${msg})`
+          showToast('⚠️ Bilden kunde inte sparas. Dina ändringar finns kvar.')
+          return
+        }
+      }
+    }
+
+    const res = await $fetch<{ success: boolean; id: string; updatedAt?: string; social?: { success: boolean; message?: string } }>('/api/admin/news', {
       method: 'POST',
       body: {
         id: form.id || undefined,
+        expectedUpdatedAt: form.id ? editingExpectedUpdatedAt.value : undefined,
         titleSv: form.titleSv,
         titleEn: form.titleEn,
         bodySv: form.bodySv,
         bodyEn: form.bodyEn,
-        coverImageUrl: form.coverImageUrl,
+        coverImageUrl: finalCoverUrl,
         isPublished: form.isPublished,
         publishedAt: form.isPublished && form.publishedAtInput ? new Date(form.publishedAtInput).toISOString() : null,
         postToSocials: form.postToSocials,
@@ -219,8 +460,15 @@ const saveNews = async () => {
       },
     })
 
+    if (sessionAtSave !== newsFormSessionId) return
+
+    form.coverImageUrl = finalCoverUrl
+    clearPendingNewsCoverDraft()
+    editingExpectedUpdatedAt.value = null
     editingId.value = null
+    isSaving.value = false
     await refreshNews()
+    if (sessionAtSave !== newsFormSessionId) return
 
     if (res?.social) {
       showToast(
@@ -232,10 +480,21 @@ const saveNews = async () => {
       showToast('✓ Nyhetsinlägget sparades!')
     }
   } catch (err: unknown) {
-    const e = err as { data?: { message?: string }; message?: string }
-    showToast(`⚠️ Kunde inte spara: ${e?.data?.message || e?.message || 'Okänt fel'}`)
+    if (sessionAtSave !== newsFormSessionId) return
+    const e = err as { statusCode?: number; status?: number; data?: { statusCode?: number; message?: string; data?: { code?: string } }; message?: string }
+    const statusCode = e?.statusCode || e?.status || e?.data?.statusCode
+    const msg = e?.data?.message || e?.message || 'Okänt fel'
+    if (statusCode === 409 || e?.data?.data?.code === 'CONFLICT') {
+      newsConflictMessage.value = msg
+      showToast(`⚠️ ${msg}`)
+    } else {
+      newsSaveErrorMessage.value = `Kunde inte spara: ${msg}`
+      showToast(`⚠️ Kunde inte spara: ${msg}`)
+    }
   } finally {
-    isSaving.value = false
+    if (sessionAtSave === newsFormSessionId) {
+      isSaving.value = false
+    }
   }
 }
 
@@ -299,20 +558,42 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
         <NuxtLink to="/news" target="_blank" class="btn btn-outline btn-sm rounded-xl font-bold">
           Visa /news ↗
         </NuxtLink>
-        <button type="button" class="btn btn-primary btn-sm rounded-xl font-bold px-4 cursor-pointer" @click="openAddNews">
+        <button type="button" class="btn btn-primary btn-sm rounded-xl font-bold px-4 cursor-pointer" :disabled="isSaving" @click="openAddNews">
           + Nytt inlägg
         </button>
       </div>
     </div>
 
     <!-- Create / Edit Form -->
-    <div v-if="editingId !== null" class="stage-card p-5 sm:p-7 rounded-2xl border border-primary/35 shadow-xl space-y-5 bg-base-200/60">
+    <fieldset v-if="editingId !== null" :disabled="isSaving" class="stage-card min-w-0 p-5 sm:p-7 rounded-2xl border border-primary/35 shadow-xl space-y-5 bg-base-200/60">
       <div class="flex items-center justify-between border-b border-primary/15 pb-3">
         <h2 class="font-heading text-xl font-bold text-primary">
           {{ editingId === 'new' ? 'Skapa nytt nyhetsinlägg' : 'Redigera nyhetsinlägg' }}
         </h2>
-        <button type="button" class="btn btn-ghost btn-xs" @click="cancelEdit">
+        <button type="button" class="btn btn-ghost btn-xs" :disabled="isSaving" @click="cancelEdit">
           ✕ Avbryt
+        </button>
+      </div>
+
+      <div
+        v-if="newsConflictMessage"
+        role="alert"
+        class="p-3 rounded-xl bg-warning/15 border border-warning/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+      >
+        <span class="font-semibold">⚠️ {{ newsConflictMessage }}</span>
+        <button type="button" class="btn btn-xs btn-warning font-bold cursor-pointer shrink-0" @click="reloadConflictedNews">
+          ↻ Ladda senaste versionen
+        </button>
+      </div>
+
+      <div
+        v-if="newsSaveErrorMessage"
+        role="alert"
+        class="p-3 rounded-xl bg-error/15 border border-error/40 text-xs text-error flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+      >
+        <span class="font-semibold">⚠️ {{ newsSaveErrorMessage }}</span>
+        <button type="button" class="btn btn-xs btn-outline btn-error font-bold cursor-pointer shrink-0" :disabled="isSaving || isPreparingCover || isGeneratingAi" @click="saveNews">
+          ↻ Försök igen
         </button>
       </div>
 
@@ -385,14 +666,16 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
             <label class="block text-xs font-bold uppercase tracking-wider text-secondary">Omslagsbild (URL eller ladda upp)</label>
             <label class="btn btn-outline btn-primary btn-xs rounded-lg cursor-pointer">
               <span>{{ isUploading ? `⏳ ${uploadProgress}%` : '📁 Ladda upp bild' }}</span>
-              <input type="file" accept="image/*" class="hidden" :disabled="isUploading" @change="uploadCoverImage">
+              <input type="file" accept="image/*" class="hidden" :disabled="isUploading || isSaving" @change="uploadCoverImage">
             </label>
           </div>
           <input
             v-model="form.coverImageUrl"
+            :disabled="isSaving"
             type="text"
             placeholder="/media/... eller https://..."
             class="input input-bordered input-sm w-full bg-base-100"
+            @input="onManualNewsCoverChange"
           >
         </div>
         <div>
@@ -400,7 +683,8 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           <select
             :value="form.coverImageUrl"
             class="select select-bordered select-sm w-full bg-base-100"
-            @change="form.coverImageUrl = ($event.target as HTMLSelectElement).value"
+            :disabled="isSaving"
+            @change="onManualNewsCoverChange(); form.coverImageUrl = ($event.target as HTMLSelectElement).value"
           >
             <option value="">-- Välj galleribild (valfritt) --</option>
             <option
@@ -429,7 +713,7 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           <button
             type="button"
             class="btn btn-primary btn-xs sm:btn-sm rounded-full font-bold gap-1.5 cursor-pointer shrink-0"
-            :disabled="isGeneratingAi"
+            :disabled="isGeneratingAi || isSaving"
             @click="generateNewsAiImage"
           >
             <span v-if="isGeneratingAi" class="loading loading-spinner loading-xs" />
@@ -451,14 +735,28 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
           >
         </div>
 
+        <div v-if="aiNewsError" role="alert" class="p-2.5 rounded-lg bg-error/15 border border-error/40 text-xs text-error flex items-center justify-between gap-2">
+          <span>⚠️ {{ aiNewsError }}</span>
+          <button type="button" class="btn btn-xs btn-outline btn-error cursor-pointer shrink-0" :disabled="isGeneratingAi || isSaving" @click="generateNewsAiImage">
+            ↻ Försök igen
+          </button>
+        </div>
+
         <div v-if="isGeneratingAi" class="skeleton h-36 w-full rounded-xl" />
-        <div v-else-if="form.coverImageUrl" class="relative h-36 rounded-xl overflow-hidden border border-primary/25 bg-base-300/60">
-          <img :src="form.coverImageUrl" alt="Förhandsvisning av omslagsbild" class="w-full h-full object-cover">
+        <div v-else-if="displayedNewsCoverUrl" class="relative h-36 rounded-xl overflow-hidden border border-primary/25 bg-base-300/60">
+          <img :src="displayedNewsCoverUrl" alt="Förhandsvisning av omslagsbild" class="w-full h-full object-cover">
+          <span
+            v-if="pendingNewsCoverDraft"
+            class="badge badge-xs badge-warning font-bold absolute bottom-2 left-2 shadow"
+          >
+            ⏳ Förhandsvisning (sparas vid Spara inlägg)
+          </span>
           <button
             type="button"
             class="btn btn-circle btn-xs bg-neutral/80 text-neutral-content border-0 absolute top-2 right-2 cursor-pointer"
             title="Rensa bild"
-            @click="form.coverImageUrl = ''"
+            :disabled="isSaving"
+            @click="clearCoverImage"
           >
             ✕
           </button>
@@ -518,13 +816,13 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
         <button
           type="button"
           class="btn btn-primary btn-sm rounded-xl font-bold px-6 cursor-pointer"
-          :disabled="isSaving"
+          :disabled="isSaving || isPreparingCover || isGeneratingAi"
           @click="saveNews"
         >
           {{ isSaving ? 'Sparar...' : 'Spara inlägg' }}
         </button>
       </div>
-    </div>
+    </fieldset>
 
     <!-- Empty State -->
     <div v-if="(newsList || []).length === 0" class="stage-card p-10 rounded-2xl text-center border border-dashed border-primary/30 space-y-3">
@@ -545,7 +843,15 @@ const formatDate = (raw: Date | number | string | null | undefined) => {
       >
         <div class="space-y-3">
           <div v-if="post.coverImageUrl" class="h-40 rounded-xl overflow-hidden bg-base-300/60 border border-primary/15">
-            <NuxtImg :src="post.coverImageUrl" :alt="post.titleSv" width="600" height="320" loading="lazy" class="w-full h-full object-cover" />
+            <NuxtImg
+              :src="post.coverImageUrl"
+              :provider="resolveNuxtImgProvider(post.coverImageUrl)"
+              :alt="post.titleSv"
+              width="600"
+              height="320"
+              loading="lazy"
+              class="w-full h-full object-cover"
+            />
           </div>
 
           <div class="flex items-center justify-between gap-2 text-xs font-mono">

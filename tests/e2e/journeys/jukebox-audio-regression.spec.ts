@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { attachErrorWatchers, expectNoHorizontalOverflow } from '../helpers/ui-assert'
-import { mountDeterministicJukeboxFixtures } from '../helpers/audio-fixtures'
+import { mountDeterministicJukeboxFixtures, openFixtureJukebox } from '../helpers/audio-fixtures'
 import { dismissCookieBannerNecessaryOnly } from '../helpers/layout-assertions'
 
 const PLAY_BTN_SELECTOR =
@@ -25,7 +25,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     expect(fixtures.requestedAudioUrls).toHaveLength(0)
 
     // BW-02 & JB-01: Open music page without pressing Play -> ZERO recording downloads, idle state
-    await page.goto('/music', { waitUntil: 'networkidle' })
+    await openFixtureJukebox(page)
     await dismissCookieBannerNecessaryOnly(page)
     expect(fixtures.requestedAudioUrls).toHaveLength(0)
 
@@ -150,7 +150,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     const requestsBeforeNav = fixtures.requestedAudioUrls.length
     await page.goto('/about', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('h1').first()).toBeVisible()
-    await page.goto('/music', { waitUntil: 'domcontentloaded' })
+    await openFixtureJukebox(page)
     await expect(page.getByTestId('jukebox-cabinet')).toHaveAttribute('data-audio-playing', 'false')
     expect(fixtures.requestedAudioUrls.length).toBe(requestsBeforeNav)
 
@@ -167,7 +167,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     })
 
     // Swedish error message verification
-    await page.goto('/music', { waitUntil: 'networkidle' })
+    await openFixtureJukebox(page)
     await dismissCookieBannerNecessaryOnly(page)
 
     const cabinet = page.getByTestId('jukebox-cabinet')
@@ -213,7 +213,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     await expect(errorBox).toBeHidden()
 
     // JB-25: English error wording verification on /en/music
-    await page.goto('/en/music', { waitUntil: 'networkidle' })
+    await openFixtureJukebox(page, { english: true })
     await dismissCookieBannerNecessaryOnly(page)
     await page.locator('button:has-text("B1")').first().click()
     const enErrorBox = page.getByTestId('jukebox-audio-error')
@@ -228,36 +228,14 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
   }) => {
     await page.setViewportSize({ width: 1366, height: 768 })
 
-    // Inject one song with NO audioUrl into /api/songs response to test JB-12 without touching DB
-    await page.route('**/api/songs', async (route) => {
-      const res = await route.fetch()
-      const songs = await res.json()
-      songs.push({
-        id: 'song-no-audio-fixture',
-        title: 'Unreleased Demo',
-        isOriginal: false,
-        embedProvider: 'spotify',
-        embedUrl: '',
-        audioUrl: null,
-        coverImage: null,
-        duration: null,
-        sortOrder: 99,
-      })
-      await route.fulfill({ response: res, json: songs })
-    })
-
     const fixtures = await mountDeterministicJukeboxFixtures(page, {
       invalidMediaPattern: /7e_Gunget/i,
       delayedTrackPattern: /Himlen_gra_ter/i,
       delayMs: 3500,
     })
 
-    // Navigate client-side from /about -> /music so useFetch('/api/songs') executes in browser
-    // and receives the synthetic track with audioUrl: null (without mutating the database)
-    await page.goto('/about', { waitUntil: 'networkidle' })
+    await openFixtureJukebox(page, { demo: true })
     await dismissCookieBannerNecessaryOnly(page)
-    await page.locator('a[href="/music"]').first().click()
-    await page.waitForURL('**/music')
     await expect(page.locator('button:has-text("C1")').first()).toBeVisible({ timeout: 10_000 })
 
     const cabinet = page.getByTestId('jukebox-cabinet')
@@ -294,7 +272,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     await page.setViewportSize({ width: 1366, height: 768 })
     const fixtures = await mountDeterministicJukeboxFixtures(page, { outageAll: true })
 
-    await page.goto('/music', { waitUntil: 'networkidle' })
+    await openFixtureJukebox(page)
     await dismissCookieBannerNecessaryOnly(page)
 
     const cabinet = page.getByTestId('jukebox-cabinet')
@@ -325,7 +303,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
       await page.setViewportSize({ width: vp.width, height: vp.height })
       await mountDeterministicJukeboxFixtures(page, { brokenTrackPattern: /7e_Gunget/i })
 
-      await page.goto('/music', { waitUntil: 'domcontentloaded' })
+      await openFixtureJukebox(page)
       await dismissCookieBannerNecessaryOnly(page)
 
       const cabinet = page.getByTestId('jukebox-cabinet')

@@ -236,6 +236,20 @@
           </NuxtLink>
         </div>
 
+        <div id="sec-admin-media" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 space-y-3">
+          <span class="badge badge-primary font-mono font-bold text-xs">/admin/media</span>
+          <h3 class="font-heading text-lg font-bold text-primary">Mediebibliotek</h3>
+          <p class="text-sm">Sök på det visade filnamnet och välj filtyp, registerstatus eller sortering. Tryck på en fil för att se detaljer och var den används. På mobilen tar ”Alla filer” dig tillbaka. Aa förstorar texten.</p>
+          <p class="text-sm">Ett enda bildfält kan visas i galleriet, på bandsidan och i presskitet. ”Utan registerträff” betyder bara att registret saknar en koppling. Kontrollera alltid användningen i filinformationen.</p>
+          <p class="text-sm">Välj ”Byt bild” på en verifierad bild och välj en annan bild ur biblioteket. Med ”Byt endast här” väljer du ett bildfält eller en förekomst. Du kan också välja flera platser eller byta överallt. Platser som delar ett bildfält ändras tillsammans.</p>
+          <p class="text-sm">Granska före och efter och kontrollera beskärning, bildtexter och pressbildens upplösning innan du bekräftar. Filer och bildtexter finns kvar. Redan skapade affischer och publicerade inlägg på sociala medier skapas inte om.</p>
+          <p class="text-sm">Om någon bytt bilden medan du redigerar i Galleri, Bandet eller Videor stoppas din sparning. Granska den aktuella bilden. Välj ”Behåll övriga ändringar” för att ta med dina redigeringar utan att återställa den gamla bilden, eller läs in senaste versionen utan utkastet. Kontrollera fälten och spara igen.</p>
+          <p class="text-sm">Skyddade filer, privat material och oklara kopplingar kan stoppa ett byte. Vid en konflikt, hämta aktuella uppgifter och granska igen. Om svaret uteblir kan bytet ha lyckats. Kontrollera båda bilderna innan du försöker igen.</p>
+          <NuxtLink to="/admin/media" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Mediebibliotek →
+          </NuxtLink>
+        </div>
+
         <!-- Videor & YouTube -->
         <div class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
           <div class="space-y-2.5">

@@ -239,10 +239,10 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
       </div>
 
       <!-- MAIN SONGBOOK LAYOUT (Index on left, Song Sheet on right) -->
-      <div class="grid lg:grid-cols-[300px_1fr] gap-8 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
         <!-- LEFT: Spiral Song Index Sidebar -->
         <div class="stage-card p-5 rounded-3xl border border-primary/30 space-y-4 shadow-xl lg:sticky lg:top-24">
-          <div class="flex items-center justify-between border-b border-primary/20 pb-3">
+          <div class="flex flex-wrap items-center justify-between gap-y-1 border-b border-primary/20 pb-3">
             <span class="font-heading text-lg text-primary font-bold">{{ t('lyrics.index_title') }}</span>
             <span class="badge badge-primary font-mono text-xs font-bold">{{ t('lyrics.songs_count', { count: filteredSongs.length }) }}</span>
           </div>

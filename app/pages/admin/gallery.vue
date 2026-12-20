@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { EpkDocument, GalleryItem, SocialBroadcastOutcome, SocialHashtag } from '~/types'
+import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
 
 definePageMeta({
   layout: 'admin',
@@ -87,36 +88,62 @@ const autoDetectResolution = async () => {
   }
 }
 
-const { isUploading, uploadAdminFile } = useAdminUpload()
+const { isUploading, uploadAdminFile, resetUploadOperation } = useAdminUpload('admin-gallery')
 const { translateField, isFieldTranslating } = useTranslation()
+const galleryUploadGuard = createLatestSelectionGuard()
+const galleryResolutionGuard = createLatestSelectionGuard()
+
+watch(editingGal, () => {
+  galleryUploadGuard.invalidate()
+  galleryResolutionGuard.invalidate()
+})
+
+onBeforeUnmount(() => {
+  galleryUploadGuard.dispose()
+  galleryResolutionGuard.dispose()
+  resetUploadOperation()
+})
 
 const uploadFile = async (event: Event, targetCallback: (url: string) => void) => {
   const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-  const file = input.files[0]
+  const file = input.files?.[0]
+  input.value = ''
   if (!file) return
 
-  // Om det är en bild: analysera upplösningen automatiskt direkt från filen!
+  const editingTargetAtStart = editingGal.value
+
+  // Om det är en bild: analysera upplösningen automatiskt direkt från filen (latest-wins)!
   if (file.type.startsWith('image/')) {
+    const resToken = galleryResolutionGuard.begin()
     inspectImageResolution(file).then((detected) => {
-      if (detected) {
-        if (!galForm.epkResolution || editingGal.value === 'new') {
-          galForm.epkResolution = detected
-        }
+      if (!resToken.isCurrent() || editingGal.value !== editingTargetAtStart) return
+      if (detected && (!galForm.epkResolution || editingGal.value === 'new')) {
+        galForm.epkResolution = detected
       }
     })
+  } else {
+    galleryResolutionGuard.invalidate()
   }
 
-  try {
-    showToast(`⏳ Laddar upp ${file.name}...`)
-    const url = await uploadAdminFile(file)
-    targetCallback(url)
-    showToast('✓ Bilden har laddats upp!')
-  } catch (err: unknown) {
-    showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
-  } finally {
-    input.value = ''
-  }
+  await galleryUploadGuard.runLatest(
+    async () => {
+      showToast(`⏳ Laddar upp ${file.name}...`)
+      return await uploadAdminFile(file, {
+        contextKey: `admin-gallery-${editingTargetAtStart || 'new'}`,
+      })
+    },
+    {
+      onCommit: (url) => {
+        if (editingGal.value !== editingTargetAtStart) return
+        targetCallback(url)
+        showToast('✓ Bilden har laddats upp!')
+      },
+      onError: (err) => {
+        if (editingGal.value !== editingTargetAtStart) return
+        showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
+      },
+    },
+  )
 }
 
 // ---------------- BATCH UPLOAD STATE ----------------
@@ -173,39 +200,41 @@ const toggleEpk = async (item: GalleryItem) => {
       }
     }
 
-    const res = await $fetch<{ success: boolean; isEpk: boolean; epkResolution?: string }>('/api/admin/gallery/toggle-epk', {
+    const res = await $fetch<{ success: boolean; updatedAt: Date; isEpk: boolean; epkResolution?: string }>('/api/admin/gallery/toggle-epk', {
       method: 'POST',
-      body: { id: item.id, resolution: resolutionToSend },
+      body: { id: item.id, expectedUpdatedAt: item.updatedAt, resolution: resolutionToSend },
     })
     if (res.success) {
       const nextResolution = res.epkResolution || item.epkResolution
       galleryItems.value = (galleryItems.value || []).map((g) =>
         g.id === item.id
-          ? { ...g, isEpk: res.isEpk, ...(nextResolution ? { epkResolution: nextResolution } : {}) }
+          ? { ...g, updatedAt: res.updatedAt, isEpk: res.isEpk, ...(nextResolution ? { epkResolution: nextResolution } : {}) }
           : g
       )
       showToast(res.isEpk ? `✓ Bilden har lagts till i Presskit! (📐 ${nextResolution || 'EPK'})` : '✓ Bilden togs bort från Presskit.')
     }
   } catch (err: unknown) {
+    if ((err as { statusCode?: number })?.statusCode === 409) await refreshGallery()
     showToast(`⚠️ Kunde inte uppdatera EPK-status: ${getErrorMessage(err)}`)
   }
 }
 
 const toggleBandPage = async (item: GalleryItem) => {
   try {
-    const res = await $fetch<{ success: boolean; showOnBandPage: boolean }>('/api/admin/gallery/toggle-band-page', {
+    const res = await $fetch<{ success: boolean; updatedAt: Date; showOnBandPage: boolean }>('/api/admin/gallery/toggle-band-page', {
       method: 'POST',
-      body: { id: item.id },
+      body: { id: item.id, expectedUpdatedAt: item.updatedAt },
     })
     if (res.success) {
       galleryItems.value = (galleryItems.value || []).map((g) =>
-        g.id === item.id ? { ...g, showOnBandPage: res.showOnBandPage } : g
+        g.id === item.id ? { ...g, updatedAt: res.updatedAt, showOnBandPage: res.showOnBandPage } : g
       )
       const { fetchBandPhotos } = useBandPhotos()
       await fetchBandPhotos(true)
       showToast(res.showOnBandPage ? '✓ Bilden är nu markerad för Bandsidan!' : '✓ Bilden togs bort från Bandsidan.')
     }
   } catch (err: unknown) {
+    if ((err as { statusCode?: number })?.statusCode === 409) await refreshGallery()
     showToast(`⚠️ Kunde inte uppdatera Bandsidan-status: ${getErrorMessage(err)}`)
   }
 }
@@ -228,6 +257,7 @@ const openAddGal = () => {
     const ok = confirm('⚠️ Du har osparade ändringar i galleriformuläret.\n\nVill du avbryta och ladda upp en ny bild istället?')
     if (!ok) return
   }
+  capture()
   galForm.id = ''
   galForm.category = 'photo'
   galForm.mediaUrl = ''
@@ -252,6 +282,10 @@ const openAddGal = () => {
     }
   })
 }
+
+const { version, conflict, pending, latest, handleConflict, capture, review, refreshConflict } = useMediaEditVersion<GalleryItem>(
+  galForm, '/api/gallery', 'mediaUrl', item => openEditGal(item),
+)
 
 const openEditGal = (g: GalleryItem) => {
   if (isGalDirty.value && editingGal.value !== g.id) {
@@ -281,32 +315,41 @@ const openEditGal = (g: GalleryItem) => {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   })
+  capture(g)
 }
 
 const saveGalleryItem = async () => {
+  if (conflict.value) return
+  const expectedUpdatedAt = version.value
   if (!galForm.mediaUrl) {
     showToast('⚠️ Ange sökväg/URL till bilden!')
     return
   }
-  const res = await $fetch<{ success: boolean; social?: SocialBroadcastOutcome }>('/api/admin/gallery', {
-    method: 'POST',
-    body: {
-      ...galForm,
-      hashtags: selectedGalTags.value,
-    },
-  })
-  editingGal.value = null
-  await refreshGallery()
-  const { fetchBandPhotos } = useBandPhotos()
-  await fetchBandPhotos(true)
-  if (res?.social) {
-    if (res.social.success) {
-      showToast(`✓ Bilden sparades! 📱 ${res.social.message}`)
+  try {
+    const res = await $fetch<{ success: boolean; social?: SocialBroadcastOutcome }>('/api/admin/gallery', {
+      method: 'POST',
+      body: {
+        ...galForm,
+        expectedUpdatedAt,
+        hashtags: selectedGalTags.value,
+      },
+    })
+    editingGal.value = null
+    await refreshGallery()
+    const { fetchBandPhotos } = useBandPhotos()
+    await fetchBandPhotos(true)
+    if (res?.social) {
+      if (res.social.success) {
+        showToast(`✓ Bilden sparades! 📱 ${res.social.message}`)
+      } else {
+        showToast(`⚠️ Bilden sparades lokalt, men social publicering misslyckades: ${res.social.message}`)
+      }
     } else {
-      showToast(`⚠️ Bilden sparades lokalt, men social publicering misslyckades: ${res.social.message}`)
+      showToast('✓ Bilden har sparats!')
     }
-  } else {
-    showToast('✓ Bilden har sparats!')
+  } catch (err: unknown) {
+    if (await handleConflict(err, expectedUpdatedAt)) return
+    showToast(getErrorMessage(err, 'Kunde inte spara bilden.'))
   }
 }
 
@@ -336,6 +379,7 @@ const quickChangeFrameStyle = async (item: GalleryItem, newStyle: string) => {
       method: 'POST',
       body: {
         ...item,
+        expectedUpdatedAt: item.updatedAt,
         frameStyle: newStyle,
       },
     })
@@ -351,6 +395,7 @@ const quickChangeFrameStyle = async (item: GalleryItem, newStyle: string) => {
     }
     showToast(`✓ Fastsättning ändrad till ${labelMap[newStyle] || newStyle}!`)
   } catch (err: unknown) {
+    if ((err as { statusCode?: number })?.statusCode === 409) await refreshGallery()
     showToast('⚠️ Kunde inte uppdatera fastsättning: ' + getErrorMessage(err, ''))
   }
 }
@@ -682,8 +727,12 @@ const deleteGalleryItem = async (id: string) => {
           </div>
         </div>
 
+        <AdminMediaEditConflict
+          v-if="conflict" :image="latest?.mediaUrl" :ready="!!latest" :pending="pending"
+          @refresh="refreshConflict" @review="review"
+        />
         <div class="flex items-center gap-3 pt-3">
-          <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer" @click="saveGalleryItem">
+          <button type="button" class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer" :disabled="conflict" @click="saveGalleryItem">
             Spara bild
           </button>
           <button type="button" class="btn btn-ghost btn-sm rounded-full cursor-pointer" @click="editingGal = null">

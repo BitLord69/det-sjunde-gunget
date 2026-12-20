@@ -1,8 +1,9 @@
-import { or, sql } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
 import { db } from '../../db/client'
-import { admins } from '../../db/schema'
 import { generateSalt, hashPassword, requireAdminAuth } from '../../utils/auth'
+import {
+  ContentConflictError,
+  createAdminUserWithMedia,
+} from '../../utils/media/contentTransactions'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -30,56 +31,43 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Check for duplicate email or username
-  const existing = await db
-    .select()
-    .from(admins)
-    .where(
-      or(
-        sql`lower(${admins.email}) = ${email}`,
-        sql`lower(${admins.username}) = ${username}`
-      )
-    )
-    .limit(1)
-
-  if (existing.length > 0) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'Conflict',
-      message: 'En administratör med denna e-post eller användarnamn finns redan',
-    })
-  }
-
   const salt = generateSalt()
   const passwordHash = hashPassword(password, salt)
-  const id = `admin-${nanoid(8)}`
-  const now = new Date()
+  const avatarUrl = body.avatarUrl || '/media/brand/Logotyp_mini.webp'
 
-  await db.insert(admins).values({
-    id,
-    name,
-    email,
-    username,
-    role,
-    passwordHash,
-    salt,
-    provider: 'credentials',
-    avatarUrl: body.avatarUrl || '/media/brand/Logotyp_mini.webp',
-    createdAt: now,
-    updatedAt: now,
-  })
+  let created: { id: string; createdAt: Date }
+  try {
+    created = await createAdminUserWithMedia(db, {
+      name,
+      email,
+      username,
+      role,
+      passwordHash,
+      salt,
+      avatarUrl,
+    })
+  } catch (err) {
+    if (err instanceof ContentConflictError) {
+      throw createError({
+        statusCode: 409,
+        statusMessage: 'Conflict',
+        message: err.message,
+      })
+    }
+    throw err
+  }
 
   return {
     success: true,
     user: {
-      id,
+      id: created.id,
       name,
       email,
       username,
       role,
       provider: 'credentials',
-      avatarUrl: body.avatarUrl || '/media/brand/Logotyp_mini.webp',
-      createdAt: now,
+      avatarUrl,
+      createdAt: created.createdAt,
     },
   }
 })

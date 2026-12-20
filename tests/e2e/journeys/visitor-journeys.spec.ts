@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { attachErrorWatchers } from '../helpers/ui-assert'
-import { mountDeterministicJukeboxFixtures } from '../helpers/audio-fixtures'
+import { mountDeterministicJukeboxFixtures, openFixtureJukebox } from '../helpers/audio-fixtures'
 import {
   assertNoDocumentOverflow,
+  waitForHydration,
   dismissCookieBannerNecessaryOnly,
 } from '../helpers/layout-assertions'
 
@@ -19,6 +20,7 @@ for (const variant of VARIANTS) {
       const tracker = attachErrorWatchers(page)
 
       await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await waitForHydration(page)
       await expect(page.locator('h1').first()).toBeVisible()
       await assertNoDocumentOverflow(page, `${variant.name} /`)
 
@@ -36,13 +38,14 @@ for (const variant of VARIANTS) {
 
       // Navigate to Bandet (/about) and Gallery (/gallery)
       await page.goto('/about', { waitUntil: 'domcontentloaded' })
+      await waitForHydration(page)
       await expect(page.locator('h1').first()).toBeVisible()
       await assertNoDocumentOverflow(page, `${variant.name} /about`)
 
       await page.goto('/gallery', { waitUntil: 'load' })
+      await waitForHydration(page)
       await expect(page.locator('h1').first()).toBeVisible()
       await assertNoDocumentOverflow(page, `${variant.name} /gallery`)
-      await page.waitForTimeout(400)
 
       // Language switch to EN
       const enBtn = page.locator('button[aria-label="Switch to English"]').first()
@@ -65,7 +68,7 @@ for (const variant of VARIANTS) {
       const tracker = attachErrorWatchers(page)
       const { requestedAudioUrls } = await mountDeterministicJukeboxFixtures(page)
 
-      await page.goto('/music', { waitUntil: 'domcontentloaded' })
+      await openFixtureJukebox(page)
       await dismissCookieBannerNecessaryOnly(page)
 
       const cabinet = page.getByTestId('jukebox-cabinet')
@@ -145,6 +148,7 @@ for (const variant of VARIANTS) {
       // Navigate to Lyrics, Videos, Fan Central
       for (const route of ['/lyrics', '/videos', '/fancentral']) {
         await page.goto(route, { waitUntil: 'domcontentloaded' })
+        await waitForHydration(page)
         await expect(page.locator('h1').first()).toBeVisible()
         await assertNoDocumentOverflow(page, `${variant.name} ${route}`)
       }
@@ -156,6 +160,7 @@ for (const variant of VARIANTS) {
       const tracker = attachErrorWatchers(page)
 
       await page.goto('/contact', { waitUntil: 'domcontentloaded' })
+      await waitForHydration(page)
       await dismissCookieBannerNecessaryOnly(page)
       await assertNoDocumentOverflow(page, `${variant.name} /contact`)
 
@@ -170,15 +175,15 @@ for (const variant of VARIANTS) {
       // Switch EPK tabs (Rider & Hospitality)
       const riderTab = page.locator('button:has-text("Rider"), button:has-text("Teknisk")').first()
       await riderTab.click()
-      await page.waitForTimeout(150)
+      await expect(riderTab).toHaveAttribute('aria-selected', 'true')
 
       const hospTab = page.locator('button:has-text("Loge"), button:has-text("Hospitality")').first()
       await hospTab.click()
-      await page.waitForTimeout(150)
+      await expect(hospTab).toHaveAttribute('aria-selected', 'true')
 
       // Return to /contact and submit mocked booking inquiry (NO real backend write)
       await page.goto('/contact', { waitUntil: 'load' })
-      await page.waitForTimeout(400)
+      await waitForHydration(page)
       let mockedRequestBody: Record<string, unknown> | null = null
       await page.route('**/api/contact', async (route) => {
         mockedRequestBody = route.request().postDataJSON() as Record<string, unknown>
@@ -202,3 +207,12 @@ for (const variant of VARIANTS) {
     })
   })
 }
+
+test.describe('Bokning före hydrering', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('Formuläret kan inte skicka kontaktuppgifter via en vanlig GET', async ({ page }) => {
+    await page.goto('/contact')
+    await expect(page.locator('main form button[type="submit"]').first()).toBeDisabled()
+  })
+})

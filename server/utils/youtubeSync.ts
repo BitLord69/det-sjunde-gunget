@@ -1,6 +1,6 @@
-import { nanoid } from 'nanoid'
 import { db } from '../db/client'
 import { siteSettings, videos } from '../db/schema'
+import { saveSiteSettingsWithMedia, saveVideoWithMedia } from './media/contentTransactions'
 import { publishToSocialMedia } from './social'
 import { getServerErrorMessage } from './error-message'
 
@@ -178,15 +178,10 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
   if (!channelId || !channelId.startsWith('UC') || rawChannel !== map.youtube_channel_last_resolved_for) {
     channelId = await resolveChannelId(rawChannel)
     if (channelId.startsWith('UC')) {
-      const now = new Date()
-      await db
-        .insert(siteSettings)
-        .values({ key: 'youtube_channel_id_resolved', value: channelId, createdAt: now, updatedAt: now })
-        .onConflictDoUpdate({ target: siteSettings.key, set: { value: channelId, updatedAt: now } })
-      await db
-        .insert(siteSettings)
-        .values({ key: 'youtube_channel_last_resolved_for', value: rawChannel, createdAt: now, updatedAt: now })
-        .onConflictDoUpdate({ target: siteSettings.key, set: { value: rawChannel, updatedAt: now } })
+      await saveSiteSettingsWithMedia(db, [
+        { key: 'youtube_channel_id_resolved', value: channelId },
+        { key: 'youtube_channel_last_resolved_for', value: rawChannel },
+      ])
     }
   }
 
@@ -205,26 +200,32 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
   const addedVideos: Array<typeof videos.$inferInsert> = []
   const socialResults: Array<{ videoId: string; socialRes: Awaited<ReturnType<typeof publishToSocialMedia>> }> = []
 
-  const now = new Date()
-
-  // 5. Spara nya videor i databasen
+  // 5. Spara nya videor i databasen (atomiskt med medie-referenser)
   for (const item of newVideos) {
-    const videoId = `vid-${nanoid(8)}`
-    const newRow = {
-      id: videoId,
+    const thumbnailUrl = item.thumbnailUrl || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`
+    const saved = await saveVideoWithMedia(db, {
       youtubeId: item.videoId,
       title: item.title,
       description: item.description || null,
       url: item.url,
-      thumbnailUrl: item.thumbnailUrl || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+      thumbnailUrl,
       publishedAt: new Date(item.publishedAt),
       isActive: true,
       sortOrder: 0,
-      createdAt: now,
-      updatedAt: now,
+    })
+    const newRow = {
+      id: saved.id,
+      youtubeId: item.videoId,
+      title: item.title,
+      description: item.description || null,
+      url: item.url,
+      thumbnailUrl,
+      publishedAt: new Date(item.publishedAt),
+      isActive: true,
+      sortOrder: 0,
+      createdAt: saved.updatedAt,
+      updatedAt: saved.updatedAt,
     }
-
-    await db.insert(videos).values(newRow)
     addedVideos.push(newRow)
 
     // 6. Skicka till sociala medier om aktiverat
@@ -246,10 +247,7 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
 
   // 7. Uppdatera tidsstämpel för senaste synk
   const timestampStr = Date.now().toString()
-  await db
-    .insert(siteSettings)
-    .values({ key: 'youtube_last_synced', value: timestampStr, createdAt: now, updatedAt: now })
-    .onConflictDoUpdate({ target: siteSettings.key, set: { value: timestampStr, updatedAt: now } })
+  await saveSiteSettingsWithMedia(db, [{ key: 'youtube_last_synced', value: timestampStr }])
 
   return {
     success: true,

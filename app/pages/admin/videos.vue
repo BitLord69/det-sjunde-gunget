@@ -93,6 +93,7 @@ const isFormDirty = computed(() => {
 
 const openAddModal = () => {
   editingVideo.value = null
+  capture()
   form.id = ''
   form.url = ''
   form.youtubeId = ''
@@ -106,6 +107,10 @@ const openAddModal = () => {
   form.postToSocials = false
   isModalOpen.value = true
 }
+
+const { version, conflict, pending, latest, handleConflict, capture, review, refreshConflict } = useMediaEditVersion<VideoItem>(
+  form, '/api/admin/videos', 'thumbnailUrl', item => openEditModal(item),
+)
 
 const openEditModal = (video: VideoItem) => {
   editingVideo.value = video
@@ -121,6 +126,7 @@ const openEditModal = (video: VideoItem) => {
   form.sortOrder = video.sortOrder || 0
   form.postToSocials = false
   isModalOpen.value = true
+  capture(video)
 }
 
 const closeModal = () => {
@@ -156,6 +162,7 @@ const toggleActive = async (video: VideoItem) => {
       method: 'POST',
       body: {
         id: video.id,
+        expectedUpdatedAt: video.updatedAt,
         title: video.title,
         description: video.description,
         descriptionEn: video.descriptionEn,
@@ -169,13 +176,20 @@ const toggleActive = async (video: VideoItem) => {
     })
     await refreshVideos()
     showToast(video.isActive ? '👁️ Video dold från hemsidan' : '✓ Video aktiverad på hemsidan!')
-  } catch {
+  } catch (err: unknown) {
+    if ((err as { statusCode?: number })?.statusCode === 409) {
+      await refreshVideos()
+      showToast('Videon har ändrats. Kontrollera den aktuella versionen.')
+      return
+    }
     showToast('⚠️ Kunde inte ändra status.')
   }
 }
 
 // Save Video (Create or Update)
 const saveVideo = async () => {
+  if (conflict.value) return
+  const expectedUpdatedAt = version.value
   if (!form.title.trim() || !form.url.trim()) {
     showToast('⚠️ Vänligen fyll i både titel och YouTube-URL.')
     return
@@ -187,12 +201,14 @@ const saveVideo = async () => {
       method: 'POST',
       body: {
         ...form,
+        expectedUpdatedAt,
       },
     })
     await refreshVideos()
     closeModal()
     showToast(editingVideo.value ? '✓ Videon har uppdaterats!' : '🎬 Ny YouTube-video sparad!')
   } catch (err: unknown) {
+    if (await handleConflict(err, expectedUpdatedAt)) return
     showToast(`⚠️ Kunde inte spara: ${getErrorMessage(err, 'Fel')}`)
   } finally {
     isSaving.value = false
@@ -621,6 +637,10 @@ const filteredVideos = computed(() => {
             </label>
           </div>
 
+          <AdminMediaEditConflict
+            v-if="conflict" :image="latest?.thumbnailUrl" :ready="!!latest" :pending="pending"
+            @refresh="refreshConflict" @review="review"
+          />
           <!-- Action Buttons -->
           <div class="pt-4 border-t border-primary/20 flex items-center justify-end gap-3">
             <button
@@ -633,7 +653,7 @@ const filteredVideos = computed(() => {
             <button
               type="submit"
               class="btn btn-primary btn-sm rounded-xl font-bold px-6 shadow-md shadow-primary/30"
-              :disabled="isSaving"
+              :disabled="isSaving || conflict"
             >
               <span v-if="isSaving" class="loading loading-spinner loading-xs"/>
               <span>{{ isSaving ? 'Sparar...' : editingVideo ? 'Uppdatera video' : 'Spara video' }}</span>

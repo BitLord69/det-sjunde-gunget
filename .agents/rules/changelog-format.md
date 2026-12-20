@@ -1,7 +1,5 @@
-# Discord Changelog Formatting Rule
+# Gunget band changelogs
 
-When the user asks for a changelog, progress recap, or summary of updates for the band/Discord:
-1. Format it using Discord markdown (bold `**`, bullet points `•`, clean sections, emojis).
-2. Avoid raw local IDE file links (e.g. `file:///...`) or raw code paths that break/look ugly in Discord.
-3. Write the changelog in **Swedish only** (tailored for easy reading by the band members). No English translation needed.
-4. Structure clearly into "🎸 **Uppdatering av hemsidan — Senaste nytt!**", "✨ **Vad som är nytt:**", and "📋 **Nästa steg / Kvar att göra:**".
+Only for an explicitly requested band or Discord update, use [band-discord-recap](../skills/band-discord-recap/SKILL.md) as the single source for the Swedish tone, three headings and formatting. Keep the whole draft under 1,900 characters. Preserve the band's humour. Drafting never authorises posting.
+
+For an ordinary changelog, technical recap or status question follow [the language policy](language-and-summaries.md).

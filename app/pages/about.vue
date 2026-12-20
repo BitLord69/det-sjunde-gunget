@@ -68,6 +68,7 @@ onMounted(() => {
         >
           <NuxtImg
             :src="currentPhoto?.mediaUrl || '/media/band/1..7de Gunget photoshoot1 21-6 26-21.jpg'"
+            :provider="resolveNuxtImgProvider(currentPhoto?.mediaUrl)"
             :alt="locale === 'en' && currentPhoto?.altTextEn ? currentPhoto.altTextEn : (currentPhoto?.altTextSv || t('common.band_photo_alt'))"
             sizes="xs:100vw sm:640px lg:600px"
             class="w-full aspect-[4/3] object-cover filter contrast-105 cursor-pointer transition-transform duration-300 group-hover:scale-[1.01]"
@@ -127,6 +128,7 @@ onMounted(() => {
           >
             <NuxtImg
               :src="photo.mediaUrl"
+              :provider="resolveNuxtImgProvider(photo.mediaUrl)"
               :alt="locale === 'en' && photo.altTextEn ? photo.altTextEn : (photo.altTextSv || '')"
               width="128"
               height="96"

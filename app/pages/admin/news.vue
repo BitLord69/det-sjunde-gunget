@@ -91,6 +91,34 @@ const uploadCoverImage = async (event: Event) => {
   const sessionAtStart = newsFormSessionId
   abortPendingNewsAi()
   isPreparingCover.value = true
+  let skipDuplicateCheck = false
+  try {
+    const { checkAndPromptDuplicateImage } = useDuplicateUploadPrompt()
+    const dup = await checkAndPromptDuplicateImage(file, file.name)
+    if (sessionAtStart !== newsFormSessionId || editingId.value === null) {
+      isPreparingCover.value = false
+      return
+    }
+    if (dup.decision === 'cancel') {
+      isPreparingCover.value = false
+      showToast('Uppladdningen avbröts.')
+      return
+    }
+    if (dup.decision === 'use_existing') {
+      isPreparingCover.value = false
+      clearPendingNewsCoverDraft()
+      form.coverImageUrl = dup.url
+      aiNewsError.value = null
+      showToast(`✓ Befintlig bild vald från mediebiblioteket (${dup.name}). Spara inlägget för att verkställa.`)
+      return
+    }
+    if (dup.decision === 'upload_anyway') {
+      skipDuplicateCheck = true
+    }
+  } catch {
+    // Proceed with local preparation if duplicate check fails
+  }
+
   await coverSelectionGuard.runLatest(
     async () => {
       // Zero premature upload: prepare local preview draft; upload only on Save
@@ -102,6 +130,7 @@ const uploadCoverImage = async (event: Event) => {
         revokeObjectUrlSafe(prepared.objectUrl)
         if (sessionAtStart !== newsFormSessionId || editingId.value === null) return
         const draft = createPendingMediaDraft(prepared.blob, prepared.filename, 'local-file')
+        draft.skipDuplicateCheck = skipDuplicateCheck
         if (pendingNewsCoverDraft.value) {
           revokePendingMediaDraft(pendingNewsCoverDraft.value)
         }
@@ -434,6 +463,7 @@ const saveNews = async () => {
           const uploadedUrl = await uploadAdminFile(file, {
             uploadOperationId: draft.uploadOperationId,
             contextKey: 'admin-news-cover',
+            checkDuplicates: !draft.skipDuplicateCheck,
             onOperationIdChange: (nextId) => {
               draft.uploadOperationId = nextId || undefined
             },
@@ -442,6 +472,10 @@ const saveNews = async () => {
           draft.uploadedPermanentUrl = uploadedUrl
           finalCoverUrl = uploadedUrl
         } catch (uploadErr: unknown) {
+          if (isUploadCancelledError(uploadErr)) {
+            showToast('Sparandet avbröts. Dina ändringar finns kvar.')
+            return
+          }
           const msg = uploadErr instanceof Error ? uploadErr.message : 'Bilden kunde inte sparas.'
           newsSaveErrorMessage.value = `Bilden kunde inte sparas. Dina ändringar finns kvar. (${msg})`
           showToast('⚠️ Bilden kunde inte sparas. Dina ändringar finns kvar.')

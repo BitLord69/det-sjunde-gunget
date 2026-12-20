@@ -488,6 +488,7 @@ const publishStory = async () => {
     }
   } catch (err: unknown) {
     if (!current()) return
+    if (isUploadCancelledError(err)) return
     const errWithData = err as { data?: { message?: string } }
     const errorMsg =
       errWithData?.data?.message
@@ -622,6 +623,7 @@ const saveAsOfficialPoster = async (options?: { overwriteAfterConflict?: boolean
     }
   } catch (err: unknown) {
     if (!current()) return
+    if (isUploadCancelledError(err)) return
     const errWithData = err as {
       statusCode?: number
       status?: number
@@ -923,7 +925,7 @@ const generatePosterWithAi = async () => {
                 type="button"
                 class="py-1.5 px-0.5 rounded-lg text-center font-bold text-[10px] transition-all cursor-pointer truncate"
                 :class="imageSource === 'library' ? 'bg-primary text-primary-content shadow' : 'text-base-content/70 hover:text-base-content'"
-                @click="imageSource = 'library'; if (!selectedLibraryPhoto) showLibraryPicker = true"
+                @click="if (selectedLibraryPhoto) { imageSource = 'library' } else { showLibraryPicker = true }"
               >
                 🗂️ Bibliotek
               </button>

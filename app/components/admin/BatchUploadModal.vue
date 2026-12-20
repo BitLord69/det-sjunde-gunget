@@ -232,6 +232,12 @@ const startBatchUpload = async () => {
       successCount++
     } catch (err: unknown) {
       if (runToken !== batchRunToken) break
+      if (isUploadCancelledError(err)) {
+        item.status = 'pending'
+        item.progress = 0
+        item.errorMsg = 'Avbruten'
+        continue
+      }
       item.status = 'error'
       item.errorMsg = err instanceof Error ? err.message : 'Fel vid uppladdning'
       console.error(`Fel vid batchuppladdning av ${item.name}:`, err)

@@ -4,7 +4,14 @@ import { readFileSync } from 'node:fs'
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import * as schema from '../../server/db/schema.ts'
-import { listLibraryAssets, getLibraryAsset, getLibraryUsage } from '../../server/utils/media/library.ts'
+import {
+  listLibraryAssets,
+  getLibraryAsset,
+  getLibraryUsage,
+  updateLibraryAssetDisplayName,
+  findDuplicateLibraryImages,
+} from '../../server/utils/media/library.ts'
+import { parseUploadOperationNote } from '../../server/utils/uploadOperations.ts'
 
 const env = { MEDIA_REGISTRY_MODE: 'required' }
 const photo = {
@@ -198,9 +205,133 @@ test('status=selectable returns only verified, non-protected, non-restricted ima
     { ...photo, id: 'mismatch-img', objectKey: 'media/uploads/bad.jpg', canonicalUrl: '/media/uploads/bad.jpg', verificationStatus: 'MISMATCH', lifecycleStatus: 'REQUIRES_REVIEW', originalFilename: 'bad.jpg' },
     { ...photo, id: 'pending-img', objectKey: 'media/uploads/pend.jpg', canonicalUrl: '/media/uploads/pend.jpg', verificationStatus: 'UNVERIFIED', lifecycleStatus: 'PENDING_UPLOAD', originalFilename: 'pend.jpg' },
     { ...photo, id: 'fan-img', objectKey: 'media/uploads/fan-secret.jpg', canonicalUrl: '/media/uploads/fan-secret.jpg', originalFilename: 'fan-secret.jpg' },
+    { ...photo, id: 'admin-avatar', objectKey: 'media/uploads/admin-pic.jpg', canonicalUrl: '/media/uploads/admin-pic.jpg', originalFilename: 'admin-pic.jpg' },
   ])
+  await db.insert(schema.mediaReferences).values({
+    id: 'admin-ref', entityId: 'adm-1', entityType: 'admin', fieldName: 'avatar_url', mediaAssetId: 'admin-avatar', referenceKind: 'direct',
+  })
   const res = await listLibraryAssets(db, { type: 'image', status: 'selectable', limit: '2', page: '1' }, env)
   assert.deepEqual(res.items.map(i => i.id).sort(), ['a', 'eligible-2'])
   assert.equal(res.hasMore, false)
   assert.ok(res.items.every(i => Boolean(i.previewUrl) && !i.isProtected))
+  assert.equal((await getLibraryAsset(db, 'admin-avatar', env)).previewUrl, null)
+})
+
+test('friendly display names support Swedish search/sort, preserve metadata and allow reverting', async t => {
+  const client = createClient({ url: 'file::memory:' })
+  t.after(() => client.close())
+  const db = await setup(client)
+  const opMeta = '[UPLOAD_OP_META]{"ownerUserId":"adm-1","uploadContext":"admin-gallery","outcomeState":"completed"}'
+  await db.insert(schema.mediaAssets).values([
+    {
+      ...photo, id: 'e', objectKey: 'media/uploads/e.jpg', canonicalUrl: '/media/uploads/e.jpg',
+      originalFilename: 'IMG_4821.jpg', adminNote: opMeta, sha256: 'e'.repeat(64),
+    },
+    {
+      ...photo, id: 'f', objectKey: 'media/uploads/f.jpg', canonicalUrl: '/media/uploads/f.jpg',
+      originalFilename: 'zebra.jpg', adminNote: null, sha256: 'f'.repeat(64),
+    },
+  ])
+
+  // Raw adminNote on 'a' ('DO_NOT_RETURN') must never be treated as a custom display name
+  const beforeA = await getLibraryAsset(db, 'a', env)
+  assert.equal(beforeA.customName, null)
+  assert.equal(beforeA.name, 'Örebro Blues 100%.jpg')
+  assert.equal(beforeA.canRename, true)
+
+  // Rename 'e' with Swedish characters; original filename, URL and [UPLOAD_OP_META] must stay intact
+  const renamed = await updateLibraryAssetDisplayName(db, 'e', '  Årets Bandfoto – December 2026  ', env)
+  assert.equal(renamed.name, 'Årets Bandfoto – December 2026')
+  assert.equal(renamed.customName, 'Årets Bandfoto – December 2026')
+  assert.equal(renamed.originalName, 'IMG_4821.jpg')
+  assert.equal(renamed.previewUrl, '/media/uploads/e.jpg')
+
+  const [rawAfterRename] = await db.select().from(schema.mediaAssets).where(
+    (await import('drizzle-orm')).eq(schema.mediaAssets.id, 'e'),
+  )
+  assert.equal(rawAfterRename.originalFilename, 'IMG_4821.jpg')
+  assert.equal(rawAfterRename.objectKey, 'media/uploads/e.jpg')
+  assert.equal(rawAfterRename.canonicalUrl, '/media/uploads/e.jpg')
+  assert.equal(parseUploadOperationNote(rawAfterRename.adminNote)?.ownerUserId, 'adm-1')
+
+  // Search matches both friendly display name (Swedish folding) and original filename
+  assert.deepEqual((await listLibraryAssets(db, { q: 'årets bandfoto' }, env)).items.map(i => i.id), ['e'])
+  assert.deepEqual((await listLibraryAssets(db, { q: 'IMG_4821' }, env)).items.map(i => i.id), ['e'])
+
+  // Swedish collation sorts 'zebra.jpg' (f) before 'Årets Bandfoto' (e) before 'Örebro' (a)
+  const sorted = (await listLibraryAssets(db, { type: 'image', status: 'selectable', sort: 'name' }, env)).items.map(i => i.id)
+  assert.deepEqual(sorted, ['f', 'e', 'a'])
+
+  // Reverting restores original filename and preserves [UPLOAD_OP_META]
+  const reverted = await updateLibraryAssetDisplayName(db, 'e', null, env)
+  assert.equal(reverted.name, 'IMG_4821.jpg')
+  assert.equal(reverted.customName, null)
+  const [rawAfterRevert] = await db.select().from(schema.mediaAssets).where(
+    (await import('drizzle-orm')).eq(schema.mediaAssets.id, 'e'),
+  )
+  assert.equal(rawAfterRevert.adminNote, opMeta)
+
+  // Validation and permission boundaries
+  for (const bad of ['a/b', 'a\\b', 'mail@test.se', 'x'.repeat(121), 'bad\nline', '[UPLOAD_OP_META]x', 123]) {
+    await assert.rejects(updateLibraryAssetDisplayName(db, 'e', bad, env), { statusCode: 400 })
+  }
+  await assert.rejects(updateLibraryAssetDisplayName(db, 'b', 'Skyddad', env), { statusCode: 403 })
+  await assert.rejects(updateLibraryAssetDisplayName(db, 'c', 'Privat', env), { statusCode: 403 })
+  await assert.rejects(updateLibraryAssetDisplayName(db, 'd', 'Extern', env), { statusCode: 403 })
+  await assert.rejects(updateLibraryAssetDisplayName(db, 'missing', 'Test', env), { statusCode: 404 })
+})
+
+test('duplicate upload lookup enforces ownership, privacy, verification and protection safeguards', async t => {
+  const client = createClient({ url: 'file::memory:' })
+  t.after(() => client.close())
+  const db = await setup(client)
+  const sharedHash = '1'.repeat(64)
+
+  await db.insert(schema.mediaAssets).values([
+    {
+      ...photo, id: 'dup-ok', objectKey: 'media/uploads/dup-ok.jpg', canonicalUrl: '/media/uploads/dup-ok.jpg',
+      originalFilename: 'live-shot.jpg', adminNote: '[DISPLAY_NAME]Bandfoto – December 2026', sha256: sharedHash,
+    },
+    {
+      ...photo, id: 'dup-prot', objectKey: 'media/uploads/dup-prot.jpg', canonicalUrl: '/media/uploads/dup-prot.jpg',
+      isProtected: true, lifecycleStatus: 'PROTECTED', sha256: sharedHash,
+    },
+    {
+      ...photo, id: 'dup-mismatch', objectKey: 'media/uploads/dup-bad.jpg', canonicalUrl: '/media/uploads/dup-bad.jpg',
+      verificationStatus: 'MISMATCH', lifecycleStatus: 'REQUIRES_REVIEW', sha256: sharedHash,
+    },
+    {
+      ...photo, id: 'dup-fan', objectKey: 'media/uploads/fan-dup.jpg', canonicalUrl: '/media/uploads/fan-dup.jpg',
+      sha256: sharedHash,
+    },
+    {
+      ...photo, id: 'dup-admin-unindexed', objectKey: 'media/uploads/admin-unindexed.jpg',
+      canonicalUrl: '/media/uploads/admin-unindexed.jpg', sha256: sharedHash,
+    },
+  ])
+  await db.insert(schema.galleryItems).values({
+    id: 'g-dup', mediaUrl: '/media/uploads/dup-ok.jpg', category: 'photo', altTextSv: 'Scenbild',
+    showOnBandPage: false, isEpk: false,
+  })
+  // Even without a media_references row, live discovery detects admins.avatar_url as restricted
+  await db.insert(schema.admins).values({
+    id: 'adm-dup', name: 'Test Admin', email: 'adm@example.test', username: 'admdup',
+    role: 'Admin', avatarUrl: '/media/uploads/admin-unindexed.jpg',
+  })
+
+  // Uppercase SHA-256 input is normalized; only dup-ok qualifies
+  const found = await findDuplicateLibraryImages(db, sharedHash.toUpperCase(), env)
+  assert.equal(found.available, true)
+  assert.deepEqual(found.matches.map(m => m.asset.id), ['dup-ok'])
+  assert.equal(found.matches[0].asset.name, 'Bandfoto – December 2026')
+  assert.equal(found.matches[0].asset.originalName, 'live-shot.jpg')
+  assert.equal(found.matches[0].asset.previewUrl, '/media/uploads/dup-ok.jpg')
+  assert.equal(found.matches[0].usage.counts.verifiedFields, 1)
+
+  // Disabled registry gracefully returns unavailable without blocking uploads
+  const disabled = await findDuplicateLibraryImages(db, sharedHash, { MEDIA_REGISTRY_MODE: 'disabled' })
+  assert.deepEqual(disabled, { available: false, matches: [] })
+
+  // Invalid digest rejected with 400
+  await assert.rejects(findDuplicateLibraryImages(db, 'not-a-hash', env), { statusCode: 400 })
 })

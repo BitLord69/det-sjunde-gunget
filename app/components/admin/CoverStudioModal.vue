@@ -846,7 +846,7 @@ const applyGeneratedCover = () => {
                     class="py-1 px-1.5 rounded transition-all text-center cursor-pointer flex items-center justify-center gap-1"
                     :class="photoSubSource === 'library' ? 'bg-primary text-neutral font-black shadow-sm' : 'text-base-content/70 hover:text-primary'"
                     :disabled="isGeneratingCover"
-                    @click="photoSubSource = 'library'; if (selectedLibraryPhoto) generateCoverWithAi({ force: true }); else showLibraryPicker = true"
+                    @click="if (selectedLibraryPhoto) { photoSubSource = 'library'; generateCoverWithAi({ force: true }) } else { showLibraryPicker = true }"
                   >
                     <span>🗂️</span>
                     <span class="truncate">Biblioteket</span>

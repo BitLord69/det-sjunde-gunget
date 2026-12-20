@@ -5,13 +5,45 @@ definePageMeta({ layout: 'admin', middleware: 'admin-auth' })
 useSeoMeta({ title: 'Mediebibliotek | Det 7:e Gunget Admin' })
 
 const { filters, page, items, hasMore, loading, error, selected, asset, usage,
-  detailError, usageError, load, select } = useMediaLibrary()
+  detailError, usageError, load, select, renameAsset } = useMediaLibrary()
 const large = ref(false)
 const mobileDetail = ref(false)
 const replacing = ref(false)
+const editingName = ref(false)
+const draftName = ref('')
+const savingName = ref(false)
+const renameError = ref('')
+const renameInputRef = ref<HTMLInputElement>()
 function closeReplacement(refresh: boolean) {
   replacing.value = false
   if (refresh) changePage(page.value)
+}
+async function startRename() {
+  if (!asset.value?.canRename) return
+  draftName.value = asset.value.customName || asset.value.originalName || asset.value.name
+  renameError.value = ''
+  editingName.value = true
+  await nextTick()
+  renameInputRef.value?.focus({ preventScroll: true })
+  renameInputRef.value?.select()
+}
+function cancelRename() {
+  editingName.value = false
+  renameError.value = ''
+}
+async function saveDisplayName(nextValue: string | null) {
+  if (!asset.value || savingName.value) return
+  savingName.value = true
+  renameError.value = ''
+  try {
+    await renameAsset(asset.value.id, nextValue)
+    editingName.value = false
+  } catch (err: unknown) {
+    const e = err as { data?: { message?: string }; message?: string }
+    renameError.value = e?.data?.message || e?.message || 'Kunde inte spara visningsnamnet.'
+  } finally {
+    savingName.value = false
+  }
 }
 const back = ref<HTMLButtonElement>()
 const title = ref<HTMLElement>()
@@ -96,7 +128,11 @@ function changePage(n: number) {
   load(n)
   focusTop(title.value)
 }
-watch(selected, id => { if (!id) mobileDetail.value = false })
+watch(selected, id => {
+  if (!id) mobileDetail.value = false
+  editingName.value = false
+  renameError.value = ''
+})
 onMounted(() => {
   large.value = document.body.classList.contains('reading-glasses-mode')
     || localStorage.getItem('gunget-glasses-mode') === 'true'
@@ -179,6 +215,43 @@ onMounted(() => {
           <template v-else>
             <AdminLibraryPreview :key="asset.id" :item="asset" large />
             <h2 class="font-heading text-primary font-bold">{{ asset.name }}</h2>
+            <small v-if="asset.customName && asset.originalName">Originalfil: {{ asset.originalName }}</small>
+            <div v-if="asset.canRename" class="rename-box">
+              <button v-if="!editingName" type="button" class="rename-toggle" @click="startRename">
+                Byt visningsnamn
+              </button>
+              <form v-else class="rename-form" @submit.prevent="saveDisplayName(draftName)">
+                <label class="sr-only" for="media-display-name-input">Visningsnamn</label>
+                <input
+                  id="media-display-name-input"
+                  ref="renameInputRef"
+                  v-model="draftName"
+                  type="text"
+                  maxlength="120"
+                  placeholder="T.ex. Bandfoto – December 2026"
+                  :disabled="savingName"
+                >
+                <div class="rename-actions">
+                  <button type="submit" class="replace" :disabled="savingName">
+                    {{ savingName ? 'Sparar…' : 'Spara namn' }}
+                  </button>
+                  <button
+                    v-if="asset.customName"
+                    type="button"
+                    :disabled="savingName"
+                    @click="saveDisplayName(null)"
+                  >
+                    Återställ originalnamn
+                  </button>
+                  <button type="button" :disabled="savingName" @click="cancelRename">
+                    Avbryt
+                  </button>
+                </div>
+                <div v-if="renameError" role="alert" class="notice">
+                  {{ renameError }}
+                </div>
+              </form>
+            </div>
             <small>{{ metadata(asset) }}</small>
             <small>Registrerad {{ new Date(asset.createdAt).toLocaleDateString('sv-SE') }} · {{ verification[asset.verificationStatus] }}</small>
             <strong v-if="asset.isProtected || !asset.ownershipConfirmed">{{ summary(asset) }}</strong>
@@ -264,6 +337,11 @@ aside {
   position: sticky; top: 5rem; max-height: calc(100dvh - 6rem); overflow: auto;
 }
 li { padding: .75rem 0; border-top: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent); }
+.rename-box { display: grid; gap: .45rem; }
+.rename-toggle { justify-self: start; font-size: .85em; }
+.rename-form { display: grid; gap: .5rem; }
+.rename-form input { width: 100%; font-size: max(1em, 16px); }
+.rename-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .notice { padding: .75rem; background: var(--color-base-100); border-left: 3px solid var(--color-primary); }
 .back { display: none; }
 @media (max-width: 1080px) {

@@ -260,5 +260,8 @@ watch(() => route.path, () => {
 
     <!-- Shared Admin Toast Notification -->
     <AdminToast />
+
+    <!-- Shared Duplicate Image Confirmation Modal -->
+    <AdminDuplicateImageModal />
   </div>
 </template>

@@ -111,6 +111,20 @@ export function useMediaLibrary() {
     listRequest?.abort()
     detailRequest?.abort()
   })
+  async function renameAsset(id: string, displayName: string | null) {
+    const updated = await $fetch<LibraryItem>(base + '/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: { displayName },
+      retry: 0,
+      timeout: 20000,
+    })
+    if (selected.value === id) {
+      asset.value = updated
+    }
+    items.value = items.value.map(item => item.id === id ? updated : item)
+    return updated
+  }
+
   return { filters, page, items, hasMore, loading, error, selected, asset, usage,
-    detailError, usageError, load, select }
+    detailError, usageError, load, select, renameAsset }
 }

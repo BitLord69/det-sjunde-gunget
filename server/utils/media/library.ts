@@ -1,10 +1,16 @@
 import { reviewedCoverHash, reviewedCoverSize } from '../../../shared/utils/reviewed-cover'
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { galleryItems, mediaAssets as assets } from '../../db/schema'
+import { computeNextUpdatedAt } from '../optimisticConcurrency'
 import { isTrustedMediaUrl } from '../storage/index'
 import { discoverMediaAssetUsageLocations, type MediaUsageLocation } from './references'
 import { checkMediaRegistryAvailability, type DrizzleExecutor } from './registry'
 import { resolveMediaIdentity } from './resolver'
+
+export const DISPLAY_NAME_MARKER = '[DISPLAY_NAME]'
+export const MAX_DISPLAY_NAME_LENGTH = 120
+const VALID_ASSET_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/
+const VALID_SHA256_RE = /^[a-f0-9]{64}$/i
 
 export class MediaLibraryError extends Error {
   readonly statusCode: number
@@ -12,6 +18,51 @@ export class MediaLibraryError extends Error {
     super('Media library request failed')
     this.statusCode = statusCode
   }
+}
+
+export function extractDisplayNameFromAdminNote(adminNote?: string | null): string | null {
+  if (!adminNote || !adminNote.startsWith(DISPLAY_NAME_MARKER)) return null
+  const nl = adminNote.indexOf('\n')
+  const raw = nl === -1
+    ? adminNote.slice(DISPLAY_NAME_MARKER.length)
+    : adminNote.slice(DISPLAY_NAME_MARKER.length, nl)
+  const trimmed = raw.trim()
+  return trimmed || null
+}
+
+export function applyDisplayNameToAdminNote(
+  adminNote: string | null | undefined,
+  displayName: string | null,
+): string | null {
+  let remainder = adminNote ?? ''
+  if (remainder.startsWith(DISPLAY_NAME_MARKER)) {
+    const nl = remainder.indexOf('\n')
+    remainder = nl === -1 ? '' : remainder.slice(nl + 1)
+  }
+  const cleanRemainder = remainder.trim()
+  if (!displayName) {
+    return cleanRemainder || null
+  }
+  return cleanRemainder
+    ? `${DISPLAY_NAME_MARKER}${displayName}\n${cleanRemainder}`
+    : `${DISPLAY_NAME_MARKER}${displayName}`
+}
+
+export function normalizeFriendlyDisplayName(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'string') invalid()
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (
+    trimmed.length > MAX_DISPLAY_NAME_LENGTH
+    || /\p{Cc}/u.test(trimmed)
+    || trimmed.includes('[UPLOAD_OP_META]')
+    || trimmed.includes(DISPLAY_NAME_MARKER)
+    || /[@/\\]/.test(trimmed)
+  ) {
+    invalid()
+  }
+  return trimmed
 }
 
 function invalid(): never {
@@ -55,12 +106,30 @@ const restricted = sql`(
   or exists (select 1 from media_references r where ${linked}
     and r.entity_type in ('fan_submission','site_setting','admin','voice_memo'))
 )`
-const displayName = sql<string>`case when ${restricted}
+const safeOriginalName = sql<string | null>`case when ${restricted}
+  or ${assets.originalFilename} is null
   or ${assets.originalFilename} like '%@%' or ${assets.originalFilename} like '%/%'
   or instr(${assets.originalFilename}, char(92)) > 0
-  then ${assets.id} else coalesce(nullif(trim(${assets.originalFilename}), ''), ${assets.id}) end`
+  then null else nullif(trim(${assets.originalFilename}), '') end`
+const customDisplayName = sql<string | null>`case when ${restricted}
+  or ${assets.adminNote} is null
+  or ${assets.adminNote} not like '[DISPLAY_NAME]%'
+  then null
+  else nullif(trim(case
+    when instr(${assets.adminNote}, char(10)) > 0
+      then substr(${assets.adminNote}, 15, instr(${assets.adminNote}, char(10)) - 15)
+    else substr(${assets.adminNote}, 15)
+  end), '') end`
+const displayName = sql<string>`coalesce(${customDisplayName}, ${safeOriginalName}, ${assets.id})`
 // SQLite's built-in lower() only folds ASCII. Include the Swedish alphabet explicitly.
 const searchName = sql`replace(replace(replace(lower(${displayName}), 'Å', 'å'), 'Ä', 'ä'), 'Ö', 'ö')`
+const searchOriginalName = sql`replace(replace(replace(lower(coalesce(${safeOriginalName}, '')), 'Å', 'å'), 'Ä', 'ä'), 'Ö', 'ö')`
+const selectableImageFilter = sql`(${assets.classification} = 'MANAGED_STORAGE'
+  and ${assets.isProtected} = 0
+  and not ${restricted}
+  and ${assets.verificationStatus} = 'VERIFIED'
+  and ${assets.lifecycleStatus} in ('ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED')
+  and ${assets.contentType} in ('image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'))`
 const kind = sql<string>`case
   when ${assets.contentType} like 'image/%' then 'image'
   when ${assets.contentType} like 'audio/%' then 'audio'
@@ -68,6 +137,7 @@ const kind = sql<string>`case
   when ${assets.contentType} = 'application/pdf' then 'document'
   else 'other' end`
 const indexed = sql`exists (select 1 from media_references r where ${linked})`
+const indexedReferenceCount = sql<number>`(select count(*) from media_references r where ${linked})`.mapWith(Number)
 const columns = {
   historical: sql<number>`case when ${assets.protectionReason} = 'Historical object pending manual review'
     and ${assets.uploadOperationId} is null and ${assets.adminNote} is null
@@ -78,12 +148,13 @@ const columns = {
     and exists (select 1 from media_references r where ${linked}
       and r.entity_type = 'news_post' and r.field_name = 'cover_image_url')
     then 1 else 0 end`.mapWith(Number),
-  id: assets.id, name: displayName, type: kind, contentType: assets.contentType,
+  id: assets.id, name: displayName, customName: customDisplayName, originalName: safeOriginalName,
+  type: kind, contentType: assets.contentType,
   width: assets.width, height: assets.height, sizeBytes: assets.sizeBytes,
   durationSeconds: assets.durationSeconds, createdAt: assets.createdAt,
   verificationStatus: assets.verificationStatus, lifecycleStatus: assets.lifecycleStatus,
   isProtected: assets.isProtected, classification: assets.classification,
-  indexedReferenceCount: sql<number>`(select count(*) from media_references r where ${linked})`.mapWith(Number),
+  indexedReferenceCount,
   restricted: sql<number>`case when ${restricted} then 1 else 0 end`,
   canonicalUrl: assets.canonicalUrl, storageProvider: assets.storageProvider,
   storeNamespace: assets.storeNamespace, objectKey: assets.objectKey,
@@ -117,9 +188,21 @@ function present(row: Awaited<ReturnType<typeof queryAssets>>[number], env: Node
     && item.width === 1024 && item.height === 1024 && item.indexedReferenceCount === 1
   const filename = objectKey.split('/').pop()
   const name = archive && filename && !/[@%\\?#]/.test(filename) ? filename : item.name
-  return { ...item, name, archiveSource: archive ? canonicalUrl : null,
-    ownershipConfirmed: managed, previewUrl: canPreview ? canonicalUrl : null,
-    reviewSource: displayOnly ? canonicalUrl : null }
+  const originalName = restricted ? null
+    : (item.originalName ?? (archive && filename && !/[@%\\?#]/.test(filename) ? filename : null))
+  const customName = restricted ? null : item.customName
+  const canRename = managed && !restricted && !item.isProtected
+  return {
+    ...item,
+    name,
+    customName,
+    originalName,
+    canRename,
+    archiveSource: archive ? canonicalUrl : null,
+    ownershipConfirmed: managed,
+    previewUrl: canPreview ? canonicalUrl : null,
+    reviewSource: displayOnly ? canonicalUrl : null,
+  }
 }
 
 async function ready(db: DrizzleExecutor, env: NodeJS.ProcessEnv) {
@@ -137,17 +220,15 @@ export async function listLibraryAssets(db: DrizzleExecutor, query: Record<strin
     .filter(item => item.archiveSource && item.name.toLowerCase().includes(f.q.toLowerCase()))
     .map(item => item.id) : []
   const where = and(
-    f.q ? or(sql`instr(${searchName}, ${f.q.toLowerCase()}) > 0`,
-      archiveMatches.length ? inArray(assets.id, archiveMatches) : undefined) : undefined,
+    f.q ? or(
+      sql`instr(${searchName}, ${f.q.toLowerCase()}) > 0`,
+      sql`instr(${searchOriginalName}, ${f.q.toLowerCase()}) > 0`,
+      archiveMatches.length ? inArray(assets.id, archiveMatches) : undefined,
+    ) : undefined,
     f.type === 'all' ? undefined : sql`${kind} = ${f.type}`,
     f.usage === 'all' ? undefined : f.usage === 'indexed' ? indexed : sql`not ${indexed}`,
     f.status === 'protected' ? eq(assets.isProtected, true)
-      : f.status === 'selectable' ? sql`(${assets.classification} = 'MANAGED_STORAGE'
-        and ${assets.isProtected} = 0
-        and not ${restricted}
-        and ${assets.verificationStatus} = 'VERIFIED'
-        and ${assets.lifecycleStatus} in ('ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED')
-        and ${assets.contentType} in ('image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'))`
+      : f.status === 'selectable' ? selectableImageFilter
         : f.status === 'review' ? sql`(${assets.lifecycleStatus} = 'REQUIRES_REVIEW'
           or ${assets.verificationStatus} in ('MISSING','ERROR','MISMATCH')
           or ${assets.classification} = 'UNKNOWN_REQUIRES_REVIEW')`
@@ -165,7 +246,7 @@ export async function listLibraryAssets(db: DrizzleExecutor, query: Record<strin
 }
 
 export async function getLibraryItems(db: DrizzleExecutor, ids: string[], env = process.env) {
-  if (!ids.length || ids.length > 60 || ids.some(id => !/^[a-zA-Z0-9_-]{1,128}$/.test(id))) invalid()
+  if (!ids.length || ids.length > 60 || ids.some(id => !VALID_ASSET_ID_RE.test(id))) invalid()
   await ready(db, env)
   const rows = await queryAssets(db).where(inArray(assets.id, ids))
   return ids.map(id => {
@@ -222,4 +303,78 @@ export async function getLibraryUsage(db: DrizzleExecutor, id: string, env = pro
       || counts.verifiedFields !== asset.indexedReferenceCount,
     separateBinaryDuplicateAssetIds: live.separateBinaryDuplicateAssetIds,
   }
+}
+
+export async function updateLibraryAssetDisplayName(
+  db: DrizzleExecutor,
+  id: string,
+  rawDisplayName: unknown,
+  env = process.env,
+) {
+  if (!VALID_ASSET_ID_RE.test(id)) invalid()
+  const nextDisplayName = normalizeFriendlyDisplayName(rawDisplayName)
+  await ready(db, env)
+  const item = await getLibraryAsset(db, id, env)
+  if (!item.canRename) {
+    throw new MediaLibraryError(403)
+  }
+  const [rawRow] = await db.select({
+    id: assets.id,
+    adminNote: assets.adminNote,
+    updatedAt: assets.updatedAt,
+  }).from(assets).where(eq(assets.id, id))
+  if (!rawRow) throw new MediaLibraryError(404)
+
+  const nextAdminNote = applyDisplayNameToAdminNote(rawRow.adminNote, nextDisplayName)
+  if (nextAdminNote === rawRow.adminNote) {
+    return item
+  }
+
+  const nextUpdatedAt = computeNextUpdatedAt(rawRow.updatedAt)
+  const updated = await db.update(assets)
+    .set({ adminNote: nextAdminNote, updatedAt: nextUpdatedAt })
+    .where(and(eq(assets.id, id), eq(assets.updatedAt, rawRow.updatedAt)))
+    .returning({ id: assets.id })
+
+  if (updated.length !== 1) {
+    throw new MediaLibraryError(409)
+  }
+  return await getLibraryAsset(db, id, env)
+}
+
+export interface DuplicateLibraryImageMatch {
+  asset: Awaited<ReturnType<typeof getLibraryAsset>>
+  usage: Awaited<ReturnType<typeof getLibraryUsage>>
+}
+
+export async function findDuplicateLibraryImages(
+  db: DrizzleExecutor,
+  rawSha256: unknown,
+  env = process.env,
+): Promise<{ available: boolean; matches: DuplicateLibraryImageMatch[] }> {
+  if (typeof rawSha256 !== 'string' || !VALID_SHA256_RE.test(rawSha256.trim())) invalid()
+  const sha256 = rawSha256.trim().toLowerCase()
+  const state = await checkMediaRegistryAvailability(db, env, { fullSchemaCheck: true })
+  if (!state.available) {
+    return { available: false, matches: [] }
+  }
+
+  const rows = await queryAssets(db)
+    .where(and(eq(assets.sha256, sha256), selectableImageFilter))
+    .orderBy(desc(indexedReferenceCount), desc(assets.createdAt), asc(assets.id))
+    .limit(6)
+
+  const matches: DuplicateLibraryImageMatch[] = []
+  for (const row of rows) {
+    const item = present(row, env)
+    if (!item.previewUrl || !item.ownershipConfirmed || item.isProtected) continue
+    try {
+      const usage = await getLibraryUsage(db, item.id, env)
+      if (usage.locations.some(loc => loc.restricted)) continue
+      matches.push({ asset: item, usage })
+    } catch {
+      // Skip any candidate whose live usage cannot be verified safely
+    }
+  }
+  return { available: true, matches }
 }

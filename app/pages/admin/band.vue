@@ -37,7 +37,11 @@ const uploadFile = async (event: Event, targetCallback: (url: string) => void) =
     targetCallback(url)
     showToast('✓ Bilden har laddats upp!')
   } catch (err: unknown) {
-    showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
+    if (isUploadCancelledError(err)) {
+      showToast('Uppladdningen avbröts.')
+    } else {
+      showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
+    }
   } finally {
     input.value = ''
   }

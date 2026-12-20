@@ -335,6 +335,10 @@ const saveSong = async () => {
           draft.uploadedPermanentUrl = uploadedUrl
           finalCoverUrl = uploadedUrl
         } catch (uploadErr: unknown) {
+          if (isUploadCancelledError(uploadErr)) {
+            showToast('Sparandet avbröts. Dina ändringar finns kvar.')
+            return
+          }
           const msg = uploadErr instanceof Error ? uploadErr.message : 'Bilden kunde inte sparas. Dina ändringar finns kvar.'
           saveErrorMessage.value = `Bilden kunde inte sparas. Dina ändringar finns kvar. (${msg})`
           showToast('⚠️ Bilden kunde inte sparas. Dina ändringar finns kvar.')

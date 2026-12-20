@@ -1,5 +1,7 @@
 import { executeAdminUpload } from '../utils/upload-client'
+import { UploadCancelledError, isUploadCancelledError } from '../utils/file-hash'
 import { UploadOperationTracker } from '../utils/upload-operation-id'
+import { useDuplicateUploadPrompt } from './useDuplicateUploadPrompt'
 
 export interface UploadOptions {
   onProgress?: (percentage: number) => void
@@ -9,6 +11,8 @@ export interface UploadOptions {
   onOperationIdChange?: (nextOperationId: string) => void
   /** Optional context scope key to isolate retry operation IDs between fields/forms */
   contextKey?: string
+  /** Check SHA-256 against verified library images before uploading (default true for images; set false for admin avatars) */
+  checkDuplicates?: boolean
 }
 
 let composableScopeCounter = 0
@@ -57,6 +61,20 @@ export const useAdminUpload = (defaultContextKey?: string) => {
     }
 
     try {
+      if (options?.checkDuplicates !== false) {
+        const { checkAndPromptDuplicateImage } = useDuplicateUploadPrompt()
+        const duplicateOutcome = await checkAndPromptDuplicateImage(file, file.name)
+        if (attempt !== latest) {
+          throw new UploadCancelledError()
+        }
+        if (duplicateOutcome.decision === 'use_existing') {
+          return duplicateOutcome.url
+        }
+        if (duplicateOutcome.decision === 'cancel') {
+          throw new UploadCancelledError()
+        }
+      }
+
       const result = await executeAdminUpload(file, {
         onProgress: options?.onProgress,
         uploadOperationId: options?.uploadOperationId,
@@ -71,8 +89,10 @@ export const useAdminUpload = (defaultContextKey?: string) => {
       if (attempt === latest) lastUploadOperationId.value = result.uploadOperationId
       return result.url
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Ett oväntat fel uppstod vid uppladdningen.'
-      if (attempt === latest) uploadError.value = msg
+      if (!isUploadCancelledError(err)) {
+        const msg = err instanceof Error ? err.message : 'Ett oväntat fel uppstod vid uppladdningen.'
+        if (attempt === latest) uploadError.value = msg
+      }
       throw err
     } finally {
       if (attempt === latest) isUploading.value = false

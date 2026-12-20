@@ -21,6 +21,8 @@ export interface PendingMediaDraft {
   uploadOperationId?: string
   /** Cached permanent URL if storage upload succeeded but DB save failed, preventing duplicate uploads on retry */
   uploadedPermanentUrl?: string | null
+  /** Set when the admin already chose "Ladda upp ändå" during duplicate check on selection */
+  skipDuplicateCheck?: boolean
 }
 
 const ALLOWED_LOCAL_IMAGE_MIMES = new Set([

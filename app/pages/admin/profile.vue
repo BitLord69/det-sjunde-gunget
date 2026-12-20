@@ -108,11 +108,6 @@ watch(
 )
 
 const { uploadAdminFile } = useAdminUpload()
-const showLibraryPicker = ref(false)
-
-const onLibraryAvatarSelected = (image: { url: string; name: string }) => {
-  profileForm.avatarUrl = image.url
-}
 
 const handleAvatarUpload = async (event: Event) => {
   const input = event.target as HTMLInputElement
@@ -124,7 +119,7 @@ const handleAvatarUpload = async (event: Event) => {
 
   try {
     showToast(`⏳ Laddar upp ${file.name}...`)
-    const url = await uploadAdminFile(file)
+    const url = await uploadAdminFile(file, { checkDuplicates: false })
     profileForm.avatarUrl = url
     showToast('✓ Profilbild uppladdad!')
   } catch (err: unknown) {
@@ -363,14 +358,6 @@ const discardProfileChanges = () => {
                   placeholder="/media/band/avatar.jpg"
                   class="input input-bordered flex-1 min-w-0 bg-base-200 input-sm text-xs font-mono text-base-content"
                 >
-                <button
-                  type="button"
-                  class="btn btn-outline btn-primary btn-sm rounded-xl cursor-pointer whitespace-nowrap"
-                  :disabled="isUploadingAvatar"
-                  @click="showLibraryPicker = true"
-                >
-                  🗂️ Välj från mediebiblioteket
-                </button>
                 <label class="btn btn-outline btn-primary btn-sm rounded-xl cursor-pointer whitespace-nowrap" :class="isUploadingAvatar ? 'loading' : ''">
                   <span>📁 Ladda upp</span>
                   <input type="file" accept="image/*" class="hidden" @change="handleAvatarUpload" >
@@ -598,11 +585,5 @@ const discardProfileChanges = () => {
         </div>
       </div>
     </div>
-
-    <AdminMediaLibraryPickerModal
-      v-model="showLibraryPicker"
-      :current-url="profileForm.avatarUrl"
-      @select="onLibraryAvatarSelected"
-    />
   </div>
 </template>

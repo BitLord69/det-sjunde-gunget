@@ -156,6 +156,10 @@ const uploadFile = async (event: Event, targetCallback: (url: string) => void) =
       },
       onError: (err) => {
         if (editingGal.value !== editingTargetAtStart) return
+        if (isUploadCancelledError(err)) {
+          showToast('Uppladdningen avbröts.')
+          return
+        }
         showToast(`⚠️ Uppladdning misslyckades: ${getErrorMessage(err, 'Fel vid uppladdning')}`)
       },
     },

@@ -31,6 +31,8 @@ const emit = defineEmits<{
 
 const dialog = ref<HTMLDialogElement>()
 const heading = ref<HTMLElement>()
+const bodyRef = ref<HTMLElement>()
+const backRef = ref<HTMLButtonElement>()
 const search = ref('')
 const sort = ref<'newest' | 'oldest' | 'name'>('newest')
 const page = ref(1)
@@ -100,6 +102,9 @@ async function inspectItem(item: LibraryItem, openMobile = false) {
   selectedItem.value = item
   if (openMobile && import.meta.client && window.matchMedia('(max-width: 767px)').matches) {
     mobileDetail.value = true
+    await nextTick()
+    bodyRef.value?.scrollTo(0, 0)
+    backRef.value?.focus({ preventScroll: true })
   }
   clearUsage()
   const token = usageGuard.begin()
@@ -251,14 +256,14 @@ onBeforeUnmount(() => {
         </button>
       </header>
 
-      <div class="picker-body">
+      <div ref="bodyRef" class="picker-body">
         <section aria-label="Sökbara bilder" class="picker-catalogue">
           <div class="picker-tools">
             <input
               v-model="search"
               type="search"
               maxlength="100"
-              placeholder="Sök efter filnamn…"
+              placeholder="Sök efter namn eller filnamn…"
               aria-label="Sök efter bild i mediebiblioteket"
             >
             <select v-model="sort" aria-label="Sortera bilder">
@@ -311,7 +316,7 @@ onBeforeUnmount(() => {
         </section>
 
         <aside aria-label="Vald bild" aria-live="polite" class="picker-detail">
-          <button type="button" class="picker-btn picker-back" @click="mobileDetail = false">
+          <button ref="backRef" type="button" class="picker-btn picker-back" @click="mobileDetail = false">
             ← Alla bilder
           </button>
 
@@ -322,9 +327,12 @@ onBeforeUnmount(() => {
           <template v-else>
             <AdminLibraryPreview :key="selectedItem.id" :item="selectedItem" large />
             <div class="space-y-1">
-              <h3 class="font-heading text-lg text-primary font-bold break-all">
+              <h3 class="font-heading text-lg text-primary font-bold break-words">
                 {{ selectedItem.name }}
               </h3>
+              <small v-if="selectedItem.customName && selectedItem.originalName" class="block text-xs opacity-75 break-all">
+                Originalfil: {{ selectedItem.originalName }}
+              </small>
               <small class="block text-xs opacity-85">{{ formatMeta(selectedItem) }}</small>
               <small class="block text-xs opacity-80">
                 Registrerad {{ new Date(selectedItem.createdAt).toLocaleDateString('sv-SE') }}

@@ -25,7 +25,8 @@
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createClient } from '@libsql/client'
-import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { randomUUID, pbkdf2Sync } from 'node:crypto'
@@ -37,7 +38,23 @@ import { once } from 'node:events'
 if (process.argv.includes('--live') || process.env.TEST_BASE_URL) {
   throw new Error('Endpoint tests require a dedicated disposable server')
 }
-const root = mkdtempSync(join(tmpdir(), 'gunget-endpoints-'))
+// Own cleanup outside the process that opens SQLite handles on Windows.
+if (!process.env.GUNGET_ENDPOINT_WORKER) {
+  const workspace = mkdtempSync(join(tmpdir(), 'gunget-endpoints-'))
+  let status = 1
+  try {
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+      env: { ...process.env, GUNGET_ENDPOINT_WORKER: workspace },
+      stdio: 'inherit',
+    })
+    if (child.error) throw child.error
+    status = child.status ?? 1
+  } finally {
+    await rm(workspace, { recursive: true, force: true, maxRetries: 10 })
+  }
+  process.exit(status)
+}
+const root = mkdtempSync(join(process.env.GUNGET_ENDPOINT_WORKER, 'fixture-'))
 const url = pathToFileURL(join(root, 'test.db')).href
 const password = randomUUID()
 const memberId = randomUUID()
@@ -865,5 +882,4 @@ try {
     spawnedServerProcess.kill()
     await stopped
   }
-  await rm(root, { recursive: true, force: true, maxRetries: 10 })
 }

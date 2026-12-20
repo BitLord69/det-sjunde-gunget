@@ -79,6 +79,7 @@ async function openFile(id: string, event: MouseEvent) {
   if (back.value?.offsetWidth) focusTop(back.value)
 }
 async function showGrid() {
+  document.querySelector<HTMLAudioElement>('#media-detail audio')?.pause()
   mobileDetail.value = false
   await nextTick()
   trigger?.focus({ preventScroll: true })
@@ -169,11 +170,14 @@ onMounted(() => {
           </template>
           <template v-else-if="!asset">Hämtar filinformation…</template>
           <template v-else>
-            <AdminLibraryPreview :item="asset" large />
+            <AdminLibraryPreview :key="asset.id" :item="asset" large />
             <h2 class="font-heading text-primary font-bold">{{ asset.name }}</h2>
             <small>{{ metadata(asset) }}</small>
             <small>Registrerad {{ new Date(asset.createdAt).toLocaleDateString('sv-SE') }} · {{ verification[asset.verificationStatus] }}</small>
             <strong v-if="asset.isProtected || !asset.ownershipConfirmed">{{ summary(asset) }}</strong>
+            <AdminArchiveReview v-if="asset.archiveSource" :key="asset.id" :item="asset"
+              :unused="!!usage && usage.id === asset.id && !usage.needsReview && !usage.locations.length"
+              @removed="changePage(items.length === 1 && page > 1 ? page - 1 : page)" />
             <div v-if="usageError" role="alert">
               Användningen kunde inte kontrolleras. {{ usageError }}
               <button type="button" @click="select(selected)">Försök igen</button>
@@ -222,7 +226,8 @@ onMounted(() => {
 .library.enlarged { font-size: 1.12rem; }
 .library h1, .library h2, .library h3 { line-height: 1.2; transform: none; margin: 0; }
 .library h1 { font-size: clamp(1.55rem, 5vw, 2.2rem); }
-.library h2 { font-size: 1.45em; }
+.library h2 { font-size: 1.45em; overflow-wrap: anywhere; }
+.tile strong { overflow-wrap: anywhere; }
 .library h3 { color: color-mix(in srgb, var(--color-primary) 65%, var(--color-base-content)); font-size: 1.25em; margin-top: .5em; }
 .library small { display: block; opacity: .85; font-size: .9em; }
 .library :is(h1, button) { scroll-margin-top: 5rem; }

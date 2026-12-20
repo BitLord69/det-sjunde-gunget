@@ -5,8 +5,16 @@ import type { LibraryItem } from '~/composables/useMediaLibrary'
 const props = defineProps<{ item: LibraryItem; large?: boolean }>()
 const failed = ref(false)
 const reviewed = ref<string>()
-const src = computed(() => props.item.previewUrl ?? reviewed.value)
+const src = computed(() => props.item.previewUrl ?? reviewed.value
+  ?? (props.item.type === 'image' ? props.item.archiveSource : null))
+const viewer = ref<HTMLDialogElement>()
+const zoom = ref(false)
+function openViewer() {
+  zoom.value = false
+  viewer.value?.showModal()
+}
 watch(() => props.item, async (item, _, onCleanup) => {
+  viewer.value?.close()
   failed.value = false
   reviewed.value = undefined
   if (!import.meta.client || !item.reviewSource || item.isProtected || item.previewUrl) return
@@ -31,7 +39,10 @@ const labels: Record<string, string> = {
 </script>
 
 <template>
-  <span class="preview" :class="{ large }">
+  <component :is="large && src && !failed ? 'button' : 'span'" class="preview" :class="{ large }"
+    :type="large && src ? 'button' : undefined"
+    :aria-label="large && src ? 'Öppna hela bilden: ' + item.name : undefined"
+    @click="large && src && !failed && openViewer()">
     <img
       v-if="src && !failed"
       :src="src"
@@ -40,12 +51,26 @@ const labels: Record<string, string> = {
       referrerpolicy="no-referrer"
       @error="failed = true"
     >
+    <audio v-else-if="large && item.type === 'audio' && item.archiveSource"
+      :key="item.id" :src="item.archiveSource" controls preload="none" :aria-label="item.name" />
     <span v-else>
       <strong class="font-heading block">{{ labels[item.type] || 'Fil' }}</strong>
       <small v-if="failed">Bilden kunde inte visas</small>
       <small v-else-if="large">Ingen förhandsvisning</small>
     </span>
-  </span>
+  </component>
+  <Teleport v-if="large && src" to="body">
+    <dialog ref="viewer" class="media-viewer" :aria-label="item.name" @click.self="viewer?.close()">
+      <header>
+        <strong>{{ item.name }}</strong>
+        <button type="button" @click="zoom = !zoom">{{ zoom ? 'Anpassa' : 'Originalstorlek' }}</button>
+        <button type="button" autofocus @click="viewer?.close()">Stäng ×</button>
+      </header>
+      <div :class="{ zoom }" tabindex="0">
+        <img :src="src" :alt="item.name">
+      </div>
+    </dialog>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -61,6 +86,18 @@ const labels: Record<string, string> = {
   grid-template-columns: minmax(0, 1fr);
 }
 .preview img { width: 100%; height: 100%; object-fit: cover; }
-.large { border-radius: .5rem; }
+.large { border-radius: .5rem; width: 100%; }
+button.large { padding: 0; cursor: zoom-in; position: relative; }
+button.large::after { content: 'Förstora ⤢'; position: absolute; bottom: .4rem; right: .4rem; background: #170f09eb; color: #ffdfa2; padding: .2rem .55rem; border-radius: .35rem; }
+audio { max-width: 95%; }
+.media-viewer { margin: auto; width: 96vw; max-width: 96vw; height: 94dvh; max-height: 94dvh; color: #ffe3b2; background: #180f0a; border: 1px solid #aa814f; border-radius: .75rem; padding: 0; }
+.media-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.media-viewer::backdrop { background: #090603eb; }
+header { display: flex; align-items: center; gap: .6rem; padding: .6rem; flex-wrap: wrap; }
+header strong { flex: 1 1 9rem; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+header button { min-height: 44px; padding: 0 .7rem; border: 1px solid #aa814f; border-radius: .45rem; cursor: pointer; }
+.media-viewer div { overflow: auto; overscroll-behavior: contain; }
+.media-viewer img { width: 100%; height: 100%; object-fit: contain; }
+.zoom img { width: auto; height: auto; max-width: none; max-height: none; margin: auto; }
 .large img { object-fit: contain; }
 </style>

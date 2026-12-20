@@ -125,6 +125,16 @@ test('4C GET handlers enforce real session checks, equal access, private caching
     await db.insert(schema.adminSessions).values({ id, userId: id, token: id, expiresAt: new Date(Date.now() + 60000) })
   }
   await tursoClient.execute('PRAGMA query_only=ON')
+  const { default: archive } = await import('../../server/api/admin/media/archive.post.ts')
+  globalThis.getHeader = (event, name) => event[name]
+  globalThis.readBody = async () => ({ action: 'remove', id: 'a' })
+  await assert.rejects(archive({}), { statusCode: 401 })
+  for (const admin of ['one', 'two']) {
+    const event = { gunget_session: admin, 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }
+    await assert.rejects(archive(event), { statusCode: 403 })
+    assert.equal(event['Cache-Control'], 'private, no-store')
+    await assert.rejects(archive({ ...event, 'sec-fetch-site': 'same-origin', 'content-type': 'text/plain' }), { statusCode: 403 })
+  }
   for (const path of ['index', '[id]', '[id]/usage']) {
     const { default: handler } = await import('../../server/api/admin/media/assets/' + path + '.get.ts')
     await assert.rejects(handler({}), { statusCode: 401 })

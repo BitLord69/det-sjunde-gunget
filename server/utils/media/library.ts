@@ -1,5 +1,5 @@
 import { reviewedCoverHash, reviewedCoverSize } from '../../../shared/utils/reviewed-cover'
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { galleryItems, mediaAssets as assets } from '../../db/schema'
 import { isTrustedMediaUrl } from '../storage/index'
 import { discoverMediaAssetUsageLocations, type MediaUsageLocation } from './references'
@@ -69,6 +69,10 @@ const kind = sql<string>`case
   else 'other' end`
 const indexed = sql`exists (select 1 from media_references r where ${linked})`
 const columns = {
+  historical: sql<number>`case when ${assets.protectionReason} = 'Historical object pending manual review'
+    and ${assets.uploadOperationId} is null and ${assets.adminNote} is null
+    and ${assets.detectedMediaType} = ${assets.contentType} and length(${assets.sha256}) = 64
+    then 1 else 0 end`.mapWith(Number),
   reviewedCover: sql<number>`case when ${assets.sha256} = ${reviewedCoverHash}
     and ${assets.detectedMediaType} = 'image/webp'
     and exists (select 1 from media_references r where ${linked}
@@ -90,14 +94,20 @@ function queryAssets(db: DrizzleExecutor) {
 }
 
 function present(row: Awaited<ReturnType<typeof queryAssets>>[number], env: NodeJS.ProcessEnv) {
-  const { canonicalUrl, storageProvider, storeNamespace, objectKey, restricted, reviewedCover, ...item } = row
+  const { canonicalUrl, storageProvider, storeNamespace, objectKey, restricted, reviewedCover, historical, ...item } = row
   const resolved = resolveMediaIdentity(canonicalUrl, env)
   const managed = item.classification === 'MANAGED_STORAGE' && resolved?.classification === 'MANAGED_STORAGE'
     && resolved.storageProvider === storageProvider && resolved.storeNamespace === storeNamespace
     && resolved.objectKey === objectKey && resolved.canonicalUrl === canonicalUrl
-  const safeImage = managed && !restricted && !item.isProtected && /^image\/(jpeg|png|webp|gif|avif)$/.test(item.contentType)
+  const safeSource = managed && !restricted
     && !/[?#\\]/.test(canonicalUrl) && !objectKey.split('/').some(part => part === '..' || part === '.')
     && (storageProvider === 'local' || isTrustedMediaUrl(canonicalUrl, env))
+  const image = /^image\/(jpeg|png|webp|gif|avif)$/.test(item.contentType)
+  const safeImage = safeSource && !item.isProtected && image
+  // Historical review never grants replacement eligibility or removes protection.
+  const archive = safeSource && historical === 1 && storageProvider === 'vercel-blob'
+    && item.isProtected && item.lifecycleStatus === 'PROTECTED' && item.verificationStatus === 'VERIFIED'
+    && item.indexedReferenceCount === 0 && (image || item.contentType === 'audio/mpeg')
   const canPreview = safeImage && item.verificationStatus === 'VERIFIED'
     && ['ACTIVE', 'PENDING_ATTACHMENT', 'UNREFERENCED'].includes(item.lifecycleStatus)
   // previewUrl also authorizes replacement. Never use it for this exception.
@@ -105,7 +115,10 @@ function present(row: Awaited<ReturnType<typeof queryAssets>>[number], env: Node
     && item.verificationStatus === 'MISMATCH' && item.lifecycleStatus === 'REQUIRES_REVIEW'
     && item.contentType === 'image/jpeg' && item.sizeBytes === reviewedCoverSize
     && item.width === 1024 && item.height === 1024 && item.indexedReferenceCount === 1
-  return { ...item, ownershipConfirmed: managed, previewUrl: canPreview ? canonicalUrl : null,
+  const filename = objectKey.split('/').pop()
+  const name = archive && filename && !/[@%\\?#]/.test(filename) ? filename : item.name
+  return { ...item, name, archiveSource: archive ? canonicalUrl : null,
+    ownershipConfirmed: managed, previewUrl: canPreview ? canonicalUrl : null,
     reviewSource: displayOnly ? canonicalUrl : null }
 }
 
@@ -117,8 +130,15 @@ async function ready(db: DrizzleExecutor, env: NodeJS.ProcessEnv) {
 export async function listLibraryAssets(db: DrizzleExecutor, query: Record<string, unknown>, env = process.env) {
   const f = parseFilters(query)
   await ready(db, env)
+  // Search only filenames already safe to display, never hidden storage paths.
+  const archiveMatches = f.q ? (await queryAssets(db).where(and(
+    eq(assets.isProtected, true), eq(assets.protectionReason, 'Historical object pending manual review'),
+  ))).map(row => present(row, env))
+    .filter(item => item.archiveSource && item.name.toLowerCase().includes(f.q.toLowerCase()))
+    .map(item => item.id) : []
   const where = and(
-    f.q ? sql`instr(${searchName}, ${f.q.toLowerCase()}) > 0` : undefined,
+    f.q ? or(sql`instr(${searchName}, ${f.q.toLowerCase()}) > 0`,
+      archiveMatches.length ? inArray(assets.id, archiveMatches) : undefined) : undefined,
     f.type === 'all' ? undefined : sql`${kind} = ${f.type}`,
     f.usage === 'all' ? undefined : f.usage === 'indexed' ? indexed : sql`not ${indexed}`,
     f.status === 'protected' ? eq(assets.isProtected, true)

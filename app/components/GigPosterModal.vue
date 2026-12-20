@@ -925,7 +925,7 @@ const generatePosterWithAi = async () => {
                 type="button"
                 class="py-1.5 px-0.5 rounded-lg text-center font-bold text-[10px] transition-all cursor-pointer truncate"
                 :class="imageSource === 'library' ? 'bg-primary text-primary-content shadow' : 'text-base-content/70 hover:text-base-content'"
-                @click="if (selectedLibraryPhoto) { imageSource = 'library' } else { showLibraryPicker = true }"
+                @click="selectedLibraryPhoto ? (imageSource = 'library') : (showLibraryPicker = true)"
               >
                 🗂️ Bibliotek
               </button>

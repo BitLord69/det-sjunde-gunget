@@ -261,7 +261,8 @@ const toggleMobileLyricsDock = () => {
   if (playerViewTab.value === 'lyrics') {
     nextTick(() => {
       const el = document.querySelector('[data-testid="jukebox-cabinet"]')
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const prefersReduced = import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' })
     })
   }
 }
@@ -343,8 +344,9 @@ const seekToLyricLine = (line: ParsedLrcLine) => {
 // Auto-scroll the teleprompter smoothly to the active line
 const scrollToActiveLyric = (idx: number) => {
   if (!prompterContainer.value) return
+  const behavior: ScrollBehavior = import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
   if (idx < 0) {
-    prompterContainer.value.scrollTo({ top: 0, behavior: 'smooth' })
+    prompterContainer.value.scrollTo({ top: 0, behavior })
     return
   }
   const el = prompterContainer.value.querySelector(`[data-lyric-idx="${idx}"]`) as HTMLElement | null
@@ -353,7 +355,7 @@ const scrollToActiveLyric = (idx: number) => {
     const targetScroll = el.offsetTop - (container.clientHeight / 2) + (el.clientHeight / 2)
     container.scrollTo({
       top: Math.max(0, targetScroll),
-      behavior: 'smooth',
+      behavior,
     })
   }
 }

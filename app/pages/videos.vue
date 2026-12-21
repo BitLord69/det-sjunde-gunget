@@ -43,60 +43,109 @@ const filteredVideos = computed(() => {
   )
 })
 
-const chronologicalVideos = computed(() => {
-  return [...filteredVideos.value].sort((a, b) => {
-    const ta = a.publishedAt ? new Date(a.publishedAt).getTime() : 0
-    const tb = b.publishedAt ? new Date(b.publishedAt).getTime() : 0
-    return tb - ta
-  })
-})
-
 const videoTimelineGroups = computed(() =>
-  groupItemsByMonth(chronologicalVideos.value, (v) => v.publishedAt, locale.value),
+  groupItemsByMonth(filteredVideos.value, (v) => v.publishedAt, locale.value),
 )
 
 const activeVideoMonthKey = ref('')
-const { scrollToElement } = useSmoothScroll()
+const { scrollToElement, cancel: cancelSmoothScroll, isScrolling } = useSmoothScroll()
+let programmaticTargetKey: string | null = null
+let scrollSpyRaf = 0
 
 watch(
   videoTimelineGroups,
   (groups) => {
-    if (groups.length > 0 && !groups.some((g) => g.key === activeVideoMonthKey.value)) {
+    cancelSmoothScroll()
+    programmaticTargetKey = null
+    if (groups.length === 0) {
+      activeVideoMonthKey.value = ''
+      return
+    }
+    if (!groups.some((g) => g.key === activeVideoMonthKey.value)) {
       activeVideoMonthKey.value = groups[0]!.key
     }
   },
   { immediate: true },
 )
 
-const scrollToVideoMonth = (groupKey: string) => {
-  activeVideoMonthKey.value = groupKey
-  scrollToElement(`video-month-${groupKey}`, 96)
-}
+watch(videoViewMode, () => {
+  cancelSmoothScroll()
+  programmaticTargetKey = null
+})
 
-const isVideoRightAligned = (videoId: string) => {
-  const idx = chronologicalVideos.value.findIndex((v) => v.id === videoId)
-  return idx >= 0 && idx % 2 === 1
-}
-
-const updateActiveVideoMonthOnScroll = () => {
-  if (videoViewMode.value !== 'timeline') return
+const rightAlignedVideoIds = computed(() => {
+  const ids = new Set<string>()
+  let idx = 0
   for (const group of videoTimelineGroups.value) {
-    const el = document.getElementById(`video-month-${group.key}`)
-    if (!el) continue
-    const rect = el.getBoundingClientRect()
-    if (rect.top <= 200 && rect.bottom > 80) {
-      activeVideoMonthKey.value = group.key
-      break
+    for (const v of group.items) {
+      if (idx % 2 === 1) ids.add(v.id)
+      idx += 1
     }
+  }
+  return ids
+})
+
+const formatVideoDate = (raw: Date | string | number | null | undefined, month: 'short' | 'long' = 'short') =>
+  formatCalendarDate(raw, locale.value, { year: 'numeric', month, day: 'numeric' })
+
+const isVideoRightAligned = (videoId: string) => rightAlignedVideoIds.value.has(videoId)
+
+const updateActiveVideoMonthNow = () => {
+  if (videoViewMode.value !== 'timeline' || isScrolling.value || programmaticTargetKey !== null) return
+  const sections = videoTimelineGroups.value
+    .map((group) => {
+      const el = document.getElementById(`video-month-${group.key}`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { key: group.key, top: rect.top, bottom: rect.bottom }
+    })
+    .filter((s): s is { key: string; top: number; bottom: number } => s !== null)
+
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+  const resolved = resolveActiveTimelineGroupKey(sections, {
+    anchorY: 200,
+    atBottom,
+    viewportHeight: window.innerHeight,
+  })
+  if (resolved) {
+    activeVideoMonthKey.value = resolved
   }
 }
 
+const scheduleActiveVideoMonthUpdate = () => {
+  if (scrollSpyRaf) return
+  scrollSpyRaf = window.requestAnimationFrame(() => {
+    scrollSpyRaf = 0
+    updateActiveVideoMonthNow()
+  })
+}
+
+const scrollToVideoMonth = (groupKey: string) => {
+  activeVideoMonthKey.value = groupKey
+  programmaticTargetKey = groupKey
+  scrollToElement(
+    `video-month-${groupKey}`,
+    96,
+    () => {
+      programmaticTargetKey = null
+    },
+    () => {
+      programmaticTargetKey = null
+      scheduleActiveVideoMonthUpdate()
+    },
+  )
+}
+
 onMounted(() => {
-  window.addEventListener('scroll', updateActiveVideoMonthOnScroll, { passive: true })
+  window.addEventListener('scroll', scheduleActiveVideoMonthUpdate, { passive: true })
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateActiveVideoMonthOnScroll)
+  window.removeEventListener('scroll', scheduleActiveVideoMonthUpdate)
+  if (scrollSpyRaf) {
+    window.cancelAnimationFrame(scrollSpyRaf)
+    scrollSpyRaf = 0
+  }
 })
 </script>
 
@@ -132,6 +181,7 @@ onBeforeUnmount(() => {
         <input
           v-model="searchQuery"
           type="text"
+          :aria-label="locale === 'en' ? 'Search videos' : 'Sök bland videoklipp'"
           :placeholder="locale === 'en' ? 'Search videos...' : 'Sök bland videoklipp...'"
           class="input input-bordered input-sm w-full bg-base-200/90 pl-9 text-xs rounded-full"
         >
@@ -196,7 +246,7 @@ onBeforeUnmount(() => {
 
           <div class="pt-3 border-t border-primary/15 flex items-center justify-between text-xs">
             <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
-              📅 {{ new Date(video.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { year: 'numeric', month: 'short', day: 'numeric' }) }}
+              📅 {{ formatVideoDate(video.publishedAt, 'short') }}
             </span>
             <span class="text-secondary font-bold inline-flex items-center gap-1">
               <span>{{ t('videos.play_video') }}</span>
@@ -268,7 +318,7 @@ onBeforeUnmount(() => {
               <div class="space-y-2 min-w-0">
                 <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-secondary font-bold">
                   <span v-if="video.publishedAt">
-                    📅 {{ new Date(video.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { year: 'numeric', month: 'short', day: 'numeric' }) }}
+                    📅 {{ formatVideoDate(video.publishedAt, 'short') }}
                   </span>
                   <span class="opacity-50">•</span>
                   <span>YouTube</span>
@@ -363,12 +413,13 @@ onBeforeUnmount(() => {
               {{ selectedVideo.title }}
             </h2>
             <span v-if="selectedVideo.publishedAt" class="text-[11px] text-base-content/60 font-mono">
-              {{ new Date(selectedVideo.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { year: 'numeric', month: 'long', day: 'numeric' }) }}
+              {{ formatVideoDate(selectedVideo.publishedAt, 'long') }}
             </span>
           </div>
           <button
             type="button"
             class="btn btn-ghost btn-sm btn-circle text-xl hover:bg-primary/20 shrink-0"
+            :aria-label="t('videos.close_video')"
             :title="t('videos.close_video')"
             @click="closePlayer"
           >

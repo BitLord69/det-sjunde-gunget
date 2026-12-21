@@ -6,6 +6,8 @@
 export function useSmoothScroll() {
   let activeRaf = 0
   let cleanupListeners: (() => void) | null = null
+  let activeOnCancel: (() => void) | null = null
+  const isScrolling = ref(false)
 
   // Exact cubic-bezier(0.42, 0, 0.82, 1): gentle start, smooth acceleration, soft settle
   const cubicBezier = (t: number): number => {
@@ -24,7 +26,7 @@ export function useSmoothScroll() {
     return 3 * (1 - u) * u ** 2 + u ** 3
   }
 
-  const cancel = () => {
+  const cleanup = () => {
     if (activeRaf && import.meta.client) {
       window.cancelAnimationFrame(activeRaf)
     }
@@ -33,11 +35,24 @@ export function useSmoothScroll() {
       cleanupListeners()
       cleanupListeners = null
     }
+    isScrolling.value = false
   }
 
-  const scrollToY = (targetY: number, onComplete?: () => void) => {
+  const cancel = () => {
+    const wasScrolling = isScrolling.value || activeRaf !== 0
+    const onCancel = activeOnCancel
+    activeOnCancel = null
+    cleanup()
+    if (wasScrolling && onCancel) {
+      onCancel()
+    }
+  }
+
+  const scrollToY = (targetY: number, onComplete?: () => void, onCancel?: () => void) => {
     if (!import.meta.client) return
-    cancel()
+    // Superseding an in-flight programmatic scroll cleans up silently without triggering onCancel
+    activeOnCancel = null
+    cleanup()
 
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
     const clampedTarget = Math.max(0, Math.min(maxScroll, targetY))
@@ -52,6 +67,8 @@ export function useSmoothScroll() {
 
     const duration = Math.min(1000, Math.max(400, 340 + Math.abs(delta) * 0.20))
     const startTime = performance.now()
+    isScrolling.value = true
+    activeOnCancel = onCancel ?? null
 
     const stopOnUserInput = () => cancel()
     const stopOnKey = (e: KeyboardEvent) => {
@@ -78,7 +95,8 @@ export function useSmoothScroll() {
       if (progress < 1) {
         activeRaf = window.requestAnimationFrame(step)
       } else {
-        cancel()
+        activeOnCancel = null
+        cleanup()
         onComplete?.()
       }
     }
@@ -86,12 +104,12 @@ export function useSmoothScroll() {
     activeRaf = window.requestAnimationFrame(step)
   }
 
-  const scrollToElement = (id: string, offset = 84, onComplete?: () => void) => {
+  const scrollToElement = (id: string, offset = 84, onComplete?: () => void, onCancel?: () => void) => {
     if (!import.meta.client) return
     const el = document.getElementById(id)
     if (!el) return
     const targetY = el.getBoundingClientRect().top + window.scrollY - offset
-    scrollToY(targetY, onComplete)
+    scrollToY(targetY, onComplete, onCancel)
   }
 
   onBeforeUnmount(() => {
@@ -102,5 +120,6 @@ export function useSmoothScroll() {
     scrollToY,
     scrollToElement,
     cancel,
+    isScrolling: readonly(isScrolling),
   }
 }

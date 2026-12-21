@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import type { NewsPost } from '~/types'
 
-interface TimelineGroup {
-  key: string
-  year: number
-  monthLabel: string
-  shortLabel: string
-  monthOnlyLabel: string
-  posts: NewsPost[]
-}
-
 const PAGE_SIZE = 12
 
 const { t, locale } = useI18n()
@@ -33,161 +24,104 @@ const hasMore = computed(() => visibleLimit.value < allPosts.value.length)
 const selectedLightbox = ref<{ id?: string; mediaUrl: string; altTextSv?: string | null; captionSv?: string | null } | null>(null)
 const highlightedPostId = ref<string | null>(null)
 const activeMonthKey = ref<string>('')
-const hoveredMonthKey = ref<string | null>(null)
-const isScrubbing = ref(false)
-const timelineRailRef = ref<HTMLElement | null>(null)
 const loadMoreTriggerRef = ref<HTMLElement | null>(null)
 
-const getPostDate = (post: NewsPost) => {
-  const raw = post.publishedAt || post.createdAt
-  const d = raw ? new Date(raw) : new Date()
-  return Number.isNaN(d.getTime()) ? new Date() : d
-}
-
-const buildGroups = (list: NewsPost[]): TimelineGroup[] => {
-  const map = new Map<string, TimelineGroup>()
-  const loc = locale.value === 'en' ? 'en-US' : 'sv-SE'
-
-  for (const post of list) {
-    const d = getPostDate(post)
-    const year = d.getFullYear()
-    const month = String(d.getMonth() + 1).padStart(2, '0')
-    const key = `${year}-${month}`
-
-    if (!map.has(key)) {
-      const monthName = d.toLocaleDateString(loc, { month: 'long', year: 'numeric' })
-      const shortMonth = d.toLocaleDateString(loc, { month: 'short', year: 'numeric' })
-      const monthOnly = d.toLocaleDateString(loc, { month: 'short' }).replace(/\.$/, '')
-      map.set(key, {
-        key,
-        year,
-        monthLabel: monthName.charAt(0).toUpperCase() + monthName.slice(1),
-        shortLabel: shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1),
-        monthOnlyLabel: monthOnly.charAt(0).toUpperCase() + monthOnly.slice(1),
-        posts: [],
-      })
-    }
-    map.get(key)!.posts.push(post)
-  }
-
-  return Array.from(map.values())
-}
-
 // Complete timeline index across ALL posts (for the Google Photos-style right scrubber)
-const allTimelineGroups = computed(() => buildGroups(allPosts.value))
+const allTimelineGroups = computed(() =>
+  groupItemsByMonth(allPosts.value, (post) => post.publishedAt || post.createdAt, locale.value),
+)
 // Currently rendered posts grouped by month/year
-const visibleGroups = computed(() => buildGroups(visiblePosts.value))
-
-const timelineYears = computed(() => {
-  const seen = new Set<number>()
-  const years: number[] = []
-  for (const g of allTimelineGroups.value) {
-    if (!seen.has(g.year)) {
-      seen.add(g.year)
-      years.push(g.year)
-    }
-  }
-  return years
-})
-
-const selectedMobileYear = computed(() => {
-  const activeGroup = allTimelineGroups.value.find((g) => g.key === activeMonthKey.value)
-  return activeGroup?.year ?? timelineYears.value[0] ?? new Date().getFullYear()
-})
-
-const monthsForSelectedYear = computed(() =>
-  allTimelineGroups.value.filter((g) => g.year === selectedMobileYear.value),
+const visibleGroups = computed(() =>
+  groupItemsByMonth(visiblePosts.value, (post) => post.publishedAt || post.createdAt, locale.value),
 )
 
-const selectMobileYear = (year: number) => {
-  const firstInYear = allTimelineGroups.value.find((g) => g.year === year)
-  if (firstInYear) {
-    void scrollToMonth(firstInYear.key)
-  }
-}
+const { scrollToElement, cancel: cancelSmoothScroll, isScrolling } = useSmoothScroll()
+let programmaticTargetKey: string | null = null
+let scrollSpyRaf = 0
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(
   allTimelineGroups,
   (groups) => {
-    if (!activeMonthKey.value && groups[0]) {
-      activeMonthKey.value = groups[0].key
+    cancelSmoothScroll()
+    programmaticTargetKey = null
+    if (groups.length === 0) {
+      activeMonthKey.value = ''
+      return
+    }
+    if (!groups.some((g) => g.key === activeMonthKey.value)) {
+      activeMonthKey.value = groups[0]!.key
     }
   },
   { immediate: true },
 )
 
-const isFirstOfYear = (idx: number) => {
-  if (idx === 0) return true
-  const prev = allTimelineGroups.value[idx - 1]
-  const curr = allTimelineGroups.value[idx]
-  return Boolean(prev && curr && prev.year !== curr.year)
-}
+const rightAlignedPostIds = computed(() => {
+  const ids = new Set<string>()
+  visiblePosts.value.forEach((p, idx) => {
+    if (idx % 2 === 1) ids.add(p.id)
+  })
+  return ids
+})
 
-const isRightAligned = (postId: string) => {
-  const idx = visiblePosts.value.findIndex((p) => p.id === postId)
-  return idx >= 0 && idx % 2 === 1
-}
-
-const { scrollToElement } = useSmoothScroll()
+const isRightAligned = (postId: string) => rightAlignedPostIds.value.has(postId)
 
 const loadMore = () => {
   if (!hasMore.value) return
   visibleLimit.value = Math.min(allPosts.value.length, visibleLimit.value + PAGE_SIZE)
 }
 
-const scrollToMonth = async (groupKey: string) => {
-  const targetIdx = allPosts.value.findIndex((p) => {
-    const d = getPostDate(p)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === groupKey
+const updateActiveMonthNow = () => {
+  if (isScrolling.value || programmaticTargetKey !== null) return
+  const sections = visibleGroups.value
+    .map((group) => {
+      const el = document.getElementById(`month-${group.key}`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { key: group.key, top: rect.top, bottom: rect.bottom }
+    })
+    .filter((s): s is { key: string; top: number; bottom: number } => s !== null)
+
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+  const resolved = resolveActiveTimelineGroupKey(sections, {
+    anchorY: 180,
+    atBottom,
+    viewportHeight: window.innerHeight,
   })
+  if (resolved) {
+    activeMonthKey.value = resolved
+  }
+}
+
+const scheduleActiveMonthUpdate = () => {
+  if (scrollSpyRaf) return
+  scrollSpyRaf = window.requestAnimationFrame(() => {
+    scrollSpyRaf = 0
+    updateActiveMonthNow()
+  })
+}
+
+const scrollToMonth = async (groupKey: string) => {
+  const targetGroup = allTimelineGroups.value.find((g) => g.key === groupKey)
+  const firstPostId = targetGroup?.items[0]?.id
+  const targetIdx = firstPostId ? allPosts.value.findIndex((p) => p.id === firstPostId) : -1
   if (targetIdx >= 0 && targetIdx >= visibleLimit.value) {
     visibleLimit.value = Math.min(allPosts.value.length, targetIdx + PAGE_SIZE)
     await nextTick()
   }
   activeMonthKey.value = groupKey
-  scrollToElement(`month-${groupKey}`, 96)
-}
-
-const scrubAtPointer = (clientY: number) => {
-  const rail = timelineRailRef.value
-  if (!rail || allTimelineGroups.value.length === 0) return
-  const rect = rail.getBoundingClientRect()
-  const ratio = Math.max(0, Math.min(0.9999, (clientY - rect.top) / Math.max(1, rect.height)))
-  const idx = Math.floor(ratio * allTimelineGroups.value.length)
-  const target = allTimelineGroups.value[idx]
-  if (target) {
-    hoveredMonthKey.value = target.key
-    if (isScrubbing.value) {
-      void scrollToMonth(target.key)
-    }
-  }
-}
-
-const onRailPointerDown = (e: PointerEvent) => {
-  isScrubbing.value = true
-  ;(e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId)
-  scrubAtPointer(e.clientY)
-}
-
-const onRailPointerMove = (e: PointerEvent) => {
-  scrubAtPointer(e.clientY)
-}
-
-const onRailPointerUp = () => {
-  isScrubbing.value = false
-}
-
-const updateActiveMonthOnScroll = () => {
-  if (isScrubbing.value) return
-  for (const group of visibleGroups.value) {
-    const el = document.getElementById(`month-${group.key}`)
-    if (!el) continue
-    const rect = el.getBoundingClientRect()
-    if (rect.top <= 180 && rect.bottom > 80) {
-      activeMonthKey.value = group.key
-      break
-    }
-  }
+  programmaticTargetKey = groupKey
+  scrollToElement(
+    `month-${groupKey}`,
+    96,
+    () => {
+      programmaticTargetKey = null
+    },
+    () => {
+      programmaticTargetKey = null
+      scheduleActiveMonthUpdate()
+    },
+  )
 }
 
 let loadObserver: IntersectionObserver | null = null
@@ -202,18 +136,20 @@ const scrollToHashPostIfNeeded = async () => {
       visibleLimit.value = Math.min(allPosts.value.length, idx + PAGE_SIZE)
       await nextTick()
     }
-    const targetPost = allPosts.value[idx]
-    if (targetPost) {
-      const d = getPostDate(targetPost)
-      activeMonthKey.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const matchingGroup = allTimelineGroups.value.find((g) => g.items.some((p) => p.id === targetId))
+    if (matchingGroup) {
+      activeMonthKey.value = matchingGroup.key
     }
     highlightedPostId.value = targetId
     const el = document.getElementById(`post-${targetId}`)
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' })
     }
-    setTimeout(() => {
+    if (highlightTimer) clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
       if (highlightedPostId.value === targetId) highlightedPostId.value = null
+      highlightTimer = null
     }, 3500)
   }
 }
@@ -224,7 +160,7 @@ watch(() => route.hash, () => {
 
 onMounted(() => {
   void scrollToHashPostIfNeeded()
-  window.addEventListener('scroll', updateActiveMonthOnScroll, { passive: true })
+  window.addEventListener('scroll', scheduleActiveMonthUpdate, { passive: true })
   if (typeof IntersectionObserver !== 'undefined' && loadMoreTriggerRef.value) {
     loadObserver = new IntersectionObserver(
       (entries) => {
@@ -239,7 +175,15 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateActiveMonthOnScroll)
+  window.removeEventListener('scroll', scheduleActiveMonthUpdate)
+  if (scrollSpyRaf) {
+    window.cancelAnimationFrame(scrollSpyRaf)
+    scrollSpyRaf = 0
+  }
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
   loadObserver?.disconnect()
 })
 </script>
@@ -276,35 +220,13 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <!-- Mobile / Tablet Two-Tier Timeline Quick-Jump: Mechanical Join for Years & Months (< lg) -->
-      <div v-if="allTimelineGroups.length > 1" class="lg:hidden space-y-2.5 bg-base-200/50 p-3 rounded-2xl border border-primary/15">
-        <div class="join gunget-join flex-wrap" role="group" :aria-label="locale === 'en' ? 'Filter by year' : 'Välj år'">
-          <button
-            v-for="year in timelineYears"
-            :key="`mob-yr-${year}`"
-            type="button"
-            class="join-item gunget-join-btn font-mono text-xs px-3 py-1"
-            :class="selectedMobileYear === year ? 'gunget-join-active' : ''"
-            :aria-pressed="selectedMobileYear === year"
-            @click="selectMobileYear(year)"
-          >
-            {{ year }}
-          </button>
-        </div>
-        <div class="join gunget-join flex-wrap" role="group" :aria-label="locale === 'en' ? 'Jump to month' : 'Hoppa till månad'">
-          <button
-            v-for="group in monthsForSelectedYear"
-            :key="`mob-${group.key}`"
-            type="button"
-            class="join-item gunget-join-btn font-mono text-xs px-2.5 py-1"
-            :class="activeMonthKey === group.key ? 'gunget-join-active' : ''"
-            :aria-pressed="activeMonthKey === group.key"
-            @click="scrollToMonth(group.key)"
-          >
-            {{ group.monthOnlyLabel }}
-          </button>
-        </div>
-      </div>
+      <!-- Unified Mobile Quick-Jump & Desktop Sticky Timeline Scrubber -->
+      <TimelineNavigator
+        :groups="allTimelineGroups"
+        :active-key="activeMonthKey"
+        :aria-label="t('news.timeline_jump')"
+        @jump="scrollToMonth"
+      />
 
       <!-- Uniform Chronological Timeline Groups -->
       <div class="space-y-10">
@@ -321,7 +243,7 @@ onBeforeUnmount(() => {
             </h2>
             <div class="h-px flex-1 bg-primary/20" />
             <span class="text-xs font-mono text-base-content/55">
-              {{ group.posts.length }}
+              {{ group.items.length }}
             </span>
           </div>
 
@@ -329,7 +251,7 @@ onBeforeUnmount(() => {
           <div class="relative flex flex-col gap-6">
             <div class="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-primary/15 -translate-x-1/2 pointer-events-none" />
             <article
-              v-for="post in group.posts"
+              v-for="post in group.items"
               :id="`post-${post.id}`"
               :key="post.id"
               class="stage-card w-full md:w-[58%] lg:w-[54%] relative z-10 rounded-2xl border shadow-lg flex flex-col scroll-mt-24 transition-all duration-500"
@@ -402,59 +324,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </template>
-
-    <!-- Google Photos-inspired Right-Hand Sticky Timeline Scrubber (Desktop >= lg) -->
-    <aside
-      v-if="allTimelineGroups.length > 1"
-      class="hidden lg:flex fixed right-3 xl:right-5 top-1/2 -translate-y-1/2 z-30 select-none"
-      :aria-label="t('news.timeline_jump')"
-    >
-      <div
-        ref="timelineRailRef"
-        class="relative flex flex-col items-end gap-1.5 py-3 px-2 rounded-2xl bg-base-200/75 backdrop-blur-md border border-primary/20 shadow-xl cursor-ns-resize touch-none"
-        @pointerdown="onRailPointerDown"
-        @pointermove="onRailPointerMove"
-        @pointerup="onRailPointerUp"
-        @pointercancel="onRailPointerUp"
-        @mouseleave="hoveredMonthKey = null"
-      >
-        <button
-          v-for="(group, idx) in allTimelineGroups"
-          :key="`rail-${group.key}`"
-          type="button"
-          class="group relative flex items-center gap-2 py-0.5 cursor-pointer focus:outline-none"
-          :title="group.monthLabel"
-          @click.stop="scrollToMonth(group.key)"
-        >
-          <!-- Hover / Scrub Floating Pill (like Google Photos "Jun 2020" tag) -->
-          <span
-            v-if="hoveredMonthKey === group.key"
-            class="absolute right-full mr-3 px-2.5 py-1 rounded-lg bg-neutral text-primary border border-primary/40 text-xs font-mono font-bold whitespace-nowrap shadow-lg pointer-events-none"
-          >
-            {{ group.shortLabel }}
-          </span>
-
-          <!-- Year label on first month of each year -->
-          <span
-            v-if="isFirstOfYear(idx)"
-            class="text-[10px] font-mono font-bold transition-colors"
-            :class="activeMonthKey === group.key ? 'text-primary' : 'text-base-content/55 group-hover:text-primary'"
-          >
-            {{ group.year }}
-          </span>
-
-          <!-- Timeline dot -->
-          <span
-            class="rounded-full transition-all"
-            :class="
-              activeMonthKey === group.key
-                ? 'w-2.5 h-2.5 bg-primary shadow-[0_0_8px_rgba(226,189,114,0.7)]'
-                : 'w-1.5 h-1.5 bg-base-content/35 group-hover:bg-primary group-hover:scale-125'
-            "
-          />
-        </button>
-      </div>
-    </aside>
 
     <PhotoLightboxModal v-model="selectedLightbox" />
   </div>

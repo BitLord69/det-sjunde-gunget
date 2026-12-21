@@ -19,17 +19,24 @@ const allPhotos = computed(() => galleryItems.value?.filter((i) => i.category !=
 const photoYears = computed(() => {
   const years = new Set<number>()
   for (const item of allPhotos.value) {
-    if (item.takenAt) {
-      const y = new Date(item.takenAt).getFullYear()
-      if (!Number.isNaN(y)) years.add(y)
-    }
+    const y = getCalendarYear(item.takenAt)
+    if (y !== null) years.add(y)
   }
   return Array.from(years).sort((a, b) => b - a)
 })
 
 const photos = computed(() => {
   if (selectedYear.value === 'all') return allPhotos.value
-  return allPhotos.value.filter((item) => item.takenAt && String(new Date(item.takenAt).getFullYear()) === selectedYear.value)
+  return allPhotos.value.filter((item) => {
+    const y = getCalendarYear(item.takenAt)
+    return y !== null && String(y) === selectedYear.value
+  })
+})
+
+watch(photoYears, (years) => {
+  if (selectedYear.value !== 'all' && !years.includes(Number(selectedYear.value))) {
+    selectedYear.value = 'all'
+  }
 })
 </script>
 
@@ -70,7 +77,7 @@ const photos = computed(() => {
     <!-- Loading Skeleton Grid (prevents layout shifts) -->
     <div v-if="isLoadingGallery && photos.length === 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
       <div v-for="n in 6" :key="n" class="p-3 rounded-2xl bg-base-200/50 border border-primary/15 space-y-3">
-        <div class="skeleton gunget-skeleton aspect-[4/3] w-full rounded-lg" />
+        <div class="skeleton gunget-skeleton aspect-4/3 w-full rounded-lg" />
         <div class="skeleton gunget-skeleton h-3.5 w-2/3 mx-auto rounded" />
       </div>
     </div>

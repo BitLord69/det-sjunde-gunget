@@ -51,17 +51,7 @@ const toggleSetlist = () => {
   isSetlistOpen.value = !isSetlistOpen.value
 }
 
-const formatGigDate = (dateVal: number | string | Date) => {
-  const loc = locale.value === 'en' ? 'en-US' : 'sv-SE'
-  const d = new Date(dateVal)
-  return {
-    day: d.toLocaleDateString(loc, { day: 'numeric' }),
-    month: d.toLocaleDateString(loc, { month: 'short' }).toUpperCase(),
-    year: d.getFullYear(),
-    weekday: d.toLocaleDateString(loc, { weekday: 'long' }),
-    time: d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }),
-  }
-}
+const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockholm(dateVal, locale.value)
 
 const parseGigSetlist = (setlistRaw: GigItem['setlist']): GigSetlistTrack[] => {
   if (!setlistRaw) return []
@@ -89,18 +79,15 @@ const groupGigSetlist = (setlistRaw: GigItem['setlist']): Record<string, GigSetl
 }
 
 const ticketSerial = computed(() => {
-  const d = new Date(props.gig.date)
-  return `D7G-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(props.index + 1).padStart(3, '0')}`
+  const parts = getCalendarDateParts(props.gig.date)
+  if (!parts) return `D7G-0000-0000-${String(props.index + 1).padStart(3, '0')}`
+  return `D7G-${parts.year}-${String(parts.month).padStart(2, '0')}${String(parts.day).padStart(2, '0')}-${String(props.index + 1).padStart(3, '0')}`
 })
 
 const exportGigSetlistAsTxt = () => {
   if (import.meta.server) return
 
-  const dateStr = new Date(props.gig.date).toLocaleDateString('sv-SE', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
+  const dateStr = formatCalendarIsoDate(props.gig.date)
 
   let output = '============================================================\r\n'
   output += `DET 7:e GUNGET — SETLISTA @ ${props.gig.venue.toUpperCase()} (${props.gig.city.toUpperCase()})\r\n`

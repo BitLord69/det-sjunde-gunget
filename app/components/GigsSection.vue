@@ -116,8 +116,8 @@ const openPoster = (gig: Gig) => {
             v-else
             class="w-16 h-16 rounded-xl bg-base-300/90 border border-primary/20 flex flex-col items-center justify-center shrink-0 font-mono text-primary"
           >
-            <span class="text-lg font-black leading-none">{{ new Date(pastGigs[0].date).getDate() }}</span>
-            <span class="text-[10px] uppercase tracking-wider opacity-80">{{ new Date(pastGigs[0].date).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { month: 'short' }) }}</span>
+            <span class="text-lg font-black leading-none">{{ formatGigDateInStockholm(pastGigs[0].date, locale).day }}</span>
+            <span class="text-[10px] uppercase tracking-wider opacity-80">{{ formatCalendarDate(pastGigs[0].date, locale, { month: 'short' }) }}</span>
           </div>
           <div class="min-w-0 space-y-1">
             <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider">

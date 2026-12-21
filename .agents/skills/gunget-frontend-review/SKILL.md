@@ -1,11 +1,13 @@
 ---
 name: gunget-frontend-review
 description: >-
-  Det 7:e Gunget-specific frontend review supplement covering the band's three
+  Det 7:e Gunget-specific frontend quality supplement covering the band's three
   visitor perspectives (first-time visitor, music fan, event organiser), visual
-  identity preservation, intentional humour, and project test commands.
-  Supplements global frontend-quality, responsive-testing, accessibility-review,
-  design-approval, and regression-verification skills.
+  identity preservation, intentional humour, Europe/Stockholm event calendar
+  consistency, shared component consumers, and project test commands. Use
+  proactively when implementing, modifying, refactoring, polishing, or reviewing
+  Det 7:e Gunget UI, shared Vue components, jukebox controls, filters,
+  navigation, or date displays.
 ---
 
 # Det 7:e Gunget Frontend Review (`gunget-frontend-review`)
@@ -14,8 +16,9 @@ Project-specific supplement to the global `frontend-quality`, `responsive-testin
 
 ## When to Use
 
-- Whenever reviewing, auditing, or polishing Det 7:e Gunget's public website or verifying public-facing frontend changes.
-- Default communication language for reviews and reports is **English** (respect explicit requests for Swedish).
+- Proactively whenever **implementing, modifying, refactoring, polishing, reviewing, or auditing** Det 7:e Gunget's public website, shared Vue components (`TimelineNavigator.vue`, `Hover3DCard.vue`, `SiteHeader.vue`, `GigTicketStub.vue`), jukebox controls, filters, navigation, layouts, or `Europe/Stockholm` date grouping/displays.
+- Scale verification proportionally to risk — do not run the full Playwright matrix for minor copy or spacing edits.
+- Default communication language for technical reports and reviews is **English** (respect explicit requests for Swedish).
 - A requested review is **read-only** unless implementation is explicitly authorized.
 
 ## Three Mandatory Visitor Perspectives
@@ -55,9 +58,11 @@ Evaluate affected public routes and flows through all three Det 7:e Gunget perso
 ## Project-Owned Verification Commands
 
 See [docs/frontend-quality.md](../../../docs/frontend-quality.md) and [AGENTS.md](../../../AGENTS.md) for accurate test scope and isolation requirements:
+- `pnpm test:unit` (includes pure logic regressions such as `tests/unit/timeline-groups.test.mjs` and `tests/unit/jukebox-codes.test.mjs`)
 - `pnpm test:responsive` (fast subset by default; set `FULL_VIEWPORT_MATRIX=1` for all 12 viewports + 15 breakpoint widths)
 - `pnpm test:a11y` (WCAG 2.2 AA & `@axe-core/playwright` on key flows)
-- `pnpm test:journeys` (first-time visitor, music fan, event organiser journeys)
+- `pnpm test:journeys` (first-time visitor, music fan, event organiser journeys, plus `timeline-navigation-regression.spec.ts` and `hover3d-interaction.spec.ts`)
 - `pnpm test:frontend` (`responsive` + `a11y` + `journeys` on Chromium only)
 - `pnpm test:visual` (requires approved PNG baselines in `tests/e2e/visual/`; never auto-regenerate broken baselines)
+- **Shared timeline, date & interactive component checklist (Gunget-specific):** Whenever modifying `TimelineNavigator.vue`, `timelineGroups.ts`, `useSmoothScroll.ts`, `Hover3DCard.vue`, `GigTicketStub.vue`, or `SiteHeader.vue`, verify all consumers (`/news`, `/gigs`, `/videos`, `/gallery`, `/epk`, `/music`) across SV/EN, light/dark/reading-glasses modes, `Europe/Stockholm` calendar consistency (year filters, timeline groups, and displayed dates), mixed dated/undated (`Arkiv`/`Archive`) collections, and constrained desktop heights (`1280×600`, `1280×720`) via deterministic local fixtures.
 - In read-only mode inspect existing evidence only. Before authorised execution follow AGENTS.md §§3 and 5, including disposable targets and server identity checks. Test rapid changes and delayed responses where relevant.

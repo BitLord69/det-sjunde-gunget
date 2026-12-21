@@ -82,7 +82,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             <span class="text-secondary font-bold uppercase tracking-wider shrink-0">{{ t('ticker.next_gig') }}</span>
             <span class="text-primary font-bold truncate">{{ nextGig.venue }}, {{ nextGig.city }}</span>
             <span class="text-base-content/60 hidden md:inline font-sans shrink-0">
-              ({{ new Date(nextGig.date).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { day: 'numeric', month: 'short' }) }})
+              ({{ formatCalendarDate(nextGig.date, locale, { day: 'numeric', month: 'short' }) }})
             </span>
             <span class="text-secondary font-bold shrink-0">→</span>
           </NuxtLink>
@@ -133,7 +133,7 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             <template #fallback>
               <div class="flex items-center gap-1.5 text-xs py-0.5 px-1.5">
                 <span class="text-sm leading-none">🔊</span>
-                <span class="hidden sm:inline font-medium">Knappklick: PÅ</span>
+                <span class="hidden sm:inline font-medium">{{ locale === 'en' ? 'Clicks: ON' : 'Knappklick: PÅ' }}</span>
               </div>
             </template>
           </ClientOnly>
@@ -141,9 +141,10 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
           <!-- Reading Glasses Quick Switch -->
           <button
             type="button"
-            class="tooltip tooltip-bottom flex items-center gap-1.5 transition-colors hover:text-primary focus:outline-none cursor-pointer text-xs py-0.5 px-1.5 rounded hover:bg-base-200"
+            class="tooltip tooltip-bottom flex items-center gap-1.5 transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-xs py-0.5 px-1.5 rounded hover:bg-base-200"
             :data-tip="t('glasses_mode.tooltip')"
             :aria-label="t('glasses_mode.tooltip')"
+            :aria-pressed="isGlassesMode"
             @click="toggleGlassesMode"
           >
             <span>👓</span>

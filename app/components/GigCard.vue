@@ -30,13 +30,12 @@ const emit = defineEmits<{
 const showOfficialPosterModal = ref(false)
 
 const formatGigDate = (dateVal: number | string | Date) => {
-  const d = new Date(dateVal)
-  const loc = locale.value === 'en' ? 'en-US' : 'sv-SE'
+  const parts = formatGigDateInStockholm(dateVal, locale.value)
   return {
-    day: d.toLocaleDateString(loc, { day: 'numeric' }),
-    month: d.toLocaleDateString(loc, { month: 'short' }).toUpperCase(),
-    weekday: d.toLocaleDateString(loc, { weekday: 'short' }),
-    time: d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }),
+    day: parts.day,
+    month: parts.month,
+    weekday: parts.shortWeekday,
+    time: parts.time,
   }
 }
 </script>
@@ -136,7 +135,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
             <span>📅</span>
             <span class="hidden sm:inline">{{ t('gigs.save_date') }}</span>
           </button>
-          <ul tabindex="0" class="dropdown-content z-[20] menu p-2 shadow-2xl bg-base-200 rounded-box w-48 text-xs border border-primary/30 mb-1 space-y-1">
+          <ul tabindex="0" class="dropdown-content z-20 menu p-2 shadow-2xl bg-base-200 rounded-box w-48 text-xs border border-primary/30 mb-1 space-y-1">
             <li>
               <a
                 :href="getGoogleCalendarUrl(gig)"
@@ -171,7 +170,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
     <Teleport to="body">
       <div
         v-if="showOfficialPosterModal && gig.posterUrl"
-        class="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+        class="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
         @click.self="showOfficialPosterModal = false"
       >
         <div class="stage-card p-5 sm:p-7 rounded-3xl border border-primary/40 shadow-2xl max-w-lg w-full bg-base-100 space-y-4 my-auto flex flex-col items-center">

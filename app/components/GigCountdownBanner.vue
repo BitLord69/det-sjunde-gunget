@@ -79,30 +79,15 @@ const countdown = computed(() => {
   return { days, hours, minutes, seconds }
 })
 
-const formatGigDate = (dateVal: number | string | Date) => {
-  try {
-    const d = new Date(dateVal)
-    return d.toLocaleDateString('sv-SE', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    })
-  } catch {
-    return ''
-  }
-}
+const formatGigDate = (dateVal: number | string | Date) =>
+  formatCalendarDate(dateVal, 'sv', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
 
-const formatGigTime = (dateVal: number | string | Date) => {
-  try {
-    const d = new Date(dateVal)
-    return d.toLocaleTimeString('sv-SE', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return ''
-  }
-}
+const formatGigTime = (dateVal: number | string | Date) =>
+  formatGigDateInStockholm(dateVal, 'sv').time
 </script>
 
 <template>

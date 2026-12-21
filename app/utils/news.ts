@@ -1,4 +1,5 @@
 import type { NewsPost } from '~/types'
+import { formatCalendarDate } from './timelineGroups'
 
 export function getNewsTitle(post: Pick<NewsPost, 'titleSv' | 'titleEn'>, locale: string): string {
   return locale === 'en' && post.titleEn ? post.titleEn : post.titleSv
@@ -13,10 +14,7 @@ export function formatNewsDate(
   locale = 'sv',
   month: 'short' | 'long' = 'short',
 ): string {
-  if (!raw) return ''
-  const d = new Date(raw)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', {
+  return formatCalendarDate(raw, locale, {
     year: 'numeric',
     month,
     day: 'numeric',

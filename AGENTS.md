@@ -68,11 +68,11 @@ The band's humour and personality are intentional. Never automatically:
 
 ## 4. Project-Local Skills & Global Skill Integration
 
-Read applicable [language](.agents/rules/language-and-summaries.md), [changelog](.agents/rules/changelog-format.md) and [migration](.agents/rules/database-migrations.md) rules alongside this file. Flag conflicts and preserve the stricter safety boundary. Historical instructions and saved tool permissions confer no current authority.
+Read applicable [development workflow](.agents/rules/development-workflow.md), [language](.agents/rules/language-and-summaries.md), [changelog](.agents/rules/changelog-format.md) and [migration](.agents/rules/database-migrations.md) rules alongside this file. Flag conflicts and preserve the stricter safety boundary. Historical instructions and saved tool permissions confer no current authority.
 
-Use global workflows and relevant specialists on demand (Core §§5.2, 10.6). Trace endpoint errors to the client with `api-error-handling`, interrupted saves and competing edits with `operation-reliability`, and actual SDK/provider behaviour with `integration-contracts`. Inherit the active scope and mode. Local extensions follow.
+Use global workflows and relevant specialists on demand (Core §§5.2, 10.6). Apply `frontend-quality`, `responsive-testing`, `accessibility-review`, `data-integrity`, `regression-verification`, and `gunget-frontend-review` **proactively while implementing, modifying, or refactoring** interactive UI, shared Vue components, composables, event handlers, filters, navigation, scrolling, layouts, or `Europe/Stockholm` calendar/date logic — not only during dedicated review requests (scale proportionally to risk). Trace endpoint errors to the client with `api-error-handling`, interrupted saves and competing edits with `operation-reliability`, and actual SDK/provider behaviour with `integration-contracts`. Inherit the active scope and mode. Local extensions follow.
 
-- **[.agents/skills/gunget-frontend-review/SKILL.md](.agents/skills/gunget-frontend-review/SKILL.md):** Band-specific visitor perspectives (first-time visitor, music fan, event organiser), visual identity/humour boundaries, and local test references.
+- **[.agents/skills/gunget-frontend-review/SKILL.md](.agents/skills/gunget-frontend-review/SKILL.md):** Band-specific visitor perspectives (first-time visitor, music fan, event organiser), visual identity/humour boundaries, `Europe/Stockholm` event calendar consistency, shared component consumer checks, and local test references.
 - **[.agents/skills/band-discord-recap/SKILL.md](.agents/skills/band-discord-recap/SKILL.md):** Casual, Discord-ready Swedish band updates strictly under 1,900 characters — trigger **only** when Janis explicitly requests a band/Discord recap.
 
 ### `/prestanda` Project Extension
@@ -109,3 +109,17 @@ See [docs/frontend-quality.md](docs/frontend-quality.md) for detailed frontend t
 - Playwright is configured for **Desktop Chrome (Chromium) only** (no Firefox or WebKit projects configured).
 - For a Playwright-managed local server, `playwright.config.ts` checks the file URL and supplies the flags in §3. It can reuse a running server outside CI. Verify that process independently. `TEST_BASE_URL` (even a loopback address) or `--live` skips managed startup and its local database guard. Never direct write-capable tests at production.
 - CI runs `validate` (`db:migrate`, `db:check`, `test:unit`, `build`, `test:endpoints`, `typecheck`) and `frontend-regression` (`pnpm test:frontend` on Chromium with `TURSO_DATABASE_URL=file:local.db`); CI does not run `lint`, `FULL_VIEWPORT_MATRIX=1`, or `test:visual`.
+
+---
+
+## 6. Permanent Development Workflow (Safe & Economical)
+
+Apply these defaults in every conversation on this repository (see [.agents/rules/development-workflow.md](.agents/rules/development-workflow.md) for phase structure and handover maintenance):
+
+- **Continuity:** Read [docs/development-handover.md](docs/development-handover.md) before substantial work and update it concisely after completed authorized work. Keep current state at the top without bloating historical sections.
+- **Root cause first:** Investigate and establish the actual root cause before editing code or config.
+- **Small, focused, reversible changes:** Prefer minimal, reversible edits that preserve existing functionality, content, visual identity (§2), and SV/EN multilingual support (§1).
+- **Safety boundaries:** Enforce §3 and global safety rules without exception — never perform destructive operations, production writes, migrations, commits, pushes, or deployments without Janis's explicit authorization; use isolated disposable fixtures for destructive testing; never expose credentials; follow the existing backup and recovery procedures.
+- **Economical execution & verification:** Verify completed work before declaring success, reusing existing verified evidence and running targeted checks proportional to the change. Avoid unnecessary refactoring, speculative improvements, excessive documentation, and repeated testing.
+- **Phased substantial work:** Organize substantial work into manageable phases with explicit scope and clear completion criteria before implementing.
+- **Autonomy & judgement:** Work autonomously within the authorized scope and ask Janis only when a genuine decision or explicit authorization is required. Distinguish essential fixes from optional improvements, explain significant decisions and risks in plain English, keep routine communication concise, and challenge Janis's suggestions respectfully whenever there is a safer or better solution.

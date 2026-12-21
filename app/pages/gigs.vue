@@ -37,8 +37,8 @@ const pastGigs = computed(() => gigsData.value?.past || [])
 const pastYears = computed(() => {
   const years = new Set<number>()
   for (const g of pastGigs.value) {
-    const y = new Date(g.date).getFullYear()
-    if (!Number.isNaN(y)) years.add(y)
+    const y = getCalendarYear(g.date)
+    if (y !== null) years.add(y)
   }
   return Array.from(years).sort((a, b) => b - a)
 })
@@ -54,8 +54,11 @@ const pastCities = computed(() => {
 
 const filteredPastGigs = computed(() => {
   return pastGigs.value.filter((g) => {
-    if (selectedPastYear.value !== 'all' && String(new Date(g.date).getFullYear()) !== selectedPastYear.value) {
-      return false
+    if (selectedPastYear.value !== 'all') {
+      const y = getCalendarYear(g.date)
+      if (y === null || String(y) !== selectedPastYear.value) {
+        return false
+      }
     }
     if (selectedPastCity.value !== 'all' && (g.city || '').trim() !== selectedPastCity.value) {
       return false
@@ -69,47 +72,101 @@ const pastGigGroups = computed(() =>
 )
 
 const activePastMonthKey = ref('')
-const { scrollToElement } = useSmoothScroll()
+const { scrollToElement, cancel: cancelSmoothScroll, isScrolling } = useSmoothScroll()
+let programmaticTargetKey: string | null = null
+let scrollSpyRaf = 0
 
 watch(
   pastGigGroups,
   (groups) => {
-    if (groups.length > 0 && !groups.some((g) => g.key === activePastMonthKey.value)) {
+    cancelSmoothScroll()
+    programmaticTargetKey = null
+    if (groups.length === 0) {
+      activePastMonthKey.value = ''
+      return
+    }
+    if (!groups.some((g) => g.key === activePastMonthKey.value)) {
       activePastMonthKey.value = groups[0]!.key
     }
   },
   { immediate: true },
 )
 
-const scrollToPastMonth = (groupKey: string) => {
-  activePastMonthKey.value = groupKey
-  scrollToElement(`gig-month-${groupKey}`, 96)
-}
+watch(currentTab, () => {
+  cancelSmoothScroll()
+  programmaticTargetKey = null
+})
 
-const isPastGigRightAligned = (gigId: string) => {
-  const idx = filteredPastGigs.value.findIndex((g) => g.id === gigId)
-  return idx >= 0 && idx % 2 === 1
-}
-
-const updateActivePastMonthOnScroll = () => {
-  if (currentTab.value !== 'past') return
+const rightAlignedPastGigIds = computed(() => {
+  const ids = new Set<string>()
+  let idx = 0
   for (const group of pastGigGroups.value) {
-    const el = document.getElementById(`gig-month-${group.key}`)
-    if (!el) continue
-    const rect = el.getBoundingClientRect()
-    if (rect.top <= 200 && rect.bottom > 80) {
-      activePastMonthKey.value = group.key
-      break
+    for (const g of group.items) {
+      if (idx % 2 === 1) ids.add(g.id)
+      idx += 1
     }
+  }
+  return ids
+})
+
+const isPastGigRightAligned = (gigId: string) => rightAlignedPastGigIds.value.has(gigId)
+
+const updateActivePastMonthNow = () => {
+  if (currentTab.value !== 'past' || isScrolling.value || programmaticTargetKey !== null) return
+  const sections = pastGigGroups.value
+    .map((group) => {
+      const el = document.getElementById(`gig-month-${group.key}`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { key: group.key, top: rect.top, bottom: rect.bottom }
+    })
+    .filter((s): s is { key: string; top: number; bottom: number } => s !== null)
+
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+  const resolved = resolveActiveTimelineGroupKey(sections, {
+    anchorY: 200,
+    atBottom,
+    viewportHeight: window.innerHeight,
+  })
+  if (resolved) {
+    activePastMonthKey.value = resolved
   }
 }
 
+const scheduleActivePastMonthUpdate = () => {
+  if (scrollSpyRaf) return
+  scrollSpyRaf = window.requestAnimationFrame(() => {
+    scrollSpyRaf = 0
+    updateActivePastMonthNow()
+  })
+}
+
+const scrollToPastMonth = (groupKey: string) => {
+  activePastMonthKey.value = groupKey
+  programmaticTargetKey = groupKey
+  scrollToElement(
+    `gig-month-${groupKey}`,
+    96,
+    () => {
+      programmaticTargetKey = null
+    },
+    () => {
+      programmaticTargetKey = null
+      scheduleActivePastMonthUpdate()
+    },
+  )
+}
+
 onMounted(() => {
-  window.addEventListener('scroll', updateActivePastMonthOnScroll, { passive: true })
+  window.addEventListener('scroll', scheduleActivePastMonthUpdate, { passive: true })
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateActivePastMonthOnScroll)
+  window.removeEventListener('scroll', scheduleActivePastMonthUpdate)
+  if (scrollSpyRaf) {
+    window.cancelAnimationFrame(scrollSpyRaf)
+    scrollSpyRaf = 0
+  }
 })
 
 // Vintage Poster Studio Modal State
@@ -127,7 +184,7 @@ const eventsStructuredData = computed(() => {
     '@context': 'https://schema.org',
     '@type': 'MusicEvent',
     name: `Det 7:e Gunget live på ${gig.venue}`,
-    startDate: new Date(gig.date).toISOString().split('T')[0],
+    startDate: formatCalendarIsoDate(gig.date),
     eventStatus: gig.status === 'cancelled' ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location: {
@@ -213,18 +270,7 @@ const groupGigSetlist = (setlistRaw: unknown): Record<string, SetlistTrackItem[]
   return groups
 }
 
-const formatGigDate = (dateVal: number | string | Date) => {
-  const loc = locale.value === 'en' ? 'en-US' : 'sv-SE'
-  const d = new Date(dateVal)
-  return {
-    day: d.toLocaleDateString(loc, { day: 'numeric' }),
-    month: d.toLocaleDateString(loc, { month: 'short' }).toUpperCase(),
-    year: d.getFullYear(),
-    weekday: d.toLocaleDateString(loc, { weekday: 'long' }),
-    time: d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }),
-    full: d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
-  }
-}
+const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockholm(dateVal, locale.value)
 </script>
 
 <template>

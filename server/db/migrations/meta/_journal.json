@@ -50,6 +50,27 @@
       "when": 1797866012619,
       "tag": "0006_youtube_statistics",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797884482562,
+      "tag": "0007_gig_media_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797885647524,
+      "tag": "0008_gig_free_attribute",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797890100235,
+      "tag": "0009_band_milestones",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ export interface CalendarGig {
   city: string
   ticketUrl?: string | null
   status?: string | null
+  isFree?: boolean | null
   notesSv?: string | null
   notesEn?: string | null
 }
@@ -23,9 +24,10 @@ export function useCalendarExport() {
     const isEn = locale.value === 'en'
     const title = encodeURIComponent(`Det 7:e Gunget live @ ${gig.venue}`)
     const noteText = isEn && gig.notesEn ? gig.notesEn : (gig.notesSv || gig.notesEn || '')
+    const isFree = Boolean(gig.isFree || gig.status === 'free')
     const ticketText = gig.ticketUrl && gig.ticketUrl !== '#'
       ? `${isEn ? 'Tickets' : 'Biljetter'}: ${gig.ticketUrl}`
-      : (gig.status === 'free' ? (isEn ? 'Free entry' : 'Fri entré') : (isEn ? 'Tickets at door' : 'Biljetter i dörren'))
+      : (isFree ? (isEn ? 'Free entry' : 'Fri entré') : (isEn ? 'Tickets at door' : 'Biljetter i dörren'))
 
     const details = encodeURIComponent(
       `Det 7:e Gunget — Blues & Rock live\n\n${noteText}\n${ticketText}\n\nhttps://www.sjundegunget.se`
@@ -46,9 +48,10 @@ export function useCalendarExport() {
 
     const isEn = locale.value === 'en'
     const noteText = isEn && gig.notesEn ? gig.notesEn : (gig.notesSv || gig.notesEn || '')
+    const isFree = Boolean(gig.isFree || gig.status === 'free')
     const ticketText = gig.ticketUrl && gig.ticketUrl !== '#'
       ? `Tickets: ${gig.ticketUrl}`
-      : (gig.status === 'free' ? 'Free entry' : 'Tickets at door')
+      : (isFree ? 'Free entry' : 'Tickets at door')
 
     const uid = `gig-${gig.id || Date.now()}@sjundegunget.se`
     const summary = `Det 7:e Gunget live @ ${gig.venue}`
@@ -69,7 +72,7 @@ export function useCalendarExport() {
       `SUMMARY:${summary}`,
       `DESCRIPTION:${description}`,
       `LOCATION:${location}`,
-      'STATUS:CONFIRMED',
+      `STATUS:${gig.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'}`,
       'END:VEVENT',
       'END:VCALENDAR',
     ].join('\r\n')

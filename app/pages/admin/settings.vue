@@ -734,6 +734,9 @@ const resetSettings = () => {
           <span>💾 {{ isSettingsDirty ? 'Spara ändringar!' : 'Spara inställningar' }}</span>
         </button>
       </div>
+
+      <!-- Automatic Band Milestones & Discord Notifications (Phase 6) -->
+      <AdminMilestonesPanel />
     </div>
   </div>
 </template>

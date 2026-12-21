@@ -17,19 +17,64 @@ import type {
   voiceMemos,
 } from '~~/server/db/schema'
 
+export interface LinkedGigSummary {
+  id: string
+  date: number | string | Date
+  venue: string
+  city: string
+  status?: string | null
+}
+
+export interface GigLinkedPhoto {
+  id: string
+  mediaUrl: string
+  captionSv?: string | null
+  captionEn?: string | null
+  altTextSv?: string | null
+  altTextEn?: string | null
+  takenAt?: number | string | Date | null
+  subcategoryId?: string | null
+  sortOrder?: number
+}
+
+export interface GigLinkedVideo {
+  id: string
+  youtubeId: string
+  title: string
+  description?: string | null
+  descriptionEn?: string | null
+  url: string
+  thumbnailUrl?: string | null
+  publishedAt?: number | string | Date | null
+  categoryId?: string | null
+  isActive?: boolean
+  youtubeViewCount?: number | null
+  youtubeLikeCount?: number | null
+  youtubeCommentCount?: number | null
+  youtubeStatsSyncedAt?: number | string | Date | null
+  sortOrder?: number
+}
+
 export type Gig = typeof gigs.$inferSelect & {
   setlistItems?: (typeof setlistItems.$inferSelect)[]
+  photoCount?: number
+  videoCount?: number
+  previewPhotos?: GigLinkedPhoto[]
 }
 
 export type Song = typeof songs.$inferSelect
 
 export type GalleryCategory = typeof galleryCategories.$inferSelect
 
-export type GalleryItem = typeof galleryItems.$inferSelect
+export type GalleryItem = typeof galleryItems.$inferSelect & {
+  linkedGigs?: LinkedGigSummary[]
+}
 
 export type VideoCategory = typeof videoCategories.$inferSelect
 
-export type VideoItem = typeof videos.$inferSelect
+export type VideoItem = typeof videos.$inferSelect & {
+  linkedGigs?: LinkedGigSummary[]
+}
 
 export type BandMember = typeof bandMembers.$inferSelect
 

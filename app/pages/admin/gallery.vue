@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EpkDocument, GalleryItem, SocialBroadcastOutcome, SocialHashtag } from '~/types'
+import type { EpkDocument, GalleryItem, GigsApiResponse, SocialBroadcastOutcome, SocialHashtag } from '~/types'
 import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
 import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
 
@@ -24,6 +24,67 @@ const { data: galleryCategories, refresh: refreshGalleryCategories } = await use
   headers: { 'Cache-Control': 'no-cache' },
 })
 const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
+const { data: gigsListData } = await useFetch<GigsApiResponse>('/api/gigs', {
+  headers: { 'Cache-Control': 'no-cache' },
+})
+const allGigsList = computed(() => gigsListData.value?.all || [])
+
+const editingGalleryItemRecord = computed(() =>
+  editingGal.value && editingGal.value !== 'new'
+    ? (galleryItems.value || []).find((i) => i.id === editingGal.value) || null
+    : null,
+)
+
+const onGalleryItemGigLinksUpdated = async (payload: { gigIds: string[]; updatedAt: string }) => {
+  await refreshGallery()
+  const fresh = (galleryItems.value || []).find((i) => i.id === editingGal.value)
+  if (fresh) capture(fresh)
+  else version.value = payload.updatedAt
+}
+
+// ---------------- SAFE BULK GIG ASSOCIATION ----------------
+const bulkSelectedPhotoIds = ref<Set<string>>(new Set())
+const bulkTargetGigId = ref('')
+const isBulkLinking = ref(false)
+
+const toggleBulkSelectPhoto = (id: string) => {
+  const next = new Set(bulkSelectedPhotoIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  bulkSelectedPhotoIds.value = next
+}
+
+const clearBulkSelection = () => {
+  bulkSelectedPhotoIds.value = new Set()
+  bulkTargetGigId.value = ''
+}
+
+const runBulkAssociateToGig = async () => {
+  if (bulkSelectedPhotoIds.value.size === 0 || !bulkTargetGigId.value || isBulkLinking.value) return
+  isBulkLinking.value = true
+  try {
+    const res = await $fetch<{ success: boolean; addedCount: number; skippedCount: number }>('/api/admin/gallery/bulk-gigs', {
+      method: 'POST',
+      body: {
+        gigId: bulkTargetGigId.value,
+        galleryItemIds: Array.from(bulkSelectedPhotoIds.value),
+      },
+    })
+    await refreshGallery()
+    const targetGig = allGigsList.value.find((g) => g.id === bulkTargetGigId.value)
+    const gigLabel = targetGig ? `${targetGig.venue} (${formatCalendarIsoDate(targetGig.date)})` : 'vald spelning'
+    showToast(
+      res.skippedCount > 0
+        ? `✓ Kopplade ${res.addedCount} nya bilder till ${gigLabel} (${res.skippedCount} var redan kopplade).`
+        : `✓ Kopplade ${res.addedCount} bilder till ${gigLabel}!`,
+    )
+    clearBulkSelection()
+  } catch (err) {
+    showToast(`⚠️ Kunde inte masskoppla bilder: ${getErrorMessage(err, 'Fel')}`)
+  } finally {
+    isBulkLinking.value = false
+  }
+}
 
 const GALLERY_SUGGESTED_PRESETS = [
   { slug: 'live', nameSv: 'Live', nameEn: 'Live' },
@@ -829,6 +890,18 @@ const deleteGalleryItem = async (id: string) => {
             </div>
           </div>
 
+          <!-- Kopplade spelningar (redigeringsläge) -->
+          <div v-if="editingGalleryItemRecord && galForm.category === 'photo'" class="sm:col-span-2">
+            <AdminMediaGigLinker
+              entity-type="gallery"
+              :entity-id="editingGalleryItemRecord.id"
+              :entity-updated-at="editingGalleryItemRecord.updatedAt"
+              :initial-linked-gigs="editingGalleryItemRecord.linkedGigs || []"
+              :all-gigs="allGigsList"
+              @updated="onGalleryItemGigLinksUpdated"
+            />
+          </div>
+
           <!-- Social Sharing & Hashtags Toggle -->
           <div class="sm:col-span-2 p-4 bg-base-200/80 rounded-xl border border-primary/20 space-y-3">
             <div class="flex items-center justify-between">
@@ -888,6 +961,51 @@ const deleteGalleryItem = async (id: string) => {
         </div>
       </div>
 
+      <!-- Safe Bulk Gig Association Bar (for photos from the same concert) -->
+      <div
+        v-if="allGigsList.length > 0 && filteredGalleryItems.some((i) => i.category === 'photo')"
+        class="p-3.5 rounded-2xl bg-base-200/80 border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        data-testid="admin-gallery-bulk-gig-bar"
+      >
+        <div class="text-xs text-base-content/80">
+          <span class="font-bold text-primary">🎸 Masskoppla konsertbilder:</span>
+          <span v-if="bulkSelectedPhotoIds.size === 0" class="text-base-content/65 ml-1">
+            Kryssa i bilder nedan för att koppla flera samtidigt till en spelning utan att duplicera filer.
+          </span>
+          <span v-else class="font-mono font-bold text-secondary ml-1">
+            {{ bulkSelectedPhotoIds.size }} valda
+          </span>
+        </div>
+        <div v-if="bulkSelectedPhotoIds.size > 0" class="flex flex-wrap items-center gap-2">
+          <select
+            v-model="bulkTargetGigId"
+            class="select select-bordered select-xs bg-base-100 max-w-64"
+            aria-label="Välj spelning för masskoppling"
+          >
+            <option value="">Välj spelning...</option>
+            <option
+              v-for="g in [...allGigsList].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())"
+              :key="g.id"
+              :value="g.id"
+            >
+              {{ formatCalendarIsoDate(g.date) }} — {{ g.venue }} ({{ g.city }})
+            </option>
+          </select>
+          <button
+            type="button"
+            class="btn btn-xs btn-primary rounded-full font-bold cursor-pointer"
+            :disabled="!bulkTargetGigId || isBulkLinking"
+            @click="runBulkAssociateToGig"
+          >
+            <span v-if="isBulkLinking" class="loading loading-spinner loading-xs" />
+            <span>Koppla till spelning</span>
+          </button>
+          <button type="button" class="btn btn-xs btn-ghost rounded-full cursor-pointer" @click="clearBulkSelection">
+            Rensa urval
+          </button>
+        </div>
+      </div>
+
       <!-- Gallery Grid Preview in Admin -->
       <div v-if="filteredGalleryItems.length === 0" class="text-center py-12 border border-dashed border-base-content/20 rounded-2xl text-base-content/60">
         <p class="text-sm">Inga bilder hittades för valt filter.</p>
@@ -896,10 +1014,31 @@ const deleteGalleryItem = async (id: string) => {
         <div
           v-for="item in filteredGalleryItems"
           :key="item.id"
-          class="stage-card p-4 rounded-2xl border flex flex-col justify-between"
-          :class="item.isEpk ? 'border-warning/50 bg-warning/5' : 'border-primary/20'"
+          class="stage-card p-4 rounded-2xl border flex flex-col justify-between relative"
+          :class="[
+            item.isEpk ? 'border-warning/50 bg-warning/5' : 'border-primary/20',
+            bulkSelectedPhotoIds.has(item.id) ? 'ring-2 ring-primary' : '',
+          ]"
         >
           <div>
+            <div v-if="item.category === 'photo'" class="flex items-center justify-between mb-1">
+              <label class="inline-flex items-center gap-1.5 text-[11px] font-mono text-base-content/70 cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs checkbox-primary"
+                  :checked="bulkSelectedPhotoIds.has(item.id)"
+                  @change="toggleBulkSelectPhoto(item.id)"
+                >
+                <span>Välj för spelning</span>
+              </label>
+              <span
+                v-if="item.linkedGigs && item.linkedGigs.length > 0"
+                class="badge badge-xs badge-secondary/20 text-secondary font-mono text-[9px]"
+                :title="item.linkedGigs.map((g) => `${g.venue} (${formatCalendarIsoDate(g.date)})`).join(', ')"
+              >
+                🎸 {{ item.linkedGigs.length }} {{ item.linkedGigs.length === 1 ? 'spelning' : 'spelningar' }}
+              </span>
+            </div>
             <div class="pt-2 pb-1">
               <FramedPhoto
                 :media-url="item.mediaUrl"

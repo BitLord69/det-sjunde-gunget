@@ -3,6 +3,7 @@ import type { VideoCategory, VideoItem } from '~/types'
 import { hasAnyYouTubeStats, sortVideos, type VideoSortOption } from '~/utils/youtubeStats'
 
 const { t, locale } = useI18n()
+const localePath = useLocalePath()
 
 useSeoMeta({
   title: computed(() => `${t('videos.title')} | Det 7:e Gunget`),
@@ -369,6 +370,12 @@ onBeforeUnmount(() => {
                   >
                     {{ categoryLabelById.get(video.categoryId) }}
                   </span>
+                  <span
+                    v-if="video.linkedGigs && video.linkedGigs.length > 0"
+                    class="badge badge-secondary/20 text-secondary badge-xs font-mono text-[10px]"
+                  >
+                    🎸 {{ video.linkedGigs[0]?.venue }}
+                  </span>
                 </div>
                 <span class="text-secondary font-bold inline-flex items-center gap-1 shrink-0">
                   <span>{{ t('videos.play_video') }}</span>
@@ -499,29 +506,15 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Empty Filtered Result -->
-    <div
+    <VintageEmptyState
       v-else-if="!isLoading && hasActiveFilters && (videosList?.length || 0) > 0"
-      class="p-10 sm:p-14 text-center rounded-3xl bg-base-200/50 border border-dashed border-primary/30 space-y-4 max-w-xl mx-auto"
-    >
-      <span class="text-4xl block">🎬</span>
-      <h3 class="font-heading text-xl font-bold text-primary">
-        {{ locale === 'en' ? 'No videos match your filter' : 'Inga videor matchar ditt filter' }}
-      </h3>
-      <p class="text-xs sm:text-sm text-base-content/70">
-        {{ locale === 'en'
-          ? 'Try clearing your search or selecting another category.'
-          : 'Prova att rensa sökningen eller välja en annan kategori.' }}
-      </p>
-      <div class="pt-1">
-        <button
-          type="button"
-          class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer"
-          @click="resetFilters"
-        >
-          {{ locale === 'en' ? 'Clear filters' : 'Rensa filter' }}
-        </button>
-      </div>
-    </div>
+      variant="film-reel"
+      :title="locale === 'en' ? 'No videos match your filter' : 'Inga videor matchar ditt filter'"
+      :description="locale === 'en' ? 'Try clearing your search or selecting another category.' : 'Prova att rensa sökningen eller välja en annan kategori.'"
+      :action-label="locale === 'en' ? 'Clear filters' : 'Rensa filter'"
+      class="max-w-xl mx-auto"
+      @action="resetFilters"
+    />
 
     <!-- Empty State -->
     <div
@@ -632,6 +625,28 @@ onBeforeUnmount(() => {
             iframe-class="w-full aspect-video border-0 rounded-2xl"
             container-class="w-full aspect-video rounded-2xl overflow-hidden bg-black border border-primary/30 shadow-2xl flex items-center justify-center"
           />
+        </div>
+
+        <!-- Linked Gigs Reverse Navigation -->
+        <div
+          v-if="selectedVideo.linkedGigs && selectedVideo.linkedGigs.length > 0"
+          class="flex flex-wrap items-center gap-2 pt-1"
+          data-testid="video-modal-linked-gigs"
+        >
+          <span class="text-[11px] font-mono uppercase text-secondary font-bold">
+            {{ locale === 'en' ? 'From gig:' : 'Från spelning:' }}
+          </span>
+          <NuxtLink
+            v-for="gig in selectedVideo.linkedGigs"
+            :key="gig.id"
+            :to="localePath({ path: '/gigs', query: { gig: gig.id } })"
+            class="badge badge-outline badge-primary gap-1.5 py-2.5 px-3 text-xs font-mono hover:bg-primary hover:text-primary-content transition-colors"
+            @click="closePlayer"
+          >
+            <span>🎸</span>
+            <span>{{ gig.venue }} ({{ formatCalendarIsoDate(gig.date) }})</span>
+            <span aria-hidden="true">→</span>
+          </NuxtLink>
         </div>
 
         <!-- Description & Links -->

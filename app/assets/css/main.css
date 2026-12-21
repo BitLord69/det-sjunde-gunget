@@ -652,7 +652,8 @@ body.reading-glasses-mode .badge {
   transform: translateY(1px);
   box-shadow:
     inset 0 2px 4px rgba(0, 0, 0, 0.3),
-    0 0 12px color-mix(in oklch, var(--color-primary) 42%, transparent);
+    0 0 14px color-mix(in oklch, var(--color-primary) 48%, transparent),
+    0 1px 6px color-mix(in oklch, var(--color-secondary) 36%, transparent);
   font-weight: 800;
   z-index: 1;
 }
@@ -799,15 +800,56 @@ body.reading-glasses-mode .badge {
 }
 
 .polaroid-developing {
-  filter: sepia(0.75) contrast(0.75) brightness(0.55);
-  opacity: 0.45;
-  transition: filter 0.7s ease-out, opacity 0.7s ease-out;
+  filter: sepia(0.62) contrast(0.82) brightness(1.12) saturate(0.65) blur(1.2px);
+  opacity: 0.72;
+  transition: filter 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease-out;
 }
 
 .polaroid-developed {
   filter: none;
   opacity: 1;
-  transition: filter 0.7s ease-out, opacity 0.7s ease-out;
+  transition: filter 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease-out;
+}
+
+/* =========================================================
+   Restrained Mechanical Split-Flap Odometer Counter (Phase 5.3)
+   ========================================================= */
+.gunget-odo-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: #0b0806;
+  border: 1px solid color-mix(in oklch, var(--color-primary) 42%, transparent);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+
+.gunget-odo-digit {
+  position: relative;
+  width: 1.15rem;
+  height: 1.45rem;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1b1612 0%, #2c231c 49%, #14100d 51%, #231c17 100%);
+  color: #ebd29c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(235, 210, 156, 0.22);
+}
+
+.gunget-odo-digit::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {

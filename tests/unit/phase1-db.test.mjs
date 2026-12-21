@@ -18,7 +18,7 @@ import {
   GigConflictError,
 } from '../../server/utils/gigSetlist.ts'
 
-// Independent explicit list of all 30 authoritative application tables (TEST-FINAL-01 + Phase 3 Media Registry)
+// Independent explicit list of all 35 authoritative application tables (through 0009_band_milestones)
 const EXACT_EXPECTED_TABLES = [
   'account',
   'admin_accounts',
@@ -28,11 +28,15 @@ const EXACT_EXPECTED_TABLES = [
   'admins',
   'analytics_events',
   'band_members',
+  'band_milestones',
   'banned_emails',
   'epk_documents',
   'fan_submissions',
+  'gallery_categories',
   'gallery_items',
+  'gig_gallery_items',
   'gig_setlist_items',
+  'gig_videos',
   'gigs',
   'media_assets',
   'media_references',
@@ -48,6 +52,7 @@ const EXACT_EXPECTED_TABLES = [
   'subscribers',
   'user',
   'verification',
+  'video_categories',
   'videos',
   'voice_memos',
 ]

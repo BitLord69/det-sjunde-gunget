@@ -1,3 +1,4 @@
+import { evaluateAndDispatchBandMilestones } from '../../utils/bandMilestones'
 import { sendDiscordAnalyticsReport } from '../../utils/discord'
 import { syncMerchFromSpreadshop } from '../../utils/merchSync'
 import { sanitizeYouTubeError, syncYouTubeStatistics } from '../../utils/youtubeStatsSync'
@@ -57,6 +58,16 @@ export default defineEventHandler(async (event) => {
     console.error('[Daily Cron] Fel vid Discord-statistikrapport:', discordStatsError)
   }
 
+  // 5. Utvärdera och skicka automatiska band-milstolpar till Discord (om aktiverat)
+  let milestonesResult: unknown = null
+  let milestonesError: string | null = null
+  try {
+    milestonesResult = await evaluateAndDispatchBandMilestones({ trigger: 'cron' })
+  } catch (err: unknown) {
+    milestonesError = err instanceof Error ? err.message : String(err)
+    console.error('[Daily Cron] Fel vid automatiska milstolpar:', milestonesError)
+  }
+
   return {
     job: 'daily-sync',
     timestamp: new Date().toISOString(),
@@ -64,5 +75,6 @@ export default defineEventHandler(async (event) => {
     youtube: youtubeResult || { error: youtubeError },
     youtubeStats: youtubeStatsResult || { error: youtubeStatsError },
     discordStats: discordStatsResult || { error: discordStatsError },
+    milestones: milestonesResult || { error: milestonesError },
   }
 })

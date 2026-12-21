@@ -138,13 +138,38 @@ Primary language is **Swedish** (the band is Swedish, name is Swedish), with **E
 
 ## 11. Future Considerations & Ideas Backlog
 
+> **Status Note:** All entries in this section are **deferred, awaiting investigation/assets, or under editorial consideration only**. They are explicitly separated from currently approved implementation work and must not be scaffolded, partially implemented, or given public placeholders without separate approval.
+
+- **Public Band Statistics ("Det 7:e Gunget i siffror") — FUTURE (Deferred):**
+  - A public *"Det 7:e Gunget i siffror"* section styled as vintage studio equipment with mechanical counters.
+  - **Potential statistics (automatically calculated wherever possible):** Number of completed gigs, unique venues and cities, repertoire size, published recordings, published photographs and videos, and other appropriate database-derived milestones.
+  - **Status:** Deferred until the band's accumulated history makes this sufficiently interesting.
+- **Interactive Gig History Map ("På vägarna med Det 7:e Gunget") — FUTURE (Deferred):**
+  - Expands the earlier Sweden Tour Map proposal into a vintage interactive map of the band's touring history.
+  - **Potential functionality:** Brass markers for previous gigs, illuminated markers for upcoming gigs, year filtering, venue history, mileage counter, associated photographs/videos/posters/setlists, optional fullscreen mode, automatic population from approved gig records, and carefully verified location data.
+  - **Status:** Deferred until sufficient geographical gig history exists.
+- **Det 7:e Gunget Radio — FUTURE (Deferred):**
+  - A dedicated vintage valve-radio listening experience.
+  - **Potential functionality:** Illuminated frequency scale, mechanical tuning controls, randomized playback of eligible recordings, continuous listening, now-playing information, optional recorded band introductions and anecdotes, and appropriate playback rights and provider compatibility.
+  - **Status:** Deferred until the music catalogue is sufficiently extensive.
+- **Audience Song Requests ("Fan Song Request Box / Request a Song for the Next Gig") — FUTURE (Deferred):**
+  - Expands the earlier Fan Song Request Box proposal on `/music` or `/gigs`.
+  - **Potential functionality:** Request songs from the existing repertoire, voting before selected gigs, QR codes for live events, administrative moderation, most-requested songs ("Fan Favorite Request!" indicator in admin setlist building), optional live request mode, anti-spam and abuse prevention, and no mandatory visitor account.
+  - **Status:** Deferred until the band wishes to introduce live audience interaction.
+- **Individual Song Stories and Credits — UNDER CONSIDERATION (Not Approved):**
+  - Undecided concept requiring further editorial consideration — **not** approved functionality.
+  - **Potential functionality:** The story behind each original recording, musicians and instruments, recording location, production credits, lyrics, associated photographs, streaming destinations, and shareable individual song pages.
+- **Band Member Hover Gallery — AWAITING PHOTOGRAPHS (Deferred):**
+  - Multiple photographs per band member using an appropriately customized Hover Gallery.
+  - **Status:** Deferred until suitable high-quality live photographs are available.
+- **Spotify Statistics — AWAITING INVESTIGATION (Deferred):**
+  - Potential official or authorized Spotify stream-count integration.
+  - **Open questions & fallback:** Awaiting information about DistroKid, Spotify for Artists access, recording identifiers, and available statistics exports, with a possible CSV import fallback. Do not assume the standard Spotify Web API supplies stream counts.
 - **CMS Content Translation Pass:** Fill in the English fields in `/admin/band` (now with full `_en` fields for role, favorite chord, weakness, coffee consumption, gear & bio), `/admin/videos`, and `/admin/gallery`.
-- **Fan Song Request Box ("Request a Song for the Next Gig")**: (Planned for later phase) Public feature on `/music` or `/gigs` where fans can request or vote on songs from the repertoire ahead of upcoming gigs. Displays a "Fan Favorite Request!" indicator in admin when constructing the setlist.
 - **Fan Community / Guestbook ("Guestbook / Blues Log")**: Lightweight guestbook where fans can leave messages or gig reviews with moderation support.
 - **Interactive Retro Blues Soundboard ("Stompbox / Groove-o-Meter")**: Interactive vintage blues stompbox pedal (styled after a road-worn *Blues Driver* / *Tube Screamer* metal box with patina, chrome footswitch, and glowing jewel LED).
   - **Audio & Features:** Triggers short harmonica bends/licks, slide guitar riffs, classic rehearsal oneliners (*"One, two... wait, what key are we in again?"*) and crowd cheers via the Web Audio API. Interactive knobs (*"Mojo"*, *"Old-timer Factor 0–100"*, *"Reverb/Basement"*) to modulate tone and drive in real time.
   - **Placement & Layout:** Can be implemented either as a fully visible interactive widget on *Fan Central* or in the site footer, or as an interactive discovery easter egg sliding into view when visitors click a subtle guitar jack cable or vintage amplifier graphic.
-- **Interactive Sweden Gig Tour Map ("Sweden Tour Map")**: Visual map with pins for past/upcoming gigs, venue info, and mileage counter.
 - **Spotify / Apple Music Setlist Playlist Sync**: 1-click link to listen to the band's live setlist directly on streaming platforms.
 - **Native Mobile Admin App (iOS & Android via Capacitor)**: Packaging the Nuxt 4 `/admin` suite (which already ships an installable online PWA) into a native mobile app for band members.
   - **Key Features:** Lock-screen push notifications for incoming booking inquiries (APNs & FCM), Face ID / Touch ID biometric authentication, native background audio capture for Riff & Idea Bank, and haptic feedback.

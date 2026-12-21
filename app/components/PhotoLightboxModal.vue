@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { LinkedGigSummary } from '~/types'
+
 export interface LightboxPhoto {
   id?: string
   mediaUrl: string
@@ -6,11 +8,13 @@ export interface LightboxPhoto {
   altTextEn?: string | null
   captionSv?: string | null
   captionEn?: string | null
+  linkedGigs?: LinkedGigSummary[]
 }
 
 const props = defineProps<{
   modelValue: LightboxPhoto | null
   photos?: LightboxPhoto[]
+  hideGigLinks?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -18,6 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const localePath = useLocalePath()
 
 const photoList = computed(() => props.photos || [])
 const currentIndex = computed(() => {
@@ -111,6 +116,23 @@ useModalFocusTrap(isModalOpen, dialogRef, {
           >
             {{ locale === 'en' && modelValue.captionEn ? modelValue.captionEn : modelValue.captionSv }}
           </p>
+          <div
+            v-if="!hideGigLinks && modelValue.linkedGigs && modelValue.linkedGigs.length > 0"
+            class="flex flex-wrap items-center justify-center gap-1.5"
+            data-testid="lightbox-linked-gigs"
+          >
+            <NuxtLink
+              v-for="gig in modelValue.linkedGigs"
+              :key="gig.id"
+              :to="localePath({ path: '/gigs', query: { gig: gig.id } })"
+              class="badge badge-outline badge-primary gap-1.5 py-2.5 px-3 text-xs font-mono hover:bg-primary hover:text-primary-content transition-colors"
+              @click="close"
+            >
+              <span>🎸</span>
+              <span>{{ gig.venue }} ({{ formatCalendarIsoDate(gig.date) }})</span>
+              <span aria-hidden="true">→</span>
+            </NuxtLink>
+          </div>
           <div class="flex items-center gap-3">
             <span v-if="canNavigate" class="text-xs font-mono text-neutral-content/75">
               {{ currentIndex + 1 }} / {{ photoList.length }}

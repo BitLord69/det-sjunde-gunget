@@ -76,9 +76,18 @@ const resolvedRotation = computed(() => {
   return dynamicTilt.value
 })
 
-const isImageLoaded = ref(false)
-watch(() => props.mediaUrl, () => {
-  isImageLoaded.value = false
+const developedPolaroidUrls = new Set<string>()
+const isImageLoaded = ref(Boolean(props.mediaUrl && developedPolaroidUrls.has(props.mediaUrl)))
+
+const onImageLoaded = () => {
+  if (props.mediaUrl) {
+    developedPolaroidUrls.add(props.mediaUrl)
+  }
+  isImageLoaded.value = true
+}
+
+watch(() => props.mediaUrl, (nextUrl) => {
+  isImageLoaded.value = Boolean(nextUrl && developedPolaroidUrls.has(nextUrl))
 })
 </script>
 
@@ -122,8 +131,8 @@ watch(() => props.mediaUrl, () => {
             : '',
         ]"
         loading="lazy"
-        @load="isImageLoaded = true"
-        @error="isImageLoaded = true"
+        @load="onImageLoaded"
+        @error="onImageLoaded"
       />
     </div>
 

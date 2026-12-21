@@ -104,15 +104,30 @@ async function seedLegacy0000Database(client) {
 export async function adoptBaseline() {
   const env = createIsolatedProjectCopy()
   try {
-    // Initialize a baseline-compatible DB (0000 + 0001), then strip __drizzle_migrations to simulate existing prod DB
-    await migrateDatabase(env.client, { silent: true, migrationsDir: env.migrationsDir })
-    await env.client.execute('DROP TABLE "__drizzle_migrations"')
+    // Initialize a baseline-compatible DB (0000 + 0001 ONLY), without __drizzle_migrations, to simulate an existing prod DB
+    const baselineEntries = loadDrizzleJournal(env.migrationsDir).filter((e) =>
+      BASELINE_MIGRATION_TAGS.includes(e.tag),
+    )
+    for (const entry of baselineEntries) {
+      const rawSql = fs.readFileSync(entry.filePath, 'utf8')
+      for (const stmt of rawSql.split('--> statement-breakpoint')) {
+        const trimmed = stmt.trim()
+        if (trimmed) await env.client.execute(trimmed)
+      }
+    }
     await env.client.execute({
       sql: 'INSERT INTO songs (id, title, is_original, embed_provider, embed_url, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
       args: ['song-adopt-1', 'Befintlig Låt', 1, 'spotify', 'https://open.spotify.com/track/adopt1', 1],
     })
 
-    // Generate a real future structural migration (0002)
+    // Record existing post-baseline migrations already in the repo journal before generating synthetic ones
+    const journalPath = path.join(env.migrationsDir, 'meta', '_journal.json')
+    const initialEntries = loadDrizzleJournal(env.migrationsDir)
+    const initialForwardTags = initialEntries
+      .map((e) => e.tag)
+      .filter((t) => !BASELINE_MIGRATION_TAGS.includes(t))
+
+    // Generate a real future structural migration
     let schemaSrc = fs.readFileSync(env.schemaPath, 'utf8')
     schemaSrc = schemaSrc.replace(
       "chords: text('chords'),",
@@ -121,35 +136,33 @@ export async function adoptBaseline() {
     fs.writeFileSync(env.schemaPath, schemaSrc)
     env.runDrizzleGenerate('add_release_notes')
 
-    // Add a future data-only migration (0003)
-    // Append a manual data-only migration (0004)
-    const journalPath = path.join(env.migrationsDir, 'meta', '_journal.json')
     const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'))
+    const structuralTag = journal.entries[journal.entries.length - 1].tag
+    const backfillIdx = journal.entries.length
+    const backfillTag = `${String(backfillIdx).padStart(4, '0')}_backfill_notes`
     fs.writeFileSync(
-      path.join(env.migrationsDir, '0004_backfill_notes.sql'),
+      path.join(env.migrationsDir, `${backfillTag}.sql`),
       "UPDATE `songs` SET `release_notes` = 'data-migrated' WHERE `id` = 'song-adopt-1';\n",
     )
     journal.entries.push({
-      idx: 4,
+      idx: backfillIdx,
       version: '6',
       when: Date.now(),
-      tag: '0004_backfill_notes',
+      tag: backfillTag,
       breakpoints: true,
     })
     fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2))
 
-    // Run --adopt-baseline: MUST record ONLY 0000 & 0001, leaving 0002, 0003 & 0004 pending!
+    const expectedForwardTags = [...initialForwardTags, structuralTag, backfillTag]
+
+    // Run --adopt-baseline: MUST record ONLY 0000 & 0001, leaving all forward migrations pending!
     const adoptRes = await migrateDatabase(env.client, {
       silent: true,
       adoptBaselineOnly: true,
       migrationsDir: env.migrationsDir,
     })
     assert.equal(adoptRes.baselineAdopted, true)
-    assert.deepEqual(adoptRes.pendingForwardMigrations, [
-      '0002_media_registry',
-      '0003_add_release_notes',
-      '0004_backfill_notes',
-    ])
+    assert.deepEqual(adoptRes.pendingForwardMigrations, expectedForwardTags)
 
     const trackedAfterAdopt = (
       await env.client.execute('SELECT hash FROM "__drizzle_migrations" ORDER BY id ASC')
@@ -164,7 +177,7 @@ export async function adoptBaseline() {
     })
     assert.equal(adoptAgain.baselineAdopted, false)
 
-    // Normal migration now executes pending 0002 + 0003 with FULL schema verification enabled!
+    // Normal migration now executes pending forward migrations with FULL schema verification enabled!
     const extendedTables = await env.loadTempSchemaTables()
     const forwardRes = await migrateDatabase(env.client, {
       silent: true,
@@ -172,17 +185,13 @@ export async function adoptBaseline() {
       expectedTables: extendedTables,
       verifySchema: true,
     })
-    assert.deepEqual(forwardRes.sqlMigrationsApplied, [
-      '0002_media_registry',
-      '0003_add_release_notes',
-      '0004_backfill_notes',
-    ])
+    assert.deepEqual(forwardRes.sqlMigrationsApplied, expectedForwardTags)
     assert.equal(forwardRes.verified, true)
 
     const songAfter = await env.client.execute("SELECT release_notes FROM songs WHERE id = 'song-adopt-1'")
     assert.equal(songAfter.rows[0].release_notes, 'data-migrated')
 
-    // Re-running --adopt-baseline after 0002/0003/0004 preserves existing tracking
+    // Re-running --adopt-baseline preserves existing tracking
     await migrateDatabase(env.client, {
       silent: true,
       adoptBaselineOnly: true,
@@ -191,12 +200,7 @@ export async function adoptBaseline() {
     const trackedFinal = (
       await env.client.execute('SELECT hash FROM "__drizzle_migrations" ORDER BY id ASC')
     ).rows.map((r) => String(r.hash))
-    assert.deepEqual(trackedFinal, [
-      ...BASELINE_MIGRATION_TAGS,
-      '0002_media_registry',
-      '0003_add_release_notes',
-      '0004_backfill_notes',
-    ])
+    assert.deepEqual(trackedFinal, [...BASELINE_MIGRATION_TAGS, ...expectedForwardTags])
   } finally {
     env.cleanup()
   }
@@ -210,6 +214,8 @@ export async function generateAndUpgrade() {
 
   try {
     // ── SCENARIO A: Unchanged schema ──
+    const initialJournalTags = loadDrizzleJournal(env.migrationsDir).map((e) => e.tag)
+    const initialForwardTags = initialJournalTags.filter((t) => !BASELINE_MIGRATION_TAGS.includes(t))
     const baseTables = await env.loadTempSchemaTables()
     const initRes = await migrateDatabase(env.client, {
       silent: true,
@@ -217,12 +223,12 @@ export async function generateAndUpgrade() {
       expectedTables: baseTables,
       verifySchema: true,
     })
-    assert.deepEqual(initRes.sqlMigrationsApplied, [...BASELINE_MIGRATION_TAGS, '0002_media_registry'])
+    assert.deepEqual(initRes.sqlMigrationsApplied, initialJournalTags)
     assert.equal(initRes.verified, true)
 
     const genUnchanged = env.runDrizzleGenerate()
     assert.match(genUnchanged, /No schema changes, nothing to migrate/i)
-    assert.equal(loadDrizzleJournal(env.migrationsDir).length, 3)
+    assert.equal(loadDrizzleJournal(env.migrationsDir).length, initialJournalTags.length)
 
     await env.client.execute({
       sql: 'INSERT INTO songs (id, title, is_original, embed_provider, embed_url, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
@@ -238,7 +244,8 @@ export async function generateAndUpgrade() {
     fs.writeFileSync(env.schemaPath, schemaSrc)
 
     const genCol = env.runDrizzleGenerate('add_song_release_notes')
-    assert.match(genCol, /0003_add_song_release_notes\.sql/)
+    const colTag = loadDrizzleJournal(env.migrationsDir).at(-1).tag
+    assert.match(genCol, new RegExp(`${colTag}\\.sql`))
 
     const tablesV2 = await env.loadTempSchemaTables()
     const applyCol = await migrateDatabase(env.client, {
@@ -247,7 +254,7 @@ export async function generateAndUpgrade() {
       expectedTables: tablesV2,
       verifySchema: true,
     })
-    assert.deepEqual(applyCol.sqlMigrationsApplied, ['0003_add_song_release_notes'])
+    assert.deepEqual(applyCol.sqlMigrationsApplied, [colTag])
     assert.equal(applyCol.verified, true)
 
     // Idempotent re-run
@@ -277,7 +284,8 @@ export const rehearsalNotes = sqliteTable(
     fs.writeFileSync(env.schemaPath, schemaSrc)
 
     const genTableIdx = env.runDrizzleGenerate('add_rehearsal_notes_and_index')
-    assert.match(genTableIdx, /0004_add_rehearsal_notes_and_index\.sql/)
+    const tableIdxTag = loadDrizzleJournal(env.migrationsDir).at(-1).tag
+    assert.match(genTableIdx, new RegExp(`${tableIdxTag}\\.sql`))
 
     const tablesV3 = await env.loadTempSchemaTables()
     const applyTableIdx = await migrateDatabase(env.client, {
@@ -286,21 +294,23 @@ export const rehearsalNotes = sqliteTable(
       expectedTables: tablesV3,
       verifySchema: true,
     })
-    assert.deepEqual(applyTableIdx.sqlMigrationsApplied, ['0004_add_rehearsal_notes_and_index'])
+    assert.deepEqual(applyTableIdx.sqlMigrationsApplied, [tableIdxTag])
     assert.equal(applyTableIdx.verified, true)
 
     // ── SCENARIO E: Versioned data-only migration runs EXACTLY once + verifySchema: true ──
     const journalPath = path.join(env.migrationsDir, 'meta', '_journal.json')
     const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8'))
+    const backfillIdx = journal.entries.length
+    const backfillTag = `${String(backfillIdx).padStart(4, '0')}_backfill_release_notes`
     fs.writeFileSync(
-      path.join(env.migrationsDir, '0005_backfill_release_notes.sql'),
+      path.join(env.migrationsDir, `${backfillTag}.sql`),
       "UPDATE `songs` SET `release_notes` = COALESCE(`release_notes`, '') || '[backfilled]';\n",
     )
     journal.entries.push({
-      idx: 5,
+      idx: backfillIdx,
       version: '6',
       when: Date.now(),
-      tag: '0005_backfill_release_notes',
+      tag: backfillTag,
       breakpoints: true,
     })
     fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2))
@@ -311,7 +321,7 @@ export const rehearsalNotes = sqliteTable(
       expectedTables: tablesV3,
       verifySchema: true,
     })
-    assert.deepEqual(applyTransform.sqlMigrationsApplied, ['0005_backfill_release_notes'])
+    assert.deepEqual(applyTransform.sqlMigrationsApplied, [backfillTag])
 
     // Re-running MUST NOT re-execute the data transformation
     await migrateDatabase(env.client, {
@@ -323,7 +333,7 @@ export const rehearsalNotes = sqliteTable(
     const afterTransform = await env.client.execute("SELECT release_notes FROM songs WHERE id = 'song-life-1'")
     assert.equal(afterTransform.rows[0].release_notes, '[backfilled]')
 
-    // ── EDGE-2: Populated legacy 0000 DB upgraded when 0002, 0003, 0004 already exist! ──
+    // ── EDGE-2: Populated legacy 0000 DB upgraded when all forward migrations exist! ──
     await seedLegacy0000Database(legacyClient)
     const legacyUpgradeRes = await migrateDatabase(legacyClient, {
       silent: true,
@@ -334,10 +344,10 @@ export const rehearsalNotes = sqliteTable(
     })
     assert.equal(legacyUpgradeRes.baselineAdopted, true)
     assert.deepEqual(legacyUpgradeRes.sqlMigrationsApplied, [
-      '0002_media_registry',
-      '0003_add_song_release_notes',
-      '0004_add_rehearsal_notes_and_index',
-      '0005_backfill_release_notes',
+      ...initialForwardTags,
+      colTag,
+      tableIdxTag,
+      backfillTag,
     ])
     assert.equal(legacyUpgradeRes.verified, true)
 
@@ -359,16 +369,18 @@ export const rehearsalNotes = sqliteTable(
     assert.equal(legacyRepeat.columnsAdded.length, 0)
 
     // ── SCENARIO F: Deliberately failing migration rolls back atomically & retries cleanly ──
-    const failingSqlPath = path.join(env.migrationsDir, '0006_failing_then_fixed.sql')
+    const failingIdx = journal.entries.length
+    const failingTag = `${String(failingIdx).padStart(4, '0')}_failing_then_fixed`
+    const failingSqlPath = path.join(env.migrationsDir, `${failingTag}.sql`)
     fs.writeFileSync(
       failingSqlPath,
       "INSERT INTO `rehearsal_notes` (`id`, `song_id`, `note_text`, `created_at`) VALUES ('rn-1', NULL, 'Should rollback', 1);\n--> statement-breakpoint\nTHIS IS INVALID SQL SYNTAX;\n",
     )
     journal.entries.push({
-      idx: 6,
+      idx: failingIdx,
       version: '6',
       when: Date.now() + 1,
-      tag: '0006_failing_then_fixed',
+      tag: failingTag,
       breakpoints: true,
     })
     fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2))
@@ -381,7 +393,7 @@ export const rehearsalNotes = sqliteTable(
           expectedTables: tablesV3,
           verifySchema: true,
         }),
-      /0006_failing_then_fixed.*rullades tillbaka/,
+      new RegExp(`${failingTag}.*rullades tillbaka`),
     )
     const rnCount = await env.client.execute('SELECT count(*) as cnt FROM rehearsal_notes')
     assert.equal(Number(rnCount.rows[0].cnt), 0)
@@ -396,9 +408,9 @@ export const rehearsalNotes = sqliteTable(
       expectedTables: tablesV3,
       verifySchema: true,
     })
-    assert.deepEqual(retryRes.sqlMigrationsApplied, ['0006_failing_then_fixed'])
+    assert.deepEqual(retryRes.sqlMigrationsApplied, [failingTag])
 
-    // ── SCENARIO H: Fresh installation AFTER 0002..0006 converges structurally with upgraded DB ──
+    // ── SCENARIO H: Fresh installation converges structurally with upgraded DB ──
     const freshRes = await migrateDatabase(freshClient, {
       silent: true,
       migrationsDir: env.migrationsDir,
@@ -406,13 +418,11 @@ export const rehearsalNotes = sqliteTable(
       verifySchema: true,
     })
     assert.deepEqual(freshRes.sqlMigrationsApplied, [
-      '0000_futuristic_iron_monger',
-      '0001_consolidate_schema_hardening',
-      '0002_media_registry',
-      '0003_add_song_release_notes',
-      '0004_add_rehearsal_notes_and_index',
-      '0005_backfill_release_notes',
-      '0006_failing_then_fixed',
+      ...initialJournalTags,
+      colTag,
+      tableIdxTag,
+      backfillTag,
+      failingTag,
     ])
 
     const freshCheck = await checkDatabaseSchema(freshClient, { expectedTables: tablesV3 })
@@ -475,7 +485,10 @@ export async function interruptUpgrade() {
 
       const postCheck = await checkDatabaseSchema(client)
       assert.equal(postCheck.ok, true)
-      assert.deepEqual(postCheck.appliedMigrations, [...BASELINE_MIGRATION_TAGS, '0002_media_registry'])
+      assert.deepEqual(
+        postCheck.appliedMigrations,
+        loadDrizzleJournal(path.resolve(process.cwd(), 'server/db/migrations')).map((e) => e.tag),
+      )
     } finally {
       client.close()
       try {

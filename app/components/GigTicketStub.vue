@@ -20,6 +20,7 @@ export interface GigItem {
   city: string
   ticketUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed' | string | null
+  isFree?: boolean | null
   notesSv?: string | null
   notesEn?: string | null
   posterUrl?: string | null
@@ -36,7 +37,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
-  (e: 'openPoster', gig: GigItem): void
+  (e: 'openPoster' | 'openSouvenir', gig: GigItem): void
 }>()
 
 const isTorn = ref(false)
@@ -195,14 +196,24 @@ const exportGigSetlistAsTxt = () => {
         <div
           class="absolute top-3 right-3 sm:top-4 sm:right-4 font-mono font-black text-[10px] uppercase px-3 py-1 rounded-full border-2 transform -rotate-6"
           :class="
-            gig.status === 'free'
-              ? 'text-emerald-700 border-emerald-600 bg-emerald-50'
+            gig.status === 'cancelled'
+              ? 'text-red-800 border-red-700 bg-red-100'
               : gig.status === 'sold_out'
                 ? 'text-red-700 border-red-600 bg-red-50'
-                : 'text-amber-700 border-amber-600 bg-amber-50'
+                : (gig.isFree || gig.status === 'free')
+                  ? 'text-emerald-700 border-emerald-600 bg-emerald-50'
+                  : 'text-amber-700 border-amber-600 bg-amber-50'
           "
         >
-          {{ gig.status === 'free' ? t('gigs.free_entry') : gig.status === 'sold_out' ? t('gigs.sold_out') : t('gigs.tickets_available') }}
+          {{
+            gig.status === 'cancelled'
+              ? t('gigs.status_cancelled')
+              : gig.status === 'sold_out'
+                ? t('gigs.sold_out')
+                : (gig.isFree || gig.status === 'free')
+                  ? t('gigs.free_entry')
+                  : t('gigs.tickets_available')
+          }}
         </div>
 
         <!-- Venue & City -->
@@ -285,7 +296,7 @@ const exportGigSetlistAsTxt = () => {
             >
               🎫 {{ t('gigs.buy_ticket') }} →
             </a>
-            <span v-else-if="gig.status === 'free'" class="text-xs font-bold text-emerald-600 px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200">
+            <span v-else-if="gig.isFree || gig.status === 'free'" class="text-xs font-bold text-emerald-600 px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200">
               ✓ {{ t('gigs.free_entry') }}
             </span>
 
@@ -311,6 +322,18 @@ const exportGigSetlistAsTxt = () => {
             >
               <span>🎨</span>
               <span>{{ gig.posterUrl ? 'Egen affisch' : (t('gigs.poster_btn') || 'Affisch') }}</span>
+            </button>
+
+            <!-- Digital Souvenir Ticket Button -->
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm rounded-full text-xs font-bold border border-primary/25 hover:bg-primary/10 flex items-center gap-1 cursor-pointer"
+              :class="isTorn ? 'text-primary' : 'text-stone-700'"
+              data-testid="upcoming-gig-souvenir-btn"
+              @click="emit('openSouvenir', gig)"
+            >
+              <span aria-hidden="true">🎟️</span>
+              <span>{{ t('gigs.souvenir_btn') }}</span>
             </button>
 
             <!-- Calendar Save Dropdown -->

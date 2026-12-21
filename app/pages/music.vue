@@ -1,4 +1,16 @@
 <script setup lang="ts">
+import {
+  cycleRepeatMode,
+  enqueueSong,
+  isDirectPlayableSong,
+  moveQueueItem,
+  pickShuffledSongId,
+  pruneQueue,
+  removeQueueIndex,
+  resolveAutoAdvanceTrack,
+  type JukeboxRepeatMode,
+} from '~/utils/jukeboxQueue'
+
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
@@ -118,9 +130,128 @@ const {
   playCoinChime,
   setAudioVolume,
   toggleMute,
-  toggleRepeat,
+  setRepeatEnabled,
+  onTrackEnded,
+  getAudioAmplitudeLevel,
   seek,
 } = useJukeboxAudio()
+
+const creditDigits = computed(() => String(Math.max(0, Math.min(99, credits.value))).padStart(2, '0').split(''))
+
+// ---------------- PHASE 4: PURE SELECTION QUEUE, 3-MODE REPEAT, SHUFFLE & SHARE ----------------
+const repeatMode = ref<JukeboxRepeatMode>(isRepeatEnabled.value ? 'track' : 'off')
+const isShuffleEnabled = ref(false)
+const playQueue = ref<string[]>([])
+const playHistory = ref<string[]>([])
+const recentShuffleIds = ref<string[]>([])
+const isQueueDrawerOpen = ref(false)
+const confirmClearQueue = ref(false)
+const sharedLinkFeedback = ref(false)
+const missingSongDeepLinkNotice = ref(false)
+let sharedLinkTimer: ReturnType<typeof setTimeout> | null = null
+
+const cycleRepeat = () => {
+  repeatMode.value = cycleRepeatMode(repeatMode.value)
+  setRepeatEnabled(repeatMode.value === 'track')
+}
+
+const repeatButtonLabel = computed(() => {
+  if (repeatMode.value === 'track') return t('music.repeat_mode_track')
+  if (repeatMode.value === 'all') return t('music.repeat_mode_all')
+  return t('music.repeat_mode_off')
+})
+
+const queuedSongs = computed(() => {
+  const byId = new Map(songsWithCodes.value.map((s) => [s.id, s]))
+  return playQueue.value
+    .map((id, idx) => {
+      const song = byId.get(id)
+      return song ? { song, queueIndex: idx } : null
+    })
+    .filter((entry): entry is { song: SongWithCode; queueIndex: number } => entry !== null)
+})
+
+const queuedCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  for (const id of playQueue.value) {
+    counts[id] = (counts[id] || 0) + 1
+  }
+  return counts
+})
+
+watch(songsWithCodes, (list) => {
+  playQueue.value = pruneQueue(playQueue.value, list)
+})
+
+const consumePlayfulCredit = () => {
+  if (credits.value > 0) {
+    credits.value -= 1
+  }
+}
+
+const addSongToQueue = (songId: string) => {
+  const song = songsWithCodes.value.find((s) => s.id === songId)
+  if (!isDirectPlayableSong(song)) return
+  playQueue.value = enqueueSong(playQueue.value, song)
+  confirmClearQueue.value = false
+  consumePlayfulCredit()
+}
+
+const removeFromQueue = (index: number) => {
+  playQueue.value = removeQueueIndex(playQueue.value, index)
+  confirmClearQueue.value = false
+}
+
+const moveInQueue = (index: number, delta: -1 | 1) => {
+  playQueue.value = moveQueueItem(playQueue.value, index, delta)
+}
+
+const handleClearQueueClick = () => {
+  if (!confirmClearQueue.value) {
+    confirmClearQueue.value = true
+    return
+  }
+  playQueue.value = []
+  confirmClearQueue.value = false
+}
+
+const shareCurrentSong = async () => {
+  if (!import.meta.client || !currentSong.value) return
+  const targetPath = localePath({ path: '/music', query: { song: currentSong.value.id } })
+  const fullUrl = new URL(targetPath, window.location.origin).toString()
+
+  try {
+    if (typeof navigator.share === 'function') {
+      await navigator.share({
+        title: `Det 7:e Gunget — ${currentSong.value.title}`,
+        url: fullUrl,
+      })
+      sharedLinkFeedback.value = true
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl)
+      sharedLinkFeedback.value = true
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') return
+    try {
+      await navigator.clipboard?.writeText(fullUrl)
+      sharedLinkFeedback.value = true
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
+  if (sharedLinkFeedback.value) {
+    if (sharedLinkTimer) clearTimeout(sharedLinkTimer)
+    sharedLinkTimer = setTimeout(() => {
+      sharedLinkFeedback.value = false
+    }, 2400)
+  }
+}
+
+onUnmounted(() => {
+  if (sharedLinkTimer) clearTimeout(sharedLinkTimer)
+})
 
 const playButtonRef = ref<HTMLButtonElement | null>(null)
 const retryButtonRef = ref<HTMLButtonElement | null>(null)
@@ -160,8 +291,15 @@ const statusBadgeText = computed(() => {
   return `○ ${t('music.status_standby')}`
 })
 
-const selectSong = (songId: string) => {
+const selectSong = (songId: string, options: { recordHistory?: boolean; consumeCredit?: boolean } = {}) => {
+  const { recordHistory = true, consumeCredit = false } = options
+  if (recordHistory && activeSongId.value && activeSongId.value !== songId) {
+    playHistory.value = [...playHistory.value.slice(-19), activeSongId.value]
+  }
   activeSongId.value = songId
+  if (consumeCredit) {
+    consumePlayfulCredit()
+  }
   const song = songsWithCodes.value.find((s) => s.id === songId)
   if (song) {
     const ext = classifyMusicUrl(song.embedUrl, song.embedProvider)
@@ -176,10 +314,33 @@ const selectSong = (songId: string) => {
   }
 }
 
+onTrackEnded((endedSong) => {
+  const { nextSongId, nextQueue } = resolveAutoAdvanceTrack({
+    queue: playQueue.value,
+    catalogue: songsWithCodes.value,
+    currentSongId: endedSong?.id ?? activeSongId.value,
+    repeatMode: repeatMode.value,
+    isShuffleEnabled: isShuffleEnabled.value,
+    recentShuffleIds: recentShuffleIds.value,
+  })
+  playQueue.value = nextQueue
+  if (nextSongId) {
+    if (isShuffleEnabled.value) {
+      recentShuffleIds.value = [...recentShuffleIds.value.slice(-8), nextSongId]
+    }
+    selectSong(nextSongId)
+  }
+})
+
 onMounted(() => {
   const querySong = (route.query.song as string) || (route.hash ? route.hash.replace('#', '') : '')
-  if (querySong && songsWithCodes.value.some((s) => s.id === querySong)) {
-    activeSongId.value = querySong
+  if (querySong) {
+    if (songsWithCodes.value.some((s) => s.id === querySong)) {
+      activeSongId.value = querySong
+      missingSongDeepLinkNotice.value = false
+    } else {
+      missingSongDeepLinkNotice.value = true
+    }
   } else if (!activeSongId.value && songsWithCodes.value.length > 0 && songsWithCodes.value[0]) {
     activeSongId.value = songsWithCodes.value[0].id
   }
@@ -208,11 +369,30 @@ const togglePlay = (songId?: string) => {
 const playByCode = (code: string) => {
   const target = songsWithCodes.value.find((s) => s.code.toLowerCase() === code.toLowerCase())
   if (target) {
-    selectSong(target.id)
+    selectSong(target.id, { consumeCredit: true })
   }
 }
 
 const nextTrack = () => {
+  const cleanedQueue = pruneQueue(playQueue.value, songsWithCodes.value)
+  if (cleanedQueue.length > 0) {
+    const [nextId, ...rest] = cleanedQueue
+    playQueue.value = rest
+    if (nextId) {
+      selectSong(nextId)
+      return
+    }
+  }
+
+  if (isShuffleEnabled.value) {
+    const picked = pickShuffledSongId(songsWithCodes.value, activeSongId.value, recentShuffleIds.value)
+    if (picked) {
+      recentShuffleIds.value = [...recentShuffleIds.value.slice(-8), picked]
+      selectSong(picked)
+      return
+    }
+  }
+
   const list = songsWithCodes.value
   if (!list.length) return
   const currentIndex = list.findIndex((s) => s.id === activeSongId.value)
@@ -224,13 +404,22 @@ const nextTrack = () => {
 }
 
 const prevTrack = () => {
+  while (playHistory.value.length > 0) {
+    const prevId = playHistory.value[playHistory.value.length - 1]
+    playHistory.value = playHistory.value.slice(0, -1)
+    if (prevId && songsWithCodes.value.some((s) => s.id === prevId)) {
+      selectSong(prevId, { recordHistory: false })
+      return
+    }
+  }
+
   const list = songsWithCodes.value
   if (!list.length) return
   const currentIndex = list.findIndex((s) => s.id === activeSongId.value)
   const prevIndex = (currentIndex - 1 + list.length) % list.length
   const prevSong = list[prevIndex]
   if (prevSong) {
-    selectSong(prevSong.id)
+    selectSong(prevSong.id, { recordHistory: false })
   }
 }
 
@@ -536,6 +725,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             <MusicVinylTurntableDeck
               :is-playing="isAudioPlaying"
               :needle-angle="needleAngle"
+              :playback-status="playbackStatus"
               :song="currentSong"
             />
 
@@ -553,6 +743,17 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     >
                       ★ {{ locale === 'en' ? 'NEW RELEASE' : 'NYTT SLÄPP' }}
                     </span>
+                    <button
+                      v-if="currentSong"
+                      type="button"
+                      class="btn btn-ghost btn-xs px-1.5 h-5 min-h-0 font-mono text-[10px] text-base-content/75 hover:text-primary border border-primary/25 rounded-full cursor-pointer"
+                      :aria-label="t('music.share_song')"
+                      data-testid="jukebox-share-song-btn"
+                      @click="shareCurrentSong"
+                    >
+                      <span>{{ sharedLinkFeedback ? '✓' : '🔗' }}</span>
+                      <span class="hidden sm:inline">{{ sharedLinkFeedback ? t('music.share_copied') : t('music.share_song') }}</span>
+                    </button>
                     <span class="text-accent font-black text-sm">{{ currentSong?.code || 'A1' }}</span>
                   </div>
                 </div>
@@ -676,19 +877,13 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 </NuxtLink>
               </div>
 
-              <!-- TAB 1: Animated Equalizer Bars -->
-              <div v-if="playerViewTab === 'equalizer'" class="flex items-end justify-center gap-1.5 h-12 px-2 bg-base-300/40 dark:bg-black/40 rounded-xl py-2 border border-primary/10">
-                <div
-                  v-for="bar in 16"
-                  :key="bar"
-                  class="w-2 rounded-t transition-all duration-150"
-                  :class="isAudioPlaying ? 'bg-linear-to-t from-emerald-500 via-yellow-400 to-red-500' : 'bg-primary/20 h-1.5'"
-                  :style="{
-                    height: isAudioPlaying ? `${Math.max(15, (bar * 17) % 95 + 10)}%` : '6px',
-                    animation: isAudioPlaying ? `pulse ${(bar % 4) * 0.2 + 0.3}s infinite alternate` : 'none',
-                  }"
-                />
-              </div>
+              <!-- TAB 1: Real Web Audio-Driven Analog VU Meter (direct MP3 only; honest standby for embeds) -->
+              <MusicAnalogVuMeter
+                v-if="playerViewTab === 'equalizer'"
+                :is-playing="isAudioPlaying"
+                :is-direct-audio="Boolean(currentSong?.audioUrl)"
+                :get-level="getAudioAmplitudeLevel"
+              />
 
               <!-- TAB 2: Vintage Rolling Lyrics Teleprompter Screen -->
               <div
@@ -842,23 +1037,24 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                     ⏭
                   </button>
 
-                  <!-- Auto-Repeat Toggle Button with Tabler SVG Icons -->
+                  <!-- 3-Mode Auto-Repeat Toggle Button (Off -> Track -> All/Queue) -->
                   <button
                     type="button"
-                    class="tooltip tooltip-top btn btn-circle btn-sm transition-all cursor-pointer"
+                    class="tooltip tooltip-top btn btn-circle btn-sm transition-all cursor-pointer relative"
                     :class="
-                      isRepeatEnabled
+                      repeatMode !== 'off'
                         ? 'btn-primary font-bold text-neutral shadow-lg shadow-primary/30 ring-2 ring-primary/60 scale-105'
                         : 'btn-ghost border border-primary/40 text-primary/70 hover:text-primary hover:bg-primary/20'
                     "
-                    :data-tip="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
-                    :aria-label="isRepeatEnabled ? t('music.repeat_on') : t('music.repeat_off')"
-                    :aria-pressed="isRepeatEnabled"
-                    @click="toggleRepeat"
+                    :data-tip="repeatButtonLabel"
+                    :aria-label="repeatButtonLabel"
+                    :aria-pressed="repeatMode !== 'off'"
+                    data-testid="jukebox-repeat-btn"
+                    @click="cycleRepeat"
                   >
                     <!-- Tabler Repeat Icon (When Active) -->
                     <svg
-                      v-if="isRepeatEnabled"
+                      v-if="repeatMode !== 'off'"
                       xmlns="http://www.w3.org/2000/svg"
                       class="w-4 h-4"
                       viewBox="0 0 24 24"
@@ -890,6 +1086,20 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                       <path d="M20 12v3a3 3 0 0 1 -.133 .886m-1.99 1.984a3 3 0 0 1 -.877 .13h-13m3 3l-3 -3l3 -3" />
                       <path d="M3 3l18 18" />
                     </svg>
+                    <span
+                      v-if="repeatMode === 'track'"
+                      aria-hidden="true"
+                      class="absolute -bottom-1 -right-1 px-1 rounded-full bg-secondary text-secondary-content text-[8px] font-mono font-black leading-tight"
+                    >
+                      1
+                    </span>
+                    <span
+                      v-else-if="repeatMode === 'all'"
+                      aria-hidden="true"
+                      class="absolute -bottom-1 -right-1 px-1 rounded-full bg-secondary text-secondary-content text-[7px] font-mono font-black leading-tight"
+                    >
+                      ALL
+                    </span>
                   </button>
                 </div>
 
@@ -958,6 +1168,126 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
           </div>
         </div>
 
+        <!-- Unavailable Song Deep-Link Notice -->
+        <div
+          v-if="missingSongDeepLinkNotice"
+          role="status"
+          class="mt-4 p-3 rounded-xl bg-warning/10 border border-warning/35 flex items-center justify-between gap-3 text-xs"
+          data-testid="jukebox-missing-song-notice"
+        >
+          <span>⚠️ {{ t('music.song_deeplink_missing') }}</span>
+          <button type="button" class="btn btn-xs btn-ghost rounded-full" @click="missingSongDeepLinkNotice = false">
+            ✕
+          </button>
+        </div>
+
+        <!-- COLLAPSIBLE VINTAGE SELECTION QUEUE (BookingForm collapse-arrow style) -->
+        <div
+          class="mt-4 collapse collapse-arrow bg-base-200/60 dark:bg-black/40 border border-primary/25 rounded-xl"
+          :class="{ 'collapse-open': isQueueDrawerOpen }"
+          data-testid="jukebox-queue-collapse"
+        >
+          <input
+            v-model="isQueueDrawerOpen"
+            type="checkbox"
+            :aria-label="t('music.queue_title')"
+            data-testid="jukebox-queue-toggle"
+          >
+          <div class="collapse-title text-xs font-bold text-primary flex items-center justify-between gap-2 py-3 min-h-0">
+            <span class="flex items-center gap-2">
+              <span aria-hidden="true">📋</span>
+              <span>
+                {{
+                  queuedSongs.length > 0
+                    ? t('music.queue_header_count', { count: queuedSongs.length })
+                    : t('music.queue_header_empty')
+                }}
+              </span>
+            </span>
+          </div>
+          <div class="collapse-content space-y-3 pt-1">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-mono text-[11px] text-base-content/65">
+                {{ t('music.queue_hint') }}
+              </span>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-xs font-mono rounded-lg cursor-pointer"
+                  :class="isShuffleEnabled ? 'btn-primary font-bold' : 'btn-outline border-primary/30 text-base-content/80'"
+                  :aria-pressed="isShuffleEnabled"
+                  data-testid="jukebox-shuffle-btn"
+                  @click="isShuffleEnabled = !isShuffleEnabled"
+                >
+                  🔀 {{ isShuffleEnabled ? t('music.shuffle_on') : t('music.shuffle_off') }}
+                </button>
+                <button
+                  v-if="queuedSongs.length > 0"
+                  type="button"
+                  class="btn btn-xs font-mono rounded-lg cursor-pointer"
+                  :class="confirmClearQueue ? 'btn-error text-error-content font-bold' : 'btn-outline btn-error'"
+                  data-testid="jukebox-clear-queue-btn"
+                  @click="handleClearQueueClick"
+                >
+                  {{ confirmClearQueue ? t('music.queue_clear_confirm') : t('music.queue_clear') }}
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="queuedSongs.length === 0"
+              data-testid="jukebox-queue-empty"
+            >
+              <VintageEmptyState
+                variant="record-sleeve"
+                :title="t('music.queue_header_empty')"
+                :description="t('music.queue_empty_message')"
+              />
+            </div>
+
+            <ol v-else class="space-y-1.5" data-testid="jukebox-queue-list">
+              <li
+                v-for="entry in queuedSongs"
+                :key="`${entry.song.id}-${entry.queueIndex}`"
+                class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-base-300/60 border border-primary/15 text-xs"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="badge badge-xs badge-primary font-mono font-bold shrink-0">{{ entry.song.code }}</span>
+                  <span class="font-bold truncate">{{ entry.song.title }}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square font-mono"
+                    :disabled="entry.queueIndex === 0"
+                    :aria-label="locale === 'en' ? 'Move up' : 'Flytta upp'"
+                    @click="moveInQueue(entry.queueIndex, -1)"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square font-mono"
+                    :disabled="entry.queueIndex === queuedSongs.length - 1"
+                    :aria-label="locale === 'en' ? 'Move down' : 'Flytta ner'"
+                    @click="moveInQueue(entry.queueIndex, 1)"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square text-error font-mono"
+                    :aria-label="locale === 'en' ? 'Remove from queue' : 'Ta bort från kön'"
+                    @click="removeFromQueue(entry.queueIndex)"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+
         <!-- JUKEBOX INTERACTIVE KEYPAD & COIN SLOT -->
         <div class="mt-6 p-4 sm:p-6 rounded-3xl bg-base-300/80 dark:bg-base-300/40 border border-primary/25 flex flex-col md:flex-row items-center justify-between gap-6">
           <!-- Left: Keypad Push Buttons (A1, A2, B1, B2...) -->
@@ -983,11 +1313,18 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             </div>
           </div>
 
-          <!-- Right: Interactive Coin Slot & Free Play status -->
+          <!-- Right: Interactive Coin Slot & Playful Non-Blocking Credit Status -->
           <div class="flex items-center gap-4 bg-base-200/95 dark:bg-neutral/90 px-4 py-3 rounded-2xl border border-primary/30 shadow-inner">
-            <div class="flex flex-col text-right">
-              <span class="text-[9px] font-mono uppercase tracking-widest text-secondary font-bold">{{ t('music.free_play') }}</span>
-              <span class="text-xs font-mono font-bold text-primary">{{ t('music.credits') }}: {{ credits }}</span>
+            <div class="flex flex-col items-end gap-1 text-right">
+              <span class="text-[9px] font-mono uppercase tracking-widest text-secondary font-bold">
+                {{ credits === 0 ? t('music.coin_nudge_free') : t('music.free_play') }}
+              </span>
+              <div class="flex items-center gap-1.5" data-testid="jukebox-credits-count">
+                <span class="text-[10px] font-mono font-bold text-primary/80 uppercase">{{ t('music.credits') }}</span>
+                <span class="gunget-odo-box" :aria-label="`${t('music.credits')}: ${credits}`">
+                  <span v-for="(digit, dIdx) in creditDigits" :key="dIdx" class="gunget-odo-digit">{{ digit }}</span>
+                </span>
+              </div>
             </div>
 
             <button
@@ -995,7 +1332,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               class="btn btn-secondary btn-sm rounded-full font-bold shadow hover:scale-105 active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer"
               :class="[
                 coinAnimation ? 'ring-4 ring-secondary animate-bounce' : '',
-                !isAudioPlaying && !coinAnimation ? 'gunget-amber-aura' : '',
+                (credits === 0 || (!isAudioPlaying && !coinAnimation)) ? 'gunget-amber-aura' : '',
               ]"
               @click="insertCoin"
             >
@@ -1011,7 +1348,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
           :songs="filteredSongs"
           :active-song-id="activeSongId"
           :is-audio-playing="isAudioPlaying"
+          :queued-counts="queuedCounts"
           @select="selectSong"
+          @enqueue="addSongToQueue"
         />
       </div>
 

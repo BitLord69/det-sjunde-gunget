@@ -131,6 +131,7 @@ export const gigs = sqliteTable('gigs', {
   status: text('status', {
     enum: ['upcoming', 'sold_out', 'free', 'cancelled', 'completed'],
   }).default('upcoming'),
+  isFree: integer('is_free', { mode: 'boolean' }).notNull().default(false),
   notesSv: text('notes_sv'),
   notesEn: text('notes_en'),
   posterUrl: text('poster_url'),
@@ -348,6 +349,50 @@ export const gigSetlistItems = sqliteTable(
   ],
 )
 
+export const gigGalleryItems = sqliteTable(
+  'gig_gallery_items',
+  {
+    id: text('id').primaryKey(),
+    gigId: text('gig_id')
+      .notNull()
+      .references(() => gigs.id, { onDelete: 'cascade' }),
+    galleryItemId: text('gallery_item_id')
+      .notNull()
+      .references(() => galleryItems.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    uniqueIndex('gig_gallery_items_gig_item_unique').on(table.gigId, table.galleryItemId),
+    index('gig_gallery_items_gig_sort_idx').on(table.gigId, table.sortOrder),
+    index('gig_gallery_items_item_idx').on(table.galleryItemId),
+  ],
+)
+
+export const gigVideos = sqliteTable(
+  'gig_videos',
+  {
+    id: text('id').primaryKey(),
+    gigId: text('gig_id')
+      .notNull()
+      .references(() => gigs.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    uniqueIndex('gig_videos_gig_video_unique').on(table.gigId, table.videoId),
+    index('gig_videos_gig_sort_idx').on(table.gigId, table.sortOrder),
+    index('gig_videos_video_idx').on(table.videoId),
+  ],
+)
+
 export const voiceMemos = sqliteTable('voice_memos', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
@@ -560,6 +605,31 @@ export const mediaReferences = sqliteTable(
   ],
 )
 
+export const bandMilestones = sqliteTable(
+  'band_milestones',
+  {
+    id: text('id').primaryKey(),
+    milestoneKey: text('milestone_key').notNull(),
+    category: text('category').notNull(),
+    thresholdOrYear: integer('threshold_or_year').notNull(),
+    subjectId: text('subject_id'),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    deliveryStatus: text('delivery_status').notNull(),
+    statusReason: text('status_reason'),
+    evaluatedDate: text('evaluated_date').notNull(),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    lastAttemptedAt: integer('last_attempted_at', { mode: 'timestamp_ms' }),
+    deliveredAt: integer('delivered_at', { mode: 'timestamp_ms' }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('band_milestones_key_unique').on(table.milestoneKey),
+    index('band_milestones_status_idx').on(table.deliveryStatus),
+    index('band_milestones_category_idx').on(table.category),
+  ],
+)
+
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
@@ -582,6 +652,30 @@ export const accountRelations = relations(account, ({ one }) => ({
 
 export const gigsRelations = relations(gigs, ({ many }) => ({
   setlistItems: many(gigSetlistItems),
+  galleryLinks: many(gigGalleryItems),
+  videoLinks: many(gigVideos),
+}))
+
+export const gigGalleryItemsRelations = relations(gigGalleryItems, ({ one }) => ({
+  gig: one(gigs, {
+    fields: [gigGalleryItems.gigId],
+    references: [gigs.id],
+  }),
+  galleryItem: one(galleryItems, {
+    fields: [gigGalleryItems.galleryItemId],
+    references: [galleryItems.id],
+  }),
+}))
+
+export const gigVideosRelations = relations(gigVideos, ({ one }) => ({
+  gig: one(gigs, {
+    fields: [gigVideos.gigId],
+    references: [gigs.id],
+  }),
+  video: one(videos, {
+    fields: [gigVideos.videoId],
+    references: [videos.id],
+  }),
 }))
 
 export const gigSetlistItemsRelations = relations(gigSetlistItems, ({ one }) => ({
@@ -611,22 +705,24 @@ export const galleryCategoriesRelations = relations(galleryCategories, ({ many }
   items: many(galleryItems),
 }))
 
-export const galleryItemsRelations = relations(galleryItems, ({ one }) => ({
+export const galleryItemsRelations = relations(galleryItems, ({ one, many }) => ({
   subcategory: one(galleryCategories, {
     fields: [galleryItems.subcategoryId],
     references: [galleryCategories.id],
   }),
+  gigLinks: many(gigGalleryItems),
 }))
 
 export const videoCategoriesRelations = relations(videoCategories, ({ many }) => ({
   videos: many(videos),
 }))
 
-export const videosRelations = relations(videos, ({ one }) => ({
+export const videosRelations = relations(videos, ({ one, many }) => ({
   category: one(videoCategories, {
     fields: [videos.categoryId],
     references: [videoCategories.id],
   }),
+  gigLinks: many(gigVideos),
 }))
 
 export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({

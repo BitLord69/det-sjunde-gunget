@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VideoItem, YouTubeOEmbedData } from '~/types'
+import type { GigsApiResponse, VideoItem, YouTubeOEmbedData } from '~/types'
 import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
 import { formatYouTubeCount, hasAnyYouTubeStats } from '~/utils/youtubeStats'
 
@@ -25,6 +25,21 @@ const { data: videoCategories, refresh: refreshVideoCategories } = await useFetc
   default: () => [],
   headers: { 'Cache-Control': 'no-cache' },
 })
+const { data: gigsListData } = await useFetch<GigsApiResponse>('/api/gigs', {
+  headers: { 'Cache-Control': 'no-cache' },
+})
+const allGigsList = computed(() => gigsListData.value?.all || [])
+
+const onVideoGigLinksUpdated = async (payload: { gigIds: string[]; updatedAt: string }) => {
+  await refreshVideos()
+  const fresh = (videosList.value || []).find((v) => v.id === editingVideo.value?.id)
+  if (fresh) {
+    editingVideo.value = fresh
+    capture(fresh)
+  } else {
+    version.value = payload.updatedAt
+  }
+}
 const VIDEO_SUGGESTED_PRESETS = [
   { slug: 'live', nameSv: 'Live', nameEn: 'Live' },
   { slug: 'musikvideor', nameSv: 'Musikvideor', nameEn: 'Music videos' },
@@ -518,6 +533,13 @@ const filteredVideos = computed(() => {
               >
                 🏷️ {{ categoryNameById.get(video.categoryId) }}
               </span>
+              <span
+                v-if="video.linkedGigs && video.linkedGigs.length > 0"
+                class="badge badge-secondary/20 text-secondary badge-xs font-mono font-bold text-[10px]"
+                :title="video.linkedGigs.map((g) => `${g.venue} (${formatCalendarIsoDate(g.date)})`).join(', ')"
+              >
+                🎸 {{ video.linkedGigs.length }} {{ video.linkedGigs.length === 1 ? 'spelning' : 'spelningar' }}
+              </span>
               <span v-if="video.publishedAt">
                 📅 {{ new Date(video.publishedAt).toLocaleDateString('sv-SE') }}
               </span>
@@ -760,6 +782,17 @@ const filteredVideos = computed(() => {
               </label>
             </div>
           </div>
+
+          <!-- Linked Gigs (when editing an existing video) -->
+          <AdminMediaGigLinker
+            v-if="editingVideo"
+            entity-type="video"
+            :entity-id="editingVideo.id"
+            :entity-updated-at="editingVideo.updatedAt"
+            :initial-linked-gigs="editingVideo.linkedGigs || []"
+            :all-gigs="allGigsList"
+            @updated="onVideoGigLinksUpdated"
+          />
 
           <!-- Read-only Cached YouTube Statistics (when editing an existing video) -->
           <div

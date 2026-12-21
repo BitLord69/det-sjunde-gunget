@@ -4,6 +4,7 @@ export interface JukeboxTitleStripItem {
   title: string
   isOriginal: boolean
   originalArtist?: string | null
+  audioUrl?: string | null
   lyrics?: string | null
   releasedAt?: string | null
   code: string
@@ -15,11 +16,12 @@ defineProps<{
   activeSongId: string | null
   isAudioPlaying: boolean
   songFilter: 'all' | 'original' | 'cover'
+  queuedCounts?: Record<string, number>
 }>()
 
 const emit = defineEmits<{
   (e: 'update:songFilter', value: 'all' | 'original' | 'cover'): void
-  (e: 'select', songId: string): void
+  (e: 'select' | 'enqueue', songId: string): void
 }>()
 
 const { t, locale } = useI18n()
@@ -130,7 +132,19 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
             </div>
           </div>
 
-          <div class="shrink-0 flex items-center gap-2">
+          <div class="shrink-0 flex items-center gap-1.5 sm:gap-2">
+            <button
+              v-if="song.audioUrl && song.audioUrl.trim()"
+              type="button"
+              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#3a2310] bg-[#e7d2af] hover:bg-primary hover:text-neutral border border-amber-900/25 transition-colors cursor-pointer"
+              :data-tip="t('music.queue_add_hint')"
+              :aria-label="`${t('music.queue_add')} — ${song.title}`"
+              data-testid="strip-enqueue-btn"
+              @click.stop="emit('enqueue', song.id)"
+            >
+              + {{ t('music.queue_short') }}<span v-if="queuedCounts && queuedCounts[song.id]" class="ml-0.5">({{ queuedCounts[song.id] }})</span>
+            </button>
+
             <NuxtLink
               v-if="song.isOriginal || song.lyrics"
               :to="localePath('/lyrics#' + song.id)"

@@ -169,26 +169,15 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Empty Filtered Result -->
-    <div
+    <VintageEmptyState
       v-else-if="filteredPhotos.length === 0 && !isLoadingGallery"
-      class="p-10 sm:p-14 text-center rounded-3xl bg-base-200/50 border border-dashed border-primary/30 space-y-4 max-w-xl mx-auto"
-    >
-      <span class="text-4xl block">📷</span>
-      <h2 class="font-heading text-xl font-bold text-primary">
-        {{ locale === 'en' ? 'No photos match this filter' : 'Inga foton matchar filtret' }}
-      </h2>
-      <p class="text-xs sm:text-sm text-base-content/70">
-        {{ locale === 'en' ? 'Try selecting another category or view all photos.' : 'Prova att välja en annan kategori eller visa alla foton.' }}
-      </p>
-      <button
-        v-if="selectedCategory !== 'all'"
-        type="button"
-        class="btn btn-primary btn-sm rounded-full font-bold px-5 cursor-pointer"
-        @click="resetFilters"
-      >
-        {{ locale === 'en' ? 'Show all photos' : 'Visa alla foton' }}
-      </button>
-    </div>
+      variant="polaroid"
+      :title="locale === 'en' ? 'No photos match this filter' : 'Inga foton matchar filtret'"
+      :description="locale === 'en' ? 'Try selecting another category or view all photos.' : 'Prova att välja en annan kategori eller visa alla foton.'"
+      :action-label="selectedCategory !== 'all' ? (locale === 'en' ? 'Show all photos' : 'Visa alla foton') : undefined"
+      class="max-w-xl mx-auto"
+      @action="resetFilters"
+    />
 
     <!-- Chronological 3-Column Gallery Timeline with Side Navigator -->
     <div

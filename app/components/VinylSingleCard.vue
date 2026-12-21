@@ -6,6 +6,9 @@ interface Song {
   id: string
   title: string
   originalArtist?: string | null
+  lyricsBy?: string | null
+  musicBy?: string | null
+  lyrics?: string | null
   isOriginal: boolean
   audioUrl?: string | null
   coverImage?: string | null
@@ -26,6 +29,19 @@ const props = withDefaults(defineProps<Props>(), {
 const stockholmToday = useStockholmToday()
 const isNewRelease = computed(() => isSongNewRelease(props.song, stockholmToday.value))
 const externalLink = computed(() => classifyMusicUrl(props.song.embedUrl, props.song.embedProvider))
+
+// Phase 5.7: Interactive Record Sleeve Reverse Side (uses ONLY existing metadata; hidden if insufficient info)
+const isFlipped = ref(false)
+const hasReverseInfo = computed(() =>
+  Boolean(
+    props.song.releasedAt
+    || props.song.lyricsBy
+    || props.song.musicBy
+    || props.song.lyrics
+    || props.song.originalArtist
+    || (externalLink.value.isExternalProvider && externalLink.value.href),
+  ),
+)
 
 defineEmits<{
   togglePlay: [song: Song]
@@ -84,23 +100,95 @@ const getSongCover = (song: Song) => {
       </div>
     </div>
 
-    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Hover 3D Vinyl Pickup + Playing / New Release Amber Aura) -->
-    <Hover3DCard
-      as="button"
-      material="vinyl"
-      :aria-label="`${song.title}${isNewRelease ? (locale === 'en' ? ' (New release)' : ' (Nytt släpp)') : ''} — ${isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')}`"
-      :aria-pressed="isPlaying"
-      class="relative z-10 w-full cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
-      :inner-class="[
-        'relative w-full aspect-square rounded-md border shadow-2xl transition-all duration-500 overflow-hidden bg-[#140e0a]',
-        isPlaying
-          ? 'ring-4 ring-primary shadow-primary/40 gunget-amber-aura border-primary/80'
-          : isNewRelease
-            ? 'gunget-amber-aura-new border-primary/70'
-            : 'border-amber-900/40 hover:shadow-2xl border-primary/20',
-      ].join(' ')"
-      @click="$emit('togglePlay', song)"
-    >
+    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Front with Hover 3D OR Interactive Reverse Side) -->
+    <div class="relative z-10 w-full">
+      <button
+        v-if="hasReverseInfo"
+        type="button"
+        class="absolute top-2 right-2 z-30 px-2 py-0.5 rounded-full bg-black/80 hover:bg-primary text-[#ebd29c] hover:text-neutral border border-primary/60 font-mono text-[9.5px] font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shadow"
+        :aria-pressed="isFlipped"
+        :aria-label="isFlipped ? (locale === 'en' ? `Show front sleeve for ${song.title}` : `Visa framsida för ${song.title}`) : (locale === 'en' ? `Flip sleeve to back for ${song.title}` : `Vänd omslag till baksida för ${song.title}`)"
+        data-testid="sleeve-flip-btn"
+        @click.stop="isFlipped = !isFlipped"
+      >
+        ↻ {{ isFlipped ? (locale === 'en' ? 'Front' : 'Framsida') : (locale === 'en' ? 'Back' : 'Baksida') }}
+      </button>
+
+      <!-- REVERSE SIDE (Existing metadata only — zero invented copy) -->
+      <div
+        v-if="isFlipped && hasReverseInfo"
+        class="relative w-full aspect-square rounded-md border-2 border-primary/50 shadow-2xl overflow-hidden bg-linear-to-br from-[#f3e6cc] to-[#e2cba2] text-[#24190c] p-4 flex flex-col justify-between text-left"
+        data-testid="sleeve-reverse-side"
+      >
+        <div class="border-b border-[#24190c]/20 pb-1.5 pr-16">
+          <div class="text-[9px] font-mono font-black uppercase tracking-widest text-[#8c4a1c]">
+            {{ song.isOriginal ? 'SIDE A • 45 RPM' : 'SIDE B • 45 RPM' }}
+          </div>
+          <h3 class="font-heading text-base sm:text-lg font-black leading-tight line-clamp-2 mt-0.5">
+            {{ song.title }}
+          </h3>
+        </div>
+
+        <div class="space-y-1.5 text-[11px] font-mono text-[#3d2814] my-auto">
+          <div v-if="song.releasedAt">
+            📅 {{ locale === 'en' ? 'Released' : 'Släppt' }}: {{ song.releasedAt }}
+          </div>
+          <div v-if="song.isOriginal">
+            🎸 {{ locale === 'en' ? 'Original composition' : 'Egen komposition' }}
+          </div>
+          <div v-else-if="song.originalArtist">
+            🎵 {{ locale === 'en' ? 'Original by' : 'Original av' }}: {{ song.originalArtist }}
+          </div>
+          <div v-if="song.lyricsBy || song.musicBy">
+            <template v-if="song.lyricsBy && song.musicBy && song.lyricsBy.trim() === song.musicBy.trim()">
+              ✍️ {{ locale === 'en' ? 'Lyrics & music' : 'Text & musik' }}: {{ song.lyricsBy }}
+            </template>
+            <template v-else>
+              <span v-if="song.lyricsBy">✍️ {{ locale === 'en' ? 'Lyrics' : 'Text' }}: {{ song.lyricsBy }}</span>
+              <span v-if="song.lyricsBy && song.musicBy"> · </span>
+              <span v-if="song.musicBy">🎼 {{ locale === 'en' ? 'Music' : 'Musik' }}: {{ song.musicBy }}</span>
+            </template>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#24190c]/20">
+          <NuxtLink
+            v-if="song.isOriginal || song.lyrics"
+            :to="localePath('/lyrics#' + song.id)"
+            class="px-2.5 py-1 rounded-full bg-[#24190c] text-[#ebd29c] font-mono text-[10px] font-bold hover:opacity-90"
+          >
+            📜 {{ locale === 'en' ? 'Lyrics' : 'Låttext' }}
+          </NuxtLink>
+          <a
+            v-if="externalLink.isExternalProvider && externalLink.href && externalLink.providerLabel"
+            :href="externalLink.href"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-2.5 py-1 rounded-full border border-[#24190c] text-[#24190c] font-mono text-[10px] font-bold hover:bg-[#24190c]/10"
+          >
+            🎧 {{ externalLink.providerLabel }} ↗
+          </a>
+        </div>
+      </div>
+
+      <!-- FRONT SIDE (Hover 3D Vinyl Pickup + Playing / New Release Amber Aura) -->
+      <Hover3DCard
+        v-else
+        as="button"
+        material="vinyl"
+        :aria-label="`${song.title}${isNewRelease ? (locale === 'en' ? ' (New release)' : ' (Nytt släpp)') : ''} — ${isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')}`"
+        :aria-pressed="isPlaying"
+        class="relative z-10 w-full cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
+        :inner-class="[
+          'relative w-full aspect-square rounded-md border shadow-2xl transition-all duration-500 overflow-hidden bg-[#140e0a]',
+          isPlaying
+            ? 'ring-4 ring-primary shadow-primary/40 gunget-amber-aura border-primary/80'
+            : isNewRelease
+              ? 'gunget-amber-aura-new border-primary/70'
+              : 'border-amber-900/40 hover:shadow-2xl border-primary/20',
+        ].join(' ')"
+        @click="$emit('togglePlay', song)"
+      >
       <!-- Restrained Vintage New Release Corner Stamp -->
       <span
         v-if="isNewRelease"
@@ -203,7 +291,8 @@ const getSongCover = (song: Song) => {
       >
         {{ locale === 'en' ? 'NOW PLAYING' : 'SPELAR NU' }}
       </div>
-    </Hover3DCard>
+      </Hover3DCard>
+    </div>
 
     <!-- Bottom Meta Links below the sleeve -->
     <div class="relative z-10 pt-2.5 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">

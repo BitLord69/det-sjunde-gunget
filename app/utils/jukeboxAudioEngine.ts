@@ -56,6 +56,7 @@ export interface JukeboxAudioDeps {
   clearTimeoutFn?: (id: TimerHandle) => void
   onStateChange?: (state: JukeboxEngineState) => void
   onTrackPlay?: (song: JukeboxTrackInput) => void
+  onTrackEnded?: (song: JukeboxTrackInput | null) => void
 }
 
 type AudioEventEntry = {
@@ -99,6 +100,9 @@ export class JukeboxAudioController {
   private audioCtx: AudioContext | null = null
   private crackleAudio: HTMLAudioElement | null = null
   private crackleFadeTimeout: TimerHandle | null = null
+  private analyserNode: AnalyserNode | null = null
+  private analyserBuffer: Uint8Array<ArrayBuffer> | null = null
+  private attachedMediaElements = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>()
 
   // Real music HTMLAudioElement resources
   private htmlAudio: HTMLAudioElement | null = null
@@ -145,8 +149,71 @@ export class JukeboxAudioController {
     }
     const audio = new Audio()
     audio.preload = 'none'
+    // Enable CORS for same-origin or Vercel Blob storage URLs so Web Audio VU analysis works safely
+    if (this.isCorsSafeAudioUrl(src)) {
+      audio.crossOrigin = 'anonymous'
+    }
     audio.src = src
     return audio
+  }
+
+  private isCorsSafeAudioUrl(src: string): boolean {
+    if (typeof window === 'undefined') return false
+    try {
+      const parsed = new URL(src, window.location.origin)
+      if (parsed.origin === window.location.origin) return true
+      if (parsed.hostname.endsWith('.public.blob.vercel-storage.com')) return true
+      return false
+    } catch {
+      return false
+    }
+  }
+
+  private attachAnalyserIfSupported(audioEl: HTMLAudioElement) {
+    if (typeof window === 'undefined' || !audioEl.crossOrigin) return
+    const ctx = this.getAudioContext()
+    if (!ctx || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createAnalyser !== 'function') return
+    try {
+      if (!this.analyserNode) {
+        const analyser = ctx.createAnalyser()
+        analyser.fftSize = 256
+        analyser.smoothingTimeConstant = 0.78
+        analyser.connect(ctx.destination)
+        this.analyserNode = analyser
+        this.analyserBuffer = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount))
+      }
+      if (!this.attachedMediaElements.has(audioEl)) {
+        const source = ctx.createMediaElementSource(audioEl)
+        source.connect(this.analyserNode)
+        this.attachedMediaElements.set(audioEl, source)
+      }
+    } catch {
+      // Never break playback if Web Audio attachment is unavailable or restricted
+    }
+  }
+
+  /**
+   * Returns real-time RMS audio amplitude (0..1) from the Web Audio AnalyserNode
+   * when playing a compatible direct recording, or 0 when paused/stopped/unavailable.
+   */
+  getAudioAmplitudeLevel(): number {
+    if (this.state.status !== 'playing' || !this.htmlAudio) return 0
+    if (!this.analyserNode && this.htmlAudio) {
+      this.attachAnalyserIfSupported(this.htmlAudio)
+    }
+    if (!this.analyserNode || !this.analyserBuffer) return 0
+    try {
+      this.analyserNode.getByteTimeDomainData(this.analyserBuffer)
+      let sumSquares = 0
+      for (let i = 0; i < this.analyserBuffer.length; i++) {
+        const norm = (this.analyserBuffer[i]! - 128) / 128
+        sumSquares += norm * norm
+      }
+      const rms = Math.sqrt(sumSquares / this.analyserBuffer.length)
+      return Math.max(0, Math.min(1, rms * 2.6))
+    } catch {
+      return 0
+    }
   }
 
   private getAudioContext(): AudioContext | null {
@@ -513,6 +580,9 @@ export class JukeboxAudioController {
         this.state.status = 'ended'
         this.state.currentTime = 0
         this.emitState()
+        if (endedOpId === this.playbackOpId) {
+          this.deps.onTrackEnded?.(this.currentPlayingSong)
+        }
       }
     }
 
@@ -720,6 +790,9 @@ export class JukeboxAudioController {
         this.state.status = 'ended'
         this.state.currentTime = 0
         this.emitState()
+        if (endedOpId === this.playbackOpId) {
+          this.deps.onTrackEnded?.(this.currentPlayingSong)
+        }
       }
     }
 

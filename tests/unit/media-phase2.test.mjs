@@ -259,6 +259,7 @@ test('MP2-32 & MP2-33: atomic conditional optimistic concurrency prevents stale 
         city TEXT NOT NULL,
         ticket_url TEXT,
         status TEXT DEFAULT 'upcoming',
+        is_free INTEGER NOT NULL DEFAULT 0,
         notes_sv TEXT,
         notes_en TEXT,
         poster_url TEXT,
@@ -298,6 +299,7 @@ test('MP2-32 & MP2-33: atomic conditional optimistic concurrency prevents stale 
         lyrics TEXT,
         lyrics_en TEXT,
         chords TEXT,
+        released_at TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL

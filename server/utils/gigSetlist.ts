@@ -155,6 +155,7 @@ export interface SaveGigInput {
   date: Date
   ticketUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed'
+  isFree?: boolean
   notesSv?: string | null
   notesEn?: string | null
   posterUrl?: string | null
@@ -196,12 +197,19 @@ export async function saveGigWithSetlist(
 
       savedUpdatedAt = computeNextUpdatedAt(existing.updatedAt, clock().getTime())
 
+      const normalizedIsFree = Boolean(input.isFree || input.status === 'free')
+      const normalizedStatus: 'upcoming' | 'sold_out' | 'cancelled' | 'completed' =
+        input.status === 'free'
+          ? (input.date.getTime() < clock().getTime() - 24 * 60 * 60 * 1000 ? 'completed' : 'upcoming')
+          : (input.status || 'upcoming')
+
       const updateValues: Partial<typeof gigs.$inferInsert> = {
         venue: input.venue,
         city: input.city,
         date: input.date,
         ticketUrl: input.ticketUrl || null,
-        status: input.status || 'upcoming',
+        status: normalizedStatus,
+        isFree: normalizedIsFree,
         notesSv: input.notesSv || null,
         notesEn: input.notesEn || null,
         updatedAt: savedUpdatedAt,
@@ -237,13 +245,20 @@ export async function saveGigWithSetlist(
         }
       }
     } else {
+      const normalizedIsFree = Boolean(input.isFree || input.status === 'free')
+      const normalizedStatus: 'upcoming' | 'sold_out' | 'cancelled' | 'completed' =
+        input.status === 'free'
+          ? (input.date.getTime() < clock().getTime() - 24 * 60 * 60 * 1000 ? 'completed' : 'upcoming')
+          : (input.status || 'upcoming')
+
       await tx.insert(gigs).values({
         id,
         venue: input.venue,
         city: input.city,
         date: input.date,
         ticketUrl: input.ticketUrl || null,
-        status: input.status || 'upcoming',
+        status: normalizedStatus,
+        isFree: normalizedIsFree,
         notesSv: input.notesSv || null,
         notesEn: input.notesEn || null,
         posterUrl: input.posterUrl || null,

@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const rawStatus = typeof body.status === 'string' ? body.status : 'upcoming'
+  const isFree = Boolean(body.isFree) || rawStatus === 'free'
   const status: GigStatus = ALLOWED_GIG_STATUSES.has(rawStatus as GigStatus) ? (rawStatus as GigStatus) : 'upcoming'
 
   let parsedSetlist
@@ -64,6 +65,7 @@ export default defineEventHandler(async (event) => {
       date: gigDate,
       ticketUrl: typeof body.ticketUrl === 'string' ? body.ticketUrl.trim() || null : null,
       status,
+      isFree,
       notesSv: typeof body.notesSv === 'string' ? body.notesSv || null : null,
       notesEn: typeof body.notesEn === 'string' ? body.notesEn || null : null,
       posterUrl: typeof body.posterUrl === 'string' ? body.posterUrl || null : null,

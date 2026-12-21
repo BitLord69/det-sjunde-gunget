@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm'
 import { db } from '../db/client'
 import { gigs, gigSetlistItems } from '../db/schema'
+import { getPublicGigMediaSummariesMap } from '../utils/gigMediaLinks'
 import { handlePublicRead } from '../utils/publicApi'
 
 export default defineEventHandler((event) =>
@@ -10,21 +11,36 @@ export default defineEventHandler((event) =>
     async () => {
       const query = getQuery(event)
 
-      const allGigs = await db.query.gigs.findMany({
-        orderBy: [asc(gigs.date)],
-        with: {
-          setlistItems: {
-            orderBy: [asc(gigSetlistItems.sortOrder)],
+      const [allGigs, mediaSummaries] = await Promise.all([
+        db.query.gigs.findMany({
+          orderBy: [asc(gigs.date)],
+          with: {
+            setlistItems: {
+              orderBy: [asc(gigSetlistItems.sortOrder)],
+            },
           },
-        },
-      })
-
-      const formattedGigs = allGigs.map((g) => ({
-        ...g,
-        setlist: g.setlistItems && g.setlistItems.length > 0 ? JSON.stringify(g.setlistItems) : g.setlist,
-      }))
+        }),
+        getPublicGigMediaSummariesMap(db),
+      ])
 
       const now = Date.now()
+      const formattedGigs = allGigs.map((g) => {
+        const media = mediaSummaries.get(g.id)
+        const isFree = Boolean(g.isFree || g.status === 'free')
+        const effectiveStatus = g.status === 'free'
+          ? (new Date(g.date).getTime() < now - 24 * 60 * 60 * 1000 ? 'completed' : 'upcoming')
+          : g.status
+        return {
+          ...g,
+          status: effectiveStatus,
+          isFree,
+          setlist: g.setlistItems && g.setlistItems.length > 0 ? JSON.stringify(g.setlistItems) : g.setlist,
+          photoCount: media?.photoCount ?? 0,
+          videoCount: media?.videoCount ?? 0,
+          previewPhotos: media?.previewPhotos ?? [],
+        }
+      })
+
       const upcoming = formattedGigs.filter(
         (g) => g.status !== 'completed' && new Date(g.date).getTime() >= now - 24 * 60 * 60 * 1000,
       )

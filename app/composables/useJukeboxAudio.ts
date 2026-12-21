@@ -14,6 +14,7 @@ import {
 // Client-only singleton controller (never instantiated on SSR to prevent cross-user state leakage)
 let clientController: JukeboxAudioController | null = null
 let activeClientConsumers = 0
+const trackEndedListeners = new Set<(song: JukeboxTrackInput | null) => void>()
 
 export function useJukeboxAudio() {
   const { trackPublicEvent } = usePublicAnalytics()
@@ -77,6 +78,11 @@ export function useJukeboxAudio() {
               targetLabel: song.title,
             })
           },
+          onTrackEnded: (song) => {
+            for (const listener of trackEndedListeners) {
+              listener(song)
+            }
+          },
         },
       )
     }
@@ -121,15 +127,33 @@ export function useJukeboxAudio() {
     getController()?.setMuted(next)
   }
 
+  const setRepeatEnabled = (enabled: boolean) => {
+    isRepeatEnabled.value = enabled
+    repeatCookie.value = enabled
+    getController()?.setRepeatEnabled(enabled)
+  }
+
   const toggleRepeat = () => {
-    const next = !isRepeatEnabled.value
-    isRepeatEnabled.value = next
-    repeatCookie.value = next
-    getController()?.setRepeatEnabled(next)
+    setRepeatEnabled(!isRepeatEnabled.value)
+  }
+
+  const onTrackEnded = (listener: (song: JukeboxTrackInput | null) => void) => {
+    if (!import.meta.client) return () => {}
+    trackEndedListeners.add(listener)
+    onUnmounted(() => {
+      trackEndedListeners.delete(listener)
+    })
+    return () => {
+      trackEndedListeners.delete(listener)
+    }
   }
 
   const seek = (seconds: number) => {
     getController()?.seek(seconds)
+  }
+
+  const getAudioAmplitudeLevel = (): number => {
+    return getController()?.getAudioAmplitudeLevel() ?? 0
   }
 
   if (import.meta.client) {
@@ -163,6 +187,9 @@ export function useJukeboxAudio() {
     setAudioVolume,
     toggleMute,
     toggleRepeat,
+    setRepeatEnabled,
+    onTrackEnded,
+    getAudioAmplitudeLevel,
     seek,
   }
 }

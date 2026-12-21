@@ -9,6 +9,7 @@ interface Gig {
   city: string
   ticketUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed' | string | null
+  isFree?: boolean | null
   notesSv?: string | null
   notesEn?: string | null
   posterUrl?: string | null
@@ -48,11 +49,13 @@ const formatGigDate = (dateVal: number | string | Date) => {
     <!-- Gaffer tape badge on the corner -->
     <div class="absolute -top-3 -right-2 bg-secondary/80 text-neutral font-mono font-black text-[10px] uppercase px-3 py-1 rounded shadow transform rotate-3">
       {{
-        gig.status === 'free'
-          ? (locale === 'en' ? 'Free Entry' : 'Fri Entré')
+        gig.status === 'cancelled'
+          ? t('gigs.status_cancelled')
           : gig.status === 'sold_out'
-          ? (locale === 'en' ? 'Sold Out' : 'Utsålt')
-          : (locale === 'en' ? 'Upcoming' : 'Kommande')
+            ? (locale === 'en' ? 'Sold Out' : 'Utsålt')
+            : (gig.isFree || gig.status === 'free')
+              ? (locale === 'en' ? 'Free Entry' : 'Fri Entré')
+              : (locale === 'en' ? 'Upcoming' : 'Kommande')
       }}
     </div>
 
@@ -93,7 +96,7 @@ const formatGigDate = (dateVal: number | string | Date) => {
           <span>{{ t('gigs.buy_ticket') }}</span>
           <SectionArrow />
         </a>
-        <span v-else-if="gig.status === 'free'" class="text-xs font-bold text-accent">
+        <span v-else-if="gig.isFree || gig.status === 'free'" class="text-xs font-bold text-accent">
           {{ t('gigs.free_entry') }}
         </span>
         <span v-else class="text-xs font-medium text-base-content/60">

@@ -14,7 +14,11 @@
             <ul class="space-y-1.5 text-xs text-base-content/80">
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>Spelstatus:</strong> Välj <em>Kommande</em>, <em>Fri entré</em>, <em>Utsålt</em>, <em>Inställt</em> eller <em>Avklarat</em> (flyttas automatiskt till arkivet).</span>
+                <span><strong>Spelstatus &amp; Fri entré:</strong> Välj status (<em>Kommande</em>, <em>Utsålt</em>, <em>Avklarat</em> eller <em>Inställt</em>). <strong>🎟️ Fri entré</strong> är ett eget fristående attribut så att en gratis spelning även kan markeras som <em>Avklarat</em> eller <em>Inställt</em>.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📅 Prenumererbar kalender (.ics):</strong> Alla kommande (och nyligen inställda) spelningar publiceras automatiskt på <code>/api/gigs/calendar.ics</code> så besökare kan prenumerera via Apple Kalender, Google Kalender och Outlook direkt från <code>/gigs</code>.</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
@@ -41,6 +45,10 @@
                     <strong>💾 Spara &amp; Story:</strong> Klicka <strong>Spara som officiell affisch</strong> så sparas den till giget och blir klickbar på publikens biljetter, eller använd <strong>🚀 Publicera Story</strong> för 24h Story på Facebook och Instagram.
                   </p>
                 </div>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🖼️ Bilder och videor till spelning:</strong> I gigredigeraren kan du koppla befintliga galleribilder och YouTube-videor direkt till en spelning, söka/filtrera på kategori, ändra inbördes ordning och bekräfta valfria datumförslag. Inga filer dupliceras, och borttagen koppling raderar aldrig originalbilden eller videon. På publikens <code>/gigs</code> visas en kompakt 3-bilders miniatyrrad, mekanisk knapprad (<em>Setlista</em> / <em>Bilder</em> / <em>Videor</em>) och direktlänk till varje spelning.</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
@@ -232,6 +240,10 @@
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
                 <span><strong>📁 Batch-uppladdning:</strong> Välj eller släpp flera foton samtidigt! Välj gemensam kategori, ramstil och bildtext i förväg. Systemet identifierar upplösning och 300 DPI automatiskt och visar förloppsindikator per bild och totalt.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎸 Koppla bilder till spelningar (enskilt &amp; masskoppling):</strong> Kryssa i flera konsertbilder direkt i galleriöversikten för att masskoppla dem till en spelning, eller hantera spelningskopplingar direkt i bildredigeraren (samma funktion finns i videoredigeraren under <code>/admin/videos</code>).</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
@@ -539,6 +551,10 @@
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
                 <span><strong>🔔 Discord-aviseringar & Statistikrapport:</strong> Få notiser i bandets Discord vid nya bokningar, fan-foton och gästboksinlägg, samt en automatisk daglig visuell statistikrapport (PNG-dashboard via dygnscron kl. 04:00 eller direkt via knappen <em>Skicka statistikrapport</em>) med valbar tidsperiod (7 dagar som standard).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🏆 Automatiska milstolpar (Discord):</strong> Avstängt som standard tills ni slår på det under <em>Inställningar</em>. Firar genomförda spelningar (inställda räknas aldrig), unika spelplatser, publicerade gallerifoton, låtsläppsjubileer och årsdagen för första dokumenterade spelningen (Stockholmstid) via befintlig dygnscron. Första aktiveringen sparar redan uppnådda trösklar tyst som baslinje så kanalen inte översvämmas. Ni kan förhandsgranska texterna lokalt och se full leveranshistorik (utan att några webhook-hemligheter exponeras).</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
 import type { Gig, GigsApiResponse, SocialBroadcastOutcome, SocialHashtag, Song } from '~/types'
 
 definePageMeta({
@@ -20,6 +21,13 @@ const { data: songsData } = await useFetch<Song[]>('/api/songs', {
   headers: { 'Cache-Control': 'no-cache' },
 })
 const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
+const { data: galleryCategoriesData } = await useFetch<AdminCategoryItem[]>('/api/admin/gallery/categories', { default: () => [] })
+const { data: videoCategoriesData } = await useFetch<AdminCategoryItem[]>('/api/admin/videos/categories', { default: () => [] })
+
+const onGigMediaUpdated = async (payload: { photoCount: number; videoCount: number; updatedAt: string }) => {
+  editingGigExpectedUpdatedAt.value = payload.updatedAt
+  await refreshGigs()
+}
 
 const { translateField, isFieldTranslating } = useTranslation()
 
@@ -35,6 +43,7 @@ const gigForm = reactive({
   time: '20:00',
   ticketUrl: '',
   status: 'upcoming',
+  isFree: false,
   notesSv: '',
   notesEn: '',
   postToSocials: false,
@@ -111,6 +120,7 @@ const openAddGig = () => {
   gigForm.time = '20:00'
   gigForm.ticketUrl = ''
   gigForm.status = 'upcoming'
+  gigForm.isFree = false
   gigForm.notesSv = ''
   gigForm.notesEn = ''
   gigForm.postToSocials = false
@@ -144,7 +154,10 @@ const openEditGig = (gig: Gig) => {
   const minutes = String(d.getMinutes()).padStart(2, '0')
   gigForm.time = `${hours}:${minutes}`
   gigForm.ticketUrl = gig.ticketUrl || ''
-  gigForm.status = gig.status || 'upcoming'
+  gigForm.isFree = Boolean(gig.isFree || gig.status === 'free')
+  gigForm.status = gig.status === 'free'
+    ? (new Date(gig.date).getTime() < Date.now() - 24 * 60 * 60 * 1000 ? 'completed' : 'upcoming')
+    : (gig.status || 'upcoming')
   gigForm.notesSv = gig.notesSv || ''
   gigForm.notesEn = gig.notesEn || ''
   gigForm.postToSocials = false
@@ -226,6 +239,7 @@ const saveGig = async () => {
         date: targetDate.toISOString(),
         ticketUrl: gigForm.ticketUrl?.trim() || null,
         status: gigForm.status,
+        isFree: gigForm.isFree,
         notesSv: gigForm.notesSv?.trim() || null,
         notesEn: gigForm.notesEn?.trim() || null,
         setlist: gigForm.setlistTracks.length > 0 ? JSON.stringify(gigForm.setlistTracks) : null,
@@ -445,15 +459,22 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
             <label class="block text-xs font-bold text-secondary mb-1">Biljettlänk (valfritt)</label>
             <input v-model="gigForm.ticketUrl" type="url" placeholder="https://billetto.se/..." class="input input-bordered w-full bg-base-200 input-sm" >
           </div>
-          <div>
-            <label class="block text-xs font-bold text-secondary mb-1">Status</label>
-            <select v-model="gigForm.status" class="select select-bordered w-full bg-base-200 select-sm">
-              <option value="upcoming">Kommande</option>
-              <option value="free">Fri entré</option>
-              <option value="sold_out">Utsålt</option>
-              <option value="completed">Avklarat</option>
-              <option value="cancelled">Inställt</option>
-            </select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-secondary mb-1">Status</label>
+              <select v-model="gigForm.status" class="select select-bordered w-full bg-base-200 select-sm">
+                <option value="upcoming">Kommande</option>
+                <option value="sold_out">Utsålt</option>
+                <option value="completed">Avklarat</option>
+                <option value="cancelled">Inställt</option>
+              </select>
+            </div>
+            <div class="flex flex-col justify-end">
+              <label class="flex items-center gap-2.5 p-2 rounded-lg bg-base-200 border border-primary/20 cursor-pointer h-8">
+                <input v-model="gigForm.isFree" type="checkbox" class="toggle toggle-accent toggle-xs">
+                <span class="text-xs font-bold text-accent">🎟️ Fri entré</span>
+              </label>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-secondary mb-1">Anteckningar / mellansnack (svenska)</label>
@@ -484,6 +505,23 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
             @add-track="addGigSetlistTrack"
             @remove-track="removeGigSetlistTrack"
           />
+
+          <!-- Per-Gig Connected Photos & Videos -->
+          <AdminGigMediaPanel
+            v-if="editingGig && editingGig !== 'new' && gigForm.id"
+            :gig-id="gigForm.id"
+            :gig-updated-at="editingGigExpectedUpdatedAt"
+            :gig-venue="gigForm.venue || 'Spelning'"
+            :gallery-categories="galleryCategoriesData || []"
+            :video-categories="videoCategoriesData || []"
+            @updated="onGigMediaUpdated"
+          />
+          <div
+            v-else
+            class="sm:col-span-2 p-3 rounded-xl bg-base-200/60 border border-primary/15 text-xs text-base-content/65"
+          >
+            🖼️ <strong>Bilder och videor:</strong> Spara spelningen först för att koppla galleribilder och YouTube-videor till den.
+          </div>
 
           <!-- Social Sharing & Hashtags Toggle -->
           <div class="sm:col-span-2 p-4 bg-base-200/80 rounded-xl border border-primary/20 space-y-3">
@@ -600,19 +638,33 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
                 📍 {{ gig.city }}
               </p>
             </div>
-            <span
-              class="badge badge-sm uppercase text-[9px] shrink-0"
-              :class="getGigStatusBadgeClass(gig.status)"
-            >
-              {{ getGigStatusLabel(gig.status) }}
-            </span>
+            <div class="flex flex-wrap items-center justify-end gap-1 shrink-0">
+              <span
+                class="badge badge-sm uppercase text-[9px]"
+                :class="getGigStatusBadgeClass(gig.status)"
+              >
+                {{ getGigStatusLabel(gig.status) }}
+              </span>
+              <span
+                v-if="gig.isFree || gig.status === 'free'"
+                class="badge badge-sm badge-accent font-bold uppercase text-[9px]"
+              >
+                Fri entré
+              </span>
+            </div>
           </div>
 
           <!-- Date & Time Row -->
-          <div class="flex items-center gap-2 text-xs font-mono text-base-content/80 pt-1 border-t border-primary/10">
-            <span>🗓️</span>
-            <span>{{ new Date(gig.date).toLocaleDateString('sv-SE', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) }}</span>
-            <span class="text-base-content/60">kl {{ new Date(gig.date).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-base-content/80 pt-1 border-t border-primary/10">
+            <div class="flex items-center gap-2">
+              <span>🗓️</span>
+              <span>{{ new Date(gig.date).toLocaleDateString('sv-SE', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) }}</span>
+              <span class="text-base-content/60">kl {{ new Date(gig.date).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) }}</span>
+            </div>
+            <div v-if="(gig.photoCount || 0) > 0 || (gig.videoCount || 0) > 0" class="flex items-center gap-1.5 text-[10px]">
+              <span v-if="(gig.photoCount || 0) > 0" class="badge badge-xs badge-primary/20 text-primary">📷 {{ gig.photoCount }}</span>
+              <span v-if="(gig.videoCount || 0) > 0" class="badge badge-xs badge-secondary/20 text-secondary">🎬 {{ gig.videoCount }}</span>
+            </div>
           </div>
 
           <!-- Actions Row -->
@@ -812,12 +864,20 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
               </td>
               <td>{{ gig.city }}</td>
               <td>
-                <span
-                  class="badge badge-xs uppercase text-[9px]"
-                  :class="getGigStatusBadgeClass(gig.status)"
-                >
-                  {{ getGigStatusLabel(gig.status) }}
-                </span>
+                <div class="flex flex-wrap items-center gap-1">
+                  <span
+                    class="badge badge-xs uppercase text-[9px]"
+                    :class="getGigStatusBadgeClass(gig.status)"
+                  >
+                    {{ getGigStatusLabel(gig.status) }}
+                  </span>
+                  <span
+                    v-if="gig.isFree || gig.status === 'free'"
+                    class="badge badge-xs badge-accent font-bold uppercase text-[9px]"
+                  >
+                    Fri entré
+                  </span>
+                </div>
               </td>
               <td class="text-right whitespace-nowrap">
                 <div class="inline-flex items-center justify-end gap-2">

@@ -470,8 +470,8 @@ const needleAngle = computed(() => {
   if (!isAudioPlaying.value) return 0
   const maxDur = effectiveDuration.value
   const prog = maxDur > 0 ? Math.min(1, Math.max(0, currentTime.value / maxDur)) : 0
-  // Parked at 0deg on deck rest, drops clockwise to +12.5deg (outer vinyl lead-in rim), glides inward to +31deg (inner label)
-  return 12.5 + prog * 18.5
+  // Parked at 0deg on deck rest, drops clockwise to +5.5deg (outermost vinyl lead-in rim), glides inward to +22.2deg (inner black runout groove just outside label)
+  return 5.5 + prog * 16.7
 })
 
 const lyricsLines = computed(() => parsedLyrics.value.lines)

@@ -190,7 +190,7 @@ watch(
     if (!import.meta.client || isReducedMotion) return
     if (status === 'ended' && prevStatus === 'playing' && !isChangingRecord.value) {
       stopAnim()
-      runoutOverrideAngle.value = 31.5
+      runoutOverrideAngle.value = 22.8
       const t1 = window.setTimeout(() => {
         runoutOverrideAngle.value = 0
         const t2 = window.setTimeout(() => {

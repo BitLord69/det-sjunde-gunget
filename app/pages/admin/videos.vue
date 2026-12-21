@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VideoItem, YouTubeOEmbedData } from '~/types'
+import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
 
 definePageMeta({
   layout: 'admin',
@@ -13,10 +14,44 @@ useSeoMeta({
 const { showToast } = useAdminToast()
 const { translateField, isFieldTranslating } = useTranslation()
 
-// Fetch videos and settings
+// Fetch videos, categories, and settings
 const { data: videosList, refresh: refreshVideos, pending: isLoadingVideos } = await useFetch<VideoItem[]>('/api/admin/videos', {
   default: () => [],
 })
+const { data: videoCategories, refresh: refreshVideoCategories } = await useFetch<AdminCategoryItem[]>('/api/admin/videos/categories', {
+  default: () => [],
+  headers: { 'Cache-Control': 'no-cache' },
+})
+const VIDEO_SUGGESTED_PRESETS = [
+  { slug: 'live', nameSv: 'Live', nameEn: 'Live' },
+  { slug: 'musikvideor', nameSv: 'Musikvideor', nameEn: 'Music videos' },
+  { slug: 'backstage', nameSv: 'Backstage', nameEn: 'Backstage' },
+  { slug: 'repetitioner', nameSv: 'Repetitioner', nameEn: 'Rehearsals' },
+  { slug: 'intervjuer', nameSv: 'Intervjuer', nameEn: 'Interviews' },
+  { slug: 'ovrigt', nameSv: 'Övrigt', nameEn: 'Other' },
+] as const
+
+const categoryNameById = computed(() => {
+  const map = new Map<string, string>()
+  for (const cat of videoCategories.value || []) {
+    map.set(cat.id, cat.nameSv)
+  }
+  return map
+})
+
+const onVideoCategoriesChanged = async () => {
+  await Promise.all([refreshVideoCategories(), refreshVideos()])
+  if (
+    selectedCategoryFilter.value !== 'all'
+    && selectedCategoryFilter.value !== 'uncategorized'
+    && !(videoCategories.value || []).some((c) => c.id === selectedCategoryFilter.value)
+  ) {
+    selectedCategoryFilter.value = 'all'
+  }
+  if (form.categoryId && !(videoCategories.value || []).some((c) => c.id === form.categoryId)) {
+    form.categoryId = ''
+  }
+}
 const { data: adminSettings, refresh: refreshSettings } = await useFetch<{
   youtubeChannelId?: string
   youtubeLastSynced?: number | null
@@ -63,6 +98,7 @@ const editingVideo = ref<VideoItem | null>(null)
 
 const form = reactive({
   id: '',
+  categoryId: '',
   url: '',
   youtubeId: '',
   title: '',
@@ -78,11 +114,12 @@ const form = reactive({
 const isFormDirty = computed(() => {
   if (!isModalOpen.value) return false
   if (!editingVideo.value) {
-    return Boolean(form.url.trim() || form.title.trim() || form.description.trim() || form.descriptionEn.trim())
+    return Boolean(form.url.trim() || form.title.trim() || form.description.trim() || form.descriptionEn.trim() || form.categoryId)
   }
   const orig = editingVideo.value
   return (
     form.title !== orig.title ||
+    form.categoryId !== (orig.categoryId || '') ||
     form.description !== (orig.description || '') ||
     form.descriptionEn !== (orig.descriptionEn || '') ||
     form.url !== orig.url ||
@@ -95,6 +132,10 @@ const openAddModal = () => {
   editingVideo.value = null
   capture()
   form.id = ''
+  form.categoryId =
+    selectedCategoryFilter.value !== 'all' && selectedCategoryFilter.value !== 'uncategorized'
+      ? selectedCategoryFilter.value
+      : ''
   form.url = ''
   form.youtubeId = ''
   form.title = ''
@@ -115,6 +156,7 @@ const { version, conflict, pending, latest, handleConflict, capture, review, ref
 const openEditModal = (video: VideoItem) => {
   editingVideo.value = video
   form.id = video.id
+  form.categoryId = video.categoryId || ''
   form.url = video.url
   form.youtubeId = video.youtubeId
   form.title = video.title
@@ -201,10 +243,11 @@ const saveVideo = async () => {
       method: 'POST',
       body: {
         ...form,
+        categoryId: form.categoryId || null,
         expectedUpdatedAt,
       },
     })
-    await refreshVideos()
+    await Promise.all([refreshVideos(), refreshVideoCategories()])
     closeModal()
     showToast(editingVideo.value ? '✓ Videon har uppdaterats!' : '🎬 Ny YouTube-video sparad!')
   } catch (err: unknown) {
@@ -239,10 +282,17 @@ const deleteVideo = async (video: VideoItem) => {
 
 // Search and filter
 const searchQuery = ref('')
+const selectedCategoryFilter = ref<string>('all')
 const filteredVideos = computed(() => {
+  let list = videosList.value || []
+  if (selectedCategoryFilter.value === 'uncategorized') {
+    list = list.filter((v) => !v.categoryId)
+  } else if (selectedCategoryFilter.value !== 'all') {
+    list = list.filter((v) => v.categoryId === selectedCategoryFilter.value)
+  }
   const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return videosList.value || []
-  return (videosList.value || []).filter(
+  if (!query) return list
+  return list.filter(
     (v) =>
       v.title.toLowerCase().includes(query) ||
       (v.description && v.description.toLowerCase().includes(query)) ||
@@ -327,16 +377,48 @@ const filteredVideos = computed(() => {
       </NuxtLink>
     </div>
 
-    <!-- Search Bar -->
-    <div class="flex items-center justify-between gap-4">
-      <div class="relative grow max-w-md">
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Sök bland videor (titel, beskrivning, ID)..."
-          class="input input-bordered input-sm w-full bg-base-200/90 pl-9 text-xs"
+    <!-- Collapsible Video Category Manager -->
+    <AdminCategoryManagerPanel
+      title="Videokategorier"
+      description="Skapa, döp om, ordna eller ta bort kategorier (t.ex. Live, Musikvideor, Intervjuer). Borttagning raderar aldrig videor."
+      api-base="/api/admin/videos/categories"
+      item-noun-plural="videor"
+      :categories="videoCategories || []"
+      :suggested-presets="VIDEO_SUGGESTED_PRESETS"
+      @changed="onVideoCategoriesChanged"
+    />
+
+    <!-- Search & Category Filter Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5 grow">
+        <div class="relative grow max-w-md min-w-48">
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Sök bland videor (titel, beskrivning, ID)..."
+            class="input input-bordered input-sm w-full bg-base-200/90 pl-9 text-xs"
+          >
+          <span class="absolute left-3 top-2 text-xs opacity-50">🔍</span>
+        </div>
+        <select
+          v-model="selectedCategoryFilter"
+          aria-label="Filtrera videor efter kategori"
+          class="select select-bordered select-sm bg-base-200/90 text-xs min-w-44"
         >
-        <span class="absolute left-3 top-2 text-xs opacity-50">🔍</span>
+          <option value="all">Alla kategorier</option>
+          <option value="uncategorized">Okategoriserade</option>
+          <option v-for="cat in videoCategories" :key="cat.id" :value="cat.id">
+            {{ cat.nameSv }} ({{ cat.itemCount ?? 0 }})
+          </option>
+        </select>
+        <button
+          v-if="selectedCategoryFilter !== 'all' || searchQuery.trim()"
+          type="button"
+          class="btn btn-ghost btn-xs text-primary font-mono cursor-pointer"
+          @click="selectedCategoryFilter = 'all'; searchQuery = ''"
+        >
+          ✕ Rensa
+        </button>
       </div>
       <div class="text-xs text-base-content/60 font-mono">
         Visar {{ filteredVideos.length }} av {{ videosList?.length || 0 }} videor
@@ -399,7 +481,13 @@ const filteredVideos = computed(() => {
             <p v-if="video.description" class="text-xs text-base-content/70 line-clamp-2 mt-1">
               {{ video.description }}
             </p>
-            <div class="flex items-center gap-2 mt-2 text-[11px] text-base-content/50 font-mono">
+            <div class="flex items-center gap-2 flex-wrap mt-2 text-[11px] text-base-content/50 font-mono">
+              <span
+                v-if="video.categoryId && categoryNameById.get(video.categoryId)"
+                class="badge badge-primary badge-outline badge-xs font-mono font-bold text-[10px]"
+              >
+                🏷️ {{ categoryNameById.get(video.categoryId) }}
+              </span>
               <span v-if="video.publishedAt">
                 📅 {{ new Date(video.publishedAt).toLocaleDateString('sv-SE') }}
               </span>
@@ -553,6 +641,22 @@ const filteredVideos = computed(() => {
               class="input input-bordered input-sm w-full bg-base-200 text-xs"
               required
             >
+          </div>
+
+          <!-- Category (optional) -->
+          <div class="space-y-1">
+            <label class="block font-bold text-secondary">
+              Videokategori (valfritt)
+            </label>
+            <select
+              v-model="form.categoryId"
+              class="select select-bordered select-sm w-full bg-base-200 text-xs"
+            >
+              <option value="">Ingen kategori</option>
+              <option v-for="cat in videoCategories" :key="cat.id" :value="cat.id">
+                {{ cat.nameSv }} ({{ cat.nameEn }})
+              </option>
+            </select>
           </div>
 
           <!-- Description (SV & EN) -->

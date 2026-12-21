@@ -2,6 +2,7 @@ import { db } from '../../db/client'
 import { requireAdminAuth } from '../../utils/auth'
 import { isPermanentMediaReference } from '../../utils/imageIntegrity'
 import {
+  ContentBadRequestError,
   ContentConflictError,
   ContentNotFoundError,
   saveSongWithMedia,
@@ -55,11 +56,12 @@ export default defineEventHandler(async (event) => {
       lyrics: body.lyrics || null,
       lyricsEn: body.lyricsEn || null,
       chords: body.chords || null,
+      ...(body.releasedAt !== undefined ? { releasedAt: body.releasedAt } : {}),
       expectedUpdatedAt: body.expectedUpdatedAt,
     })
   } catch (err) {
-    if (err instanceof InvalidConcurrencyTokenError) {
-      throw createError({ statusCode: 400, message: err.message, data: { code: err.code } })
+    if (err instanceof InvalidConcurrencyTokenError || err instanceof ContentBadRequestError) {
+      throw createError({ statusCode: 400, message: err.message })
     }
     if (err instanceof ContentNotFoundError) {
       throw createError({ statusCode: 404, message: err.message })

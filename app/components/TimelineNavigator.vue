@@ -371,7 +371,7 @@ const attachWindowPointerListeners = () => {
 }
 
 const onRailPointerDown = (e: PointerEvent) => {
-  if (e.pointerType === 'mouse' && e.button !== 0) return
+  if (e.pointerType !== 'touch' && e.button !== 0) return
   if (props.groups.length === 0) return
   // Ignore competing simultaneous pointers while an interaction is already active
   if (activePointerId !== null && activePointerId !== e.pointerId) return
@@ -453,11 +453,24 @@ const onRailPointerCancel = (e: PointerEvent) => {
 }
 
 const onRailLostPointerCapture = (e: PointerEvent) => {
+  // Ignore lostpointercapture bubbling from child marker buttons (e.g. when the rail
+  // acquires capture from a child button's implicit touch pointer capture).
+  if (e.target !== e.currentTarget) return
   if (activePointerId !== null && e.pointerId !== activePointerId) return
   const wasDrag = didDrag
   finishPointerInteraction(railScrollRef.value, { clearHover: true, clearSuppression: !wasDrag })
   if (wasDrag) {
     scheduleClickSuppressionReset()
+  }
+}
+
+const onMarkerPointerEnter = (groupKey: string, e: PointerEvent) => {
+  if (e.pointerType === 'touch') return
+  hoveredKey.value = groupKey
+  const target = e.currentTarget as HTMLElement | null
+  if (target) {
+    const rect = target.getBoundingClientRect()
+    updateTooltipPositionFromRect(rect.top, rect.bottom)
   }
 }
 
@@ -590,7 +603,7 @@ const onMarkerBlur = (groupKey: string) => {
           :aria-label="group.monthLabel"
           :aria-current="activeKey === group.key ? 'location' : undefined"
           :title="group.monthLabel"
-          @mouseenter="hoveredKey = group.key"
+          @pointerenter="onMarkerPointerEnter(group.key, $event)"
           @focus="onMarkerFocus(group.key, $event)"
           @blur="onMarkerBlur(group.key)"
           @click.stop="onMarkerClick(group.key, $event)"

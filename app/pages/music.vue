@@ -25,6 +25,7 @@ interface SongItem {
   lyrics?: string | null
   lyricsEn?: string | null
   chords?: string | null
+  releasedAt?: string | null
   sortOrder?: number | null
 }
 
@@ -95,6 +96,9 @@ watch(
 const currentSong = computed(() => {
   return songsWithCodes.value.find((s) => s.id === activeSongId.value) || songsWithCodes.value[0] || null
 })
+
+const stockholmToday = useStockholmToday()
+const isCurrentSongNew = computed(() => isSongNewRelease(currentSong.value, stockholmToday.value))
 
 // Initialize Jukebox Audio Engine
 const {
@@ -539,9 +543,18 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             <div class="space-y-4 bg-base-200/90 dark:bg-neutral/80 p-3.5 sm:p-5 pb-5 rounded-2xl border border-primary/30 shadow-xl min-w-0 w-full">
               <!-- Digital Track Code Screen -->
               <div class="bg-base-300/90 dark:bg-black/90 p-4 rounded-xl border border-primary/40 font-mono text-center space-y-1 shadow-inner relative">
-                <div class="flex items-center justify-between text-[11px] text-secondary font-bold">
+                <div class="flex items-center justify-between gap-2 text-[11px] text-secondary font-bold">
                   <span>{{ statusBadgeText }}</span>
-                  <span class="text-accent font-black text-sm">{{ currentSong?.code || 'A1' }}</span>
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      v-if="isCurrentSongNew"
+                      data-testid="jukebox-new-release-badge"
+                      class="gunget-new-stamp rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider leading-none"
+                    >
+                      ★ {{ locale === 'en' ? 'NEW RELEASE' : 'NYTT SLÄPP' }}
+                    </span>
+                    <span class="text-accent font-black text-sm">{{ currentSong?.code || 'A1' }}</span>
+                  </div>
                 </div>
                 <div class="text-primary font-bold text-base sm:text-lg truncate">
                   {{ currentSong ? currentSong.title : t('music.select_track') }}

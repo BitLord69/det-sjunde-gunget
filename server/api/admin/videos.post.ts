@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
   const cleanUrl = `https://www.youtube.com/watch?v=${youtubeId}`
 
   const data = {
+    ...(body.categoryId !== undefined ? { categoryId: body.categoryId ? String(body.categoryId) : null } : {}),
     title: body.title.trim(),
     description: body.description?.trim() || null,
     descriptionEn: body.descriptionEn?.trim() || null,

@@ -4,6 +4,7 @@ import type {
   bannedEmails,
   epkDocuments,
   fanSubmissions,
+  galleryCategories,
   galleryItems,
   gigs,
   messages,
@@ -11,6 +12,7 @@ import type {
   setlistItems,
   socialHashtags,
   songs,
+  videoCategories,
   videos,
   voiceMemos,
 } from '~~/server/db/schema'
@@ -21,7 +23,11 @@ export type Gig = typeof gigs.$inferSelect & {
 
 export type Song = typeof songs.$inferSelect
 
+export type GalleryCategory = typeof galleryCategories.$inferSelect
+
 export type GalleryItem = typeof galleryItems.$inferSelect
+
+export type VideoCategory = typeof videoCategories.$inferSelect
 
 export type VideoItem = typeof videos.$inferSelect
 

@@ -87,6 +87,10 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
+                <span><strong>✨ Släppdatum &amp; Nytt släpp-aura:</strong> Ange valfritt <strong>Släppdatum</strong> i låtredigeraren så får låten automatiskt ett varmt bärnstenssken och en diskret <strong>★ NY / ★ NEW</strong>-stämpel på startsidans vinylsinglar, jukeboxens titelremsor och spelarens display i 30 kalenderdagar från släppdagen (svensk tid). Framtida datum aktiveras först på släppdagen, och äldre låtar utan datum påverkas inte.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
                 <span><strong>🔍 Förstora & Dela:</strong> Klicka på förhandsvisningsbilden för högupplöst granskning, eller dela direkt till sociala medier.</span>
               </li>
             </ul>
@@ -207,6 +211,10 @@
             <ul class="space-y-1.5 text-xs text-base-content/80">
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
+                <span><strong>🏷️ Underkategorier &amp; Tidslinje:</strong> Skapa, döp om (SV/EN), sortera och ta bort gallerikategorier (t.ex. <em>Live</em>, <em>Backstage</em>, <em>Repetitioner</em>, <em>Studio</em>) under <em>Underkategorier för galleriet</em>. Borttagning raderar aldrig foton — de blir bara okategoriserade. Du kan även ange valfritt <strong>Fotodatum</strong> så grupperas bilderna automatiskt i månadstidslinjen på <code>/gallery</code> (odaterade hamnar i <em>Arkiv</em>).</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
                 <span><strong>🖼️ Retro Ramstilar:</strong> Polaroid, Stilren svart ram, Tejp, Grunge och Träram med automatisk kontrast.</span>
               </li>
               <li class="flex items-start gap-1.5">
@@ -268,6 +276,10 @@
               Hantera liveklipp, musikvideor och synkning mot bandets YouTube-kanal.
             </p>
             <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🏷️ Videokategorier:</strong> Skapa, döp om (SV/EN), sortera och ta bort kategorier (t.ex. <em>Live</em>, <em>Musikvideor</em>, <em>Backstage</em>, <em>Intervjuer</em>) under <em>Videokategorier</em>. Borttagning raderar aldrig videor — de blir bara okategoriserade. Kategorifiltret på <code>/videos</code> kombineras med sökning och bevaras när besökare växlar mellan Rutnät och Tidslinje.</span>
+              </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
                 <span><strong>⚡ YouTube-synk:</strong> Automatisk dygnsimport via Vercel Cron samt manuell direktknapp.</span>

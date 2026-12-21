@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { EpkDocument, GalleryItem, SocialBroadcastOutcome, SocialHashtag } from '~/types'
+import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
 import { createLatestSelectionGuard } from '~/utils/async-selection-guard'
 
 definePageMeta({
@@ -18,7 +19,41 @@ const { data: galleryItems, refresh: refreshGallery } = await useFetch<GalleryIt
   deep: true,
   headers: { 'Cache-Control': 'no-cache' },
 })
+const { data: galleryCategories, refresh: refreshGalleryCategories } = await useFetch<AdminCategoryItem[]>('/api/admin/gallery/categories', {
+  default: () => [],
+  headers: { 'Cache-Control': 'no-cache' },
+})
 const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hashtags', { default: () => [] })
+
+const GALLERY_SUGGESTED_PRESETS = [
+  { slug: 'live', nameSv: 'Live', nameEn: 'Live' },
+  { slug: 'backstage', nameSv: 'Backstage', nameEn: 'Backstage' },
+  { slug: 'repetitioner', nameSv: 'Repetitioner', nameEn: 'Rehearsals' },
+  { slug: 'studio', nameSv: 'Studio', nameEn: 'Studio' },
+  { slug: 'ovrigt', nameSv: 'Övrigt', nameEn: 'Other' },
+] as const
+
+const categoryNameById = computed(() => {
+  const map = new Map<string, string>()
+  for (const cat of galleryCategories.value || []) {
+    map.set(cat.id, cat.nameSv)
+  }
+  return map
+})
+
+const onCategoriesChanged = async () => {
+  await Promise.all([refreshGalleryCategories(), refreshGallery()])
+  if (
+    selectedSubcategoryFilter.value !== 'all'
+    && selectedSubcategoryFilter.value !== 'uncategorized'
+    && !(galleryCategories.value || []).some((c) => c.id === selectedSubcategoryFilter.value)
+  ) {
+    selectedSubcategoryFilter.value = 'all'
+  }
+  if (galForm.subcategoryId && !(galleryCategories.value || []).some((c) => c.id === galForm.subcategoryId)) {
+    galForm.subcategoryId = ''
+  }
+}
 
 const allHashtags = computed<SocialHashtag[]>(() => (Array.isArray(hashtagsData.value) ? hashtagsData.value : []))
 
@@ -33,6 +68,7 @@ const editingGal = ref<string | null>(null)
 const galForm = reactive({
   id: '',
   category: 'photo',
+  subcategoryId: '',
   mediaUrl: '',
   frameStyle: 'polaroid',
   rotation: 0,
@@ -40,6 +76,7 @@ const galForm = reactive({
   captionEn: '',
   altTextSv: '',
   altTextEn: '',
+  takenAt: '',
   isEpk: false,
   epkTitleSv: '',
   epkTitleEn: '',
@@ -182,6 +219,7 @@ const onBatchUploaded = async (count: number) => {
 
 // ---------------- GALLERY FILTER & EPK ----------------
 const activeFilter = ref<'all' | 'epk' | 'band' | 'documents'>('all')
+const selectedSubcategoryFilter = ref<string>('all')
 
 // ---------------- EPK DOCUMENTS (PDF & PROMOTER ASSETS) ----------------
 const { data: epkDocs, refresh: refreshDocs } = await useFetch<EpkDocument[]>('/api/admin/epk/documents', { deep: true })
@@ -192,13 +230,19 @@ const openAddDoc = () => {
 }
 
 const filteredGalleryItems = computed(() => {
-  const items = galleryItems.value || []
+  let items = galleryItems.value || []
   if (activeFilter.value === 'epk') {
-    return items.filter((item) => item.isEpk)
+    items = items.filter((item) => item.isEpk)
+  } else if (activeFilter.value === 'band') {
+    items = items.filter((item) => item.showOnBandPage)
   }
-  if (activeFilter.value === 'band') {
-    return items.filter((item) => item.showOnBandPage)
+
+  if (selectedSubcategoryFilter.value === 'uncategorized') {
+    items = items.filter((item) => item.category !== 'fan_central' && !item.subcategoryId)
+  } else if (selectedSubcategoryFilter.value !== 'all') {
+    items = items.filter((item) => item.subcategoryId === selectedSubcategoryFilter.value)
   }
+
   return items
 })
 
@@ -280,6 +324,10 @@ const openAddGal = () => {
   capture()
   galForm.id = ''
   galForm.category = 'photo'
+  galForm.subcategoryId =
+    selectedSubcategoryFilter.value !== 'all' && selectedSubcategoryFilter.value !== 'uncategorized'
+      ? selectedSubcategoryFilter.value
+      : ''
   galForm.mediaUrl = ''
   galForm.frameStyle = 'polaroid'
   galForm.rotation = 0
@@ -287,6 +335,7 @@ const openAddGal = () => {
   galForm.captionEn = ''
   galForm.altTextSv = ''
   galForm.altTextEn = ''
+  galForm.takenAt = ''
   galForm.isEpk = activeFilter.value === 'epk'
   galForm.epkTitleSv = ''
   galForm.epkTitleEn = ''
@@ -314,6 +363,7 @@ const openEditGal = (g: GalleryItem) => {
   }
   galForm.id = g.id
   galForm.category = g.category || 'photo'
+  galForm.subcategoryId = g.subcategoryId || ''
   galForm.mediaUrl = g.mediaUrl || ''
   galForm.frameStyle = g.frameStyle || 'polaroid'
   galForm.rotation = g.rotation || 0
@@ -321,6 +371,7 @@ const openEditGal = (g: GalleryItem) => {
   galForm.captionEn = g.captionEn || ''
   galForm.altTextSv = g.altTextSv || ''
   galForm.altTextEn = g.altTextEn || ''
+  galForm.takenAt = formatCalendarIsoDate(g.takenAt)
   galForm.isEpk = Boolean(g.isEpk)
   galForm.epkTitleSv = g.epkTitleSv || ''
   galForm.epkTitleEn = g.epkTitleEn || ''
@@ -350,12 +401,14 @@ const saveGalleryItem = async () => {
       method: 'POST',
       body: {
         ...galForm,
+        subcategoryId: galForm.category === 'fan_central' ? null : (galForm.subcategoryId || null),
+        takenAt: galForm.takenAt || null,
         expectedUpdatedAt,
         hashtags: selectedGalTags.value,
       },
     })
     editingGal.value = null
-    await refreshGallery()
+    await Promise.all([refreshGallery(), refreshGalleryCategories()])
     const { fetchBandPhotos } = useBandPhotos()
     await fetchBandPhotos(true)
     if (res?.social) {
@@ -511,6 +564,48 @@ const deleteGalleryItem = async (id: string) => {
       <!-- PHOTO GALLERY & FAN CENTRAL VIEW -->
       <!-- ============================================================= -->
       <div v-if="activeFilter !== 'documents'" class="space-y-6">
+        <!-- Collapsible Subcategory Manager -->
+        <AdminCategoryManagerPanel
+          title="Underkategorier för galleriet"
+          description="Skapa, döp om, ordna eller ta bort kategorier (t.ex. Live, Backstage, Studio). Borttagning raderar aldrig foton."
+          api-base="/api/admin/gallery/categories"
+          item-noun-plural="bilder"
+          :categories="galleryCategories || []"
+          :suggested-presets="GALLERY_SUGGESTED_PRESETS"
+          @changed="onCategoriesChanged"
+        />
+
+        <!-- Admin Subcategory Filter Row -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="admin-gallery-subcat-filter" class="text-xs font-bold text-secondary">
+              Filtrera underkategori:
+            </label>
+            <select
+              id="admin-gallery-subcat-filter"
+              v-model="selectedSubcategoryFilter"
+              class="select select-bordered select-xs bg-base-200 font-sans text-xs min-w-44"
+            >
+              <option value="all">Alla underkategorier</option>
+              <option value="uncategorized">Okategoriserade</option>
+              <option v-for="cat in galleryCategories" :key="cat.id" :value="cat.id">
+                {{ cat.nameSv }} ({{ cat.itemCount ?? 0 }})
+              </option>
+            </select>
+            <button
+              v-if="selectedSubcategoryFilter !== 'all'"
+              type="button"
+              class="btn btn-ghost btn-xs text-primary font-mono cursor-pointer"
+              @click="selectedSubcategoryFilter = 'all'"
+            >
+              ✕ Rensa
+            </button>
+          </div>
+          <span class="text-xs font-mono text-base-content/60">
+            Visar {{ filteredGalleryItems.length }} av {{ (galleryItems || []).length }} bilder
+          </span>
+        </div>
+
         <!-- Add/Edit Gallery Modal Form -->
         <div v-if="editingGal" class="stage-card p-6 sm:p-8 rounded-2xl border border-primary/40 space-y-5 shadow-2xl">
         <div class="flex items-center justify-between border-b border-primary/20 pb-3">
@@ -565,6 +660,30 @@ const deleteGalleryItem = async (id: string) => {
               <option value="photo">Vanligt galleri (live & rep)</option>
               <option value="fan_central">Fan Central (publik & bordsfläktar)</option>
             </select>
+          </div>
+          <div v-if="galForm.category !== 'fan_central'">
+            <label class="block text-xs font-bold text-secondary mb-1">Underkategori (valfri)</label>
+            <select v-model="galForm.subcategoryId" class="select select-bordered w-full bg-base-200 select-sm">
+              <option value="">Ingen underkategori</option>
+              <option v-for="cat in galleryCategories" :key="cat.id" :value="cat.id">
+                {{ cat.nameSv }} ({{ cat.nameEn }})
+              </option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-secondary mb-1">Fotodatum (valfritt — för tidslinjen)</label>
+            <div class="flex items-center gap-1.5">
+              <input v-model="galForm.takenAt" type="date" class="input input-bordered w-full bg-base-200 input-sm font-mono text-xs" >
+              <button
+                v-if="galForm.takenAt"
+                type="button"
+                class="btn btn-ghost btn-xs text-base-content/70 cursor-pointer shrink-0"
+                title="Rensa fotodatum"
+                @click="galForm.takenAt = ''"
+              >
+                ✕
+              </button>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-bold text-secondary mb-1">Ramstil (visual frame)</label>
@@ -796,6 +915,12 @@ const deleteGalleryItem = async (id: string) => {
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="badge badge-xs font-mono font-bold uppercase text-[9px]">
                   {{ item.category }}
+                </span>
+                <span
+                  v-if="item.subcategoryId && categoryNameById.get(item.subcategoryId)"
+                  class="badge badge-primary badge-outline badge-xs font-mono font-bold text-[9px]"
+                >
+                  🏷️ {{ categoryNameById.get(item.subcategoryId) }}
                 </span>
                 <span v-if="item.isEpk" class="badge badge-warning badge-xs font-mono font-bold text-[9px]">
                   ⭐ EPK

@@ -11,6 +11,7 @@ interface Song {
   coverImage?: string | null
   embedUrl?: string | null
   embedProvider?: string | null
+  releasedAt?: string | null
 }
 
 interface Props {
@@ -22,6 +23,8 @@ const props = withDefaults(defineProps<Props>(), {
   isPlaying: false,
 })
 
+const stockholmToday = useStockholmToday()
+const isNewRelease = computed(() => isSongNewRelease(props.song, stockholmToday.value))
 const externalLink = computed(() => classifyMusicUrl(props.song.embedUrl, props.song.embedProvider))
 
 defineEmits<{
@@ -81,21 +84,31 @@ const getSongCover = (song: Song) => {
       </div>
     </div>
 
-    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Hover 3D Vinyl Pickup + Playing Amber Aura) -->
+    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Hover 3D Vinyl Pickup + Playing / New Release Amber Aura) -->
     <Hover3DCard
       as="button"
       material="vinyl"
-      :aria-label="`${song.title} — ${isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')}`"
+      :aria-label="`${song.title}${isNewRelease ? (locale === 'en' ? ' (New release)' : ' (Nytt släpp)') : ''} — ${isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')}`"
       :aria-pressed="isPlaying"
       class="relative z-10 w-full cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
       :inner-class="[
         'relative w-full aspect-square rounded-md border shadow-2xl transition-all duration-500 overflow-hidden bg-[#140e0a]',
         isPlaying
           ? 'ring-4 ring-primary shadow-primary/40 gunget-amber-aura border-primary/80'
-          : 'border-amber-900/40 hover:shadow-2xl border-primary/20',
+          : isNewRelease
+            ? 'gunget-amber-aura-new border-primary/70'
+            : 'border-amber-900/40 hover:shadow-2xl border-primary/20',
       ].join(' ')"
       @click="$emit('togglePlay', song)"
     >
+      <!-- Restrained Vintage New Release Corner Stamp -->
+      <span
+        v-if="isNewRelease"
+        data-testid="new-release-badge"
+        class="gunget-new-stamp absolute top-2 left-2 z-20 rounded px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider leading-none pointer-events-none select-none"
+      >
+        ★ {{ locale === 'en' ? 'NEW' : 'NY' }}
+      </span>
       <!-- A. Custom Full-Bleed Artwork Image -->
       <NuxtImg
         v-if="getSongCover(song)"

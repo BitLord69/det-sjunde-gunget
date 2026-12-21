@@ -22,9 +22,11 @@ const { t, locale } = useI18n()
 const photoList = computed(() => props.photos || [])
 const currentIndex = computed(() => {
   if (!props.modelValue || photoList.value.length === 0) return -1
-  return photoList.value.findIndex((p) =>
-    (props.modelValue?.id && p.id === props.modelValue.id) || p.mediaUrl === props.modelValue?.mediaUrl,
-  )
+  if (props.modelValue.id) {
+    const byId = photoList.value.findIndex((p) => p.id === props.modelValue?.id)
+    if (byId >= 0) return byId
+  }
+  return photoList.value.findIndex((p) => p.mediaUrl === props.modelValue?.mediaUrl)
 })
 const canNavigate = computed(() => photoList.value.length > 1 && currentIndex.value >= 0)
 

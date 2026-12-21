@@ -1,0 +1,1 @@
+ALTER TABLE `songs` ADD `released_at` text;

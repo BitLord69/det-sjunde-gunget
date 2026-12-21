@@ -759,8 +759,33 @@ body.reading-glasses-mode .badge {
   animation: gungetAmberAura 3.6s ease-in-out infinite;
 }
 
+@keyframes gungetAmberAuraNew {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--color-primary) 42%, transparent),
+      0 0 12px color-mix(in oklch, var(--color-secondary) 24%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px color-mix(in oklch, var(--color-primary) 64%, transparent),
+      0 0 20px color-mix(in oklch, var(--color-primary) 34%, transparent);
+  }
+}
+
+.gunget-amber-aura-new {
+  animation: gungetAmberAuraNew 4.8s ease-in-out infinite;
+}
+
+.gunget-new-stamp {
+  background: linear-gradient(180deg, #f5e1b5 0%, #d8a95d 100%);
+  color: #241508;
+  border: 1px solid rgba(60, 32, 10, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.42);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .gunget-amber-aura {
+  .gunget-amber-aura,
+  .gunget-amber-aura-new {
     animation: none;
     box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--color-primary) 55%, transparent);
   }

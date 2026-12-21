@@ -141,9 +141,13 @@ const scheduleActivePastMonthUpdate = () => {
   })
 }
 
-const scrollToPastMonth = (groupKey: string) => {
+const scrollToPastMonth = async (groupKey: string) => {
   activePastMonthKey.value = groupKey
   programmaticTargetKey = groupKey
+  // Wait for any reactive layout change (e.g. mobile month bar height changing on year switch)
+  // before measuring the destination element's position.
+  await nextTick()
+  if (programmaticTargetKey !== groupKey) return
   scrollToElement(
     `gig-month-${groupKey}`,
     96,

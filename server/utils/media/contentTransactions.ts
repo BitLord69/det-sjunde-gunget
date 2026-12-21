@@ -9,11 +9,13 @@ import {
   bannedEmails,
   epkDocuments,
   fanSubmissions,
+  galleryCategories,
   galleryItems,
   gigs,
   newsPosts,
   siteSettings,
   songs,
+  videoCategories,
   videos,
   voiceMemos,
 } from '../../db/schema'
@@ -100,7 +102,34 @@ export interface SaveSongInput {
   lyrics?: string | null
   lyricsEn?: string | null
   chords?: string | null
+  releasedAt?: string | null
   expectedUpdatedAt?: unknown
+}
+
+function parseOptionalSongReleaseDate(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === null || raw === '') return null
+  if (typeof raw !== 'string') {
+    throw new ContentBadRequestError('Ogiltigt släppdatum. Använd formatet ÅÅÅÅ-MM-DD.')
+  }
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+  if (!match) {
+    throw new ContentBadRequestError('Ogiltigt släppdatum. Använd formatet ÅÅÅÅ-MM-DD.')
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const check = new Date(Date.UTC(year, month - 1, day))
+  if (
+    check.getUTCFullYear() !== year
+    || check.getUTCMonth() !== month - 1
+    || check.getUTCDate() !== day
+  ) {
+    throw new ContentBadRequestError('Ogiltigt kalenderdatum för släppdatum.')
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 export async function saveSongWithMedia(
@@ -111,6 +140,7 @@ export async function saveSongWithMedia(
   const clock = options.clock ?? defaultClock
   const env = options.env ?? process.env
   const parsedExpected = parseExpectedUpdatedAtStrict(input.expectedUpdatedAt)
+  const parsedReleasedAt = parseOptionalSongReleaseDate(input.releasedAt)
   const id = input.id || `song-${nanoid(8)}`
   let savedUpdatedAt = clock()
 
@@ -129,7 +159,7 @@ export async function saveSongWithMedia(
 
       savedUpdatedAt = computeNextUpdatedAt(existing.updatedAt, clock().getTime())
 
-      const updatePayload = {
+      const updatePayload: Record<string, unknown> = {
         title: input.title,
         isOriginal: input.isOriginal,
         originalArtist: input.originalArtist || null,
@@ -144,6 +174,9 @@ export async function saveSongWithMedia(
         lyricsEn: input.lyricsEn || null,
         chords: input.chords || null,
         updatedAt: savedUpdatedAt,
+      }
+      if (parsedReleasedAt !== undefined) {
+        updatePayload.releasedAt = parsedReleasedAt
       }
 
       if (parsedExpected.mode === 'expected') {
@@ -193,6 +226,7 @@ export async function saveSongWithMedia(
         lyrics: input.lyrics || null,
         lyricsEn: input.lyricsEn || null,
         chords: input.chords || null,
+        releasedAt: parsedReleasedAt ?? null,
         createdAt: savedUpdatedAt,
         updatedAt: savedUpdatedAt,
       })
@@ -575,6 +609,7 @@ export interface SaveGalleryItemInput {
   /** Optional uploadOperationId for idempotent batch/admin gallery creation (F32B1-03) */
   uploadOperationId?: string
   category?: 'photo' | 'video' | 'fan_central'
+  subcategoryId?: string | null
   mediaUrl: string
   frameStyle?: 'polaroid' | 'black' | 'taped' | 'grunge' | 'wood' | 'pinned' | 'random'
   rotation?: number
@@ -582,11 +617,37 @@ export interface SaveGalleryItemInput {
   captionEn?: string | null
   altTextSv?: string
   altTextEn?: string | null
+  takenAt?: Date | string | number | null
   isEpk?: boolean
   epkTitleSv?: string | null
   epkTitleEn?: string | null
   epkResolution?: string | null
   showOnBandPage?: boolean
+}
+
+function parseOptionalGalleryTakenAt(raw: Date | string | number | null | undefined): Date | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === null || raw === '') return null
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+    if (dateOnly) {
+      const year = Number(dateOnly[1])
+      const month = Number(dateOnly[2])
+      const day = Number(dateOnly[3])
+      const d = new Date(Date.UTC(year, month - 1, day, 12, 0, 0))
+      if (d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day) {
+        return d
+      }
+      throw new ContentBadRequestError('Ogiltigt fotodatum.')
+    }
+  }
+  const d = raw instanceof Date ? new Date(raw.getTime()) : new Date(raw)
+  if (Number.isNaN(d.getTime())) {
+    throw new ContentBadRequestError('Ogiltigt fotodatum.')
+  }
+  return d
 }
 
 export async function saveGalleryItemWithMedia(
@@ -602,12 +663,35 @@ export async function saveGalleryItemWithMedia(
   const id = input.id || (normalizedOpId ? deriveDeterministicGalleryItemId(normalizedOpId) : `gal-${nanoid(8)}`)
   let now = clock()
   let deduplicated = false
+  const parsedTakenAt = parseOptionalGalleryTakenAt(input.takenAt)
 
   await dbInstance.transaction(async (tx) => {
     const expected = input.id ? await editorVersion(tx, galleryItems, input.id, input.expectedUpdatedAt) : undefined
     if (expected) now = computeNextUpdatedAt(expected, now.getTime())
-    const payload = {
-      category: input.category || 'photo',
+
+    const effectiveCategory = input.category || 'photo'
+    let resolvedSubcategoryId: string | null | undefined = input.subcategoryId
+    if (effectiveCategory === 'fan_central') {
+      resolvedSubcategoryId = null
+    } else if (resolvedSubcategoryId !== undefined) {
+      const trimmed = typeof resolvedSubcategoryId === 'string' ? resolvedSubcategoryId.trim() : ''
+      if (!trimmed) {
+        resolvedSubcategoryId = null
+      } else {
+        const [cat] = await tx
+          .select({ id: galleryCategories.id })
+          .from(galleryCategories)
+          .where(eq(galleryCategories.id, trimmed))
+          .limit(1)
+        if (!cat) {
+          throw new ContentBadRequestError('Vald underkategori finns inte längre. Ladda om och försök igen.')
+        }
+        resolvedSubcategoryId = cat.id
+      }
+    }
+
+    const payload: Record<string, unknown> = {
+      category: effectiveCategory,
       mediaUrl: input.mediaUrl,
       frameStyle: input.frameStyle || 'random',
       rotation: Number.isFinite(input.rotation) ? Number(input.rotation) : 0,
@@ -621,6 +705,12 @@ export async function saveGalleryItemWithMedia(
       epkResolution: input.epkResolution || null,
       showOnBandPage: Boolean(input.showOnBandPage),
       updatedAt: now,
+    }
+    if (resolvedSubcategoryId !== undefined) {
+      payload.subcategoryId = resolvedSubcategoryId
+    }
+    if (parsedTakenAt !== undefined) {
+      payload.takenAt = parsedTakenAt
     }
 
     if (input.id) {
@@ -649,8 +739,23 @@ export async function saveGalleryItemWithMedia(
       }
       await tx.insert(galleryItems).values({
         id,
-        ...payload,
+        category: effectiveCategory,
+        subcategoryId: resolvedSubcategoryId ?? null,
+        mediaUrl: input.mediaUrl,
+        frameStyle: input.frameStyle || 'random',
+        rotation: Number.isFinite(input.rotation) ? Number(input.rotation) : 0,
+        captionSv: input.captionSv || null,
+        captionEn: input.captionEn || null,
+        altTextSv: input.altTextSv || 'Det 7:e Gunget bild',
+        altTextEn: input.altTextEn || 'Det 7:e Gunget photo',
+        takenAt: parsedTakenAt ?? null,
+        isEpk: Boolean(input.isEpk),
+        epkTitleSv: input.epkTitleSv || null,
+        epkTitleEn: input.epkTitleEn || null,
+        epkResolution: input.epkResolution || null,
+        showOnBandPage: Boolean(input.showOnBandPage),
         createdAt: now,
+        updatedAt: now,
       })
     }
 
@@ -1122,6 +1227,7 @@ export interface SaveVideoInput {
   expectedUpdatedAt?: unknown
   id?: string
   youtubeId: string
+  categoryId?: string | null
   title: string
   description?: string | null
   descriptionEn?: string | null
@@ -1145,7 +1251,26 @@ export async function saveVideoWithMedia(
   await dbInstance.transaction(async (tx) => {
     const expected = input.id ? await editorVersion(tx, videos, input.id, input.expectedUpdatedAt) : undefined
     if (expected) now = computeNextUpdatedAt(expected, now.getTime())
-    const payload = {
+
+    let resolvedCategoryId: string | null | undefined = input.categoryId
+    if (resolvedCategoryId !== undefined) {
+      const trimmed = typeof resolvedCategoryId === 'string' ? resolvedCategoryId.trim() : ''
+      if (!trimmed) {
+        resolvedCategoryId = null
+      } else {
+        const [cat] = await tx
+          .select({ id: videoCategories.id })
+          .from(videoCategories)
+          .where(eq(videoCategories.id, trimmed))
+          .limit(1)
+        if (!cat) {
+          throw new ContentBadRequestError('Vald videokategori finns inte längre. Ladda om och försök igen.')
+        }
+        resolvedCategoryId = cat.id
+      }
+    }
+
+    const payload: Record<string, unknown> = {
       title: input.title,
       description: input.description ?? null,
       descriptionEn: input.descriptionEn ?? null,
@@ -1156,6 +1281,9 @@ export async function saveVideoWithMedia(
       isActive: input.isActive,
       sortOrder: input.sortOrder ?? 0,
       updatedAt: now,
+    }
+    if (resolvedCategoryId !== undefined) {
+      payload.categoryId = resolvedCategoryId
     }
 
     if (input.id) {
@@ -1170,8 +1298,18 @@ export async function saveVideoWithMedia(
     } else {
       await tx.insert(videos).values({
         id,
-        ...payload,
+        categoryId: resolvedCategoryId ?? null,
+        title: input.title,
+        description: input.description ?? null,
+        descriptionEn: input.descriptionEn ?? null,
+        url: input.url,
+        youtubeId: input.youtubeId,
+        thumbnailUrl: input.thumbnailUrl ?? null,
+        publishedAt: input.publishedAt ?? now,
+        isActive: input.isActive,
+        sortOrder: input.sortOrder ?? 0,
         createdAt: now,
+        updatedAt: now,
       })
     }
 

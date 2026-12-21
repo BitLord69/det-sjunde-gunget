@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GalleryItem } from '~/types'
+import type { GalleryCategory, GalleryItem } from '~/types'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -9,33 +9,138 @@ useSeoMeta({
   description: computed(() => t('gallery.desc')),
 })
 
-const { data: galleryItems, pending: isLoadingGallery } = await useFetch<GalleryItem[]>('/api/gallery')
+const [{ data: galleryItems, pending: isLoadingGallery }, { data: galleryCategories }] = await Promise.all([
+  useFetch<GalleryItem[]>('/api/gallery', { default: () => [] }),
+  useFetch<GalleryCategory[]>('/api/gallery/categories', { default: () => [] }),
+])
 
 const selectedImage = ref<GalleryItem | null>(null)
-const selectedYear = ref<string>('all')
+const selectedCategory = ref<string>('all')
 
-const allPhotos = computed(() => galleryItems.value?.filter((i) => i.category !== 'fan_central') || [])
+const allPhotos = computed(() => (galleryItems.value || []).filter((i) => i.category !== 'fan_central'))
 
-const photoYears = computed(() => {
-  const years = new Set<number>()
+const visibleCategories = computed(() => {
+  const usedIds = new Set<string>()
   for (const item of allPhotos.value) {
-    const y = getCalendarYear(item.takenAt)
-    if (y !== null) years.add(y)
+    if (item.subcategoryId) usedIds.add(item.subcategoryId)
   }
-  return Array.from(years).sort((a, b) => b - a)
+  return (galleryCategories.value || []).filter((cat) => usedIds.has(cat.id))
 })
 
-const photos = computed(() => {
-  if (selectedYear.value === 'all') return allPhotos.value
-  return allPhotos.value.filter((item) => {
-    const y = getCalendarYear(item.takenAt)
-    return y !== null && String(y) === selectedYear.value
+watch(visibleCategories, (cats) => {
+  if (selectedCategory.value !== 'all' && !cats.some((c) => c.id === selectedCategory.value)) {
+    selectedCategory.value = 'all'
+  }
+})
+
+const filteredPhotos = computed(() => {
+  if (selectedCategory.value === 'all') return allPhotos.value
+  return allPhotos.value.filter((item) => item.subcategoryId === selectedCategory.value)
+})
+
+const galleryTimelineGroups = computed(() =>
+  groupItemsByMonth(filteredPhotos.value, (item) => item.takenAt, locale.value),
+)
+
+// Show chronological month sections + side TimelineNavigator whenever at least one photo has a date
+const hasDatedPhotos = computed(() => galleryTimelineGroups.value.some((g) => g.year > 0))
+const showTimelineNavigator = computed(() => hasDatedPhotos.value && galleryTimelineGroups.value.length > 1)
+
+// Lightbox follows the exact visible chronological order of the filtered collection
+const lightboxPhotos = computed(() => {
+  if (!hasDatedPhotos.value) return filteredPhotos.value
+  return galleryTimelineGroups.value.flatMap((g) => g.items)
+})
+
+watch(lightboxPhotos, (list) => {
+  if (selectedImage.value && !list.some((item) => item.id === selectedImage.value?.id)) {
+    selectedImage.value = null
+  }
+})
+
+const activeGalleryMonthKey = ref('')
+const { scrollToElement, cancel: cancelSmoothScroll, isScrolling } = useSmoothScroll()
+let programmaticTargetKey: string | null = null
+let scrollSpyRaf = 0
+
+watch(
+  galleryTimelineGroups,
+  (groups) => {
+    cancelSmoothScroll()
+    programmaticTargetKey = null
+    if (groups.length === 0) {
+      activeGalleryMonthKey.value = ''
+      return
+    }
+    if (!groups.some((g) => g.key === activeGalleryMonthKey.value)) {
+      activeGalleryMonthKey.value = groups[0]!.key
+    }
+  },
+  { immediate: true },
+)
+
+const updateActiveGalleryMonthNow = () => {
+  if (!showTimelineNavigator.value || isScrolling.value || programmaticTargetKey !== null) return
+  const sections = galleryTimelineGroups.value
+    .map((group) => {
+      const el = document.getElementById(`gallery-month-${group.key}`)
+      if (!el) return null
+      const rect = el.getBoundingClientRect()
+      return { key: group.key, top: rect.top, bottom: rect.bottom }
+    })
+    .filter((s): s is { key: string; top: number; bottom: number } => s !== null)
+
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+  const resolved = resolveActiveTimelineGroupKey(sections, {
+    anchorY: 200,
+    atBottom,
+    viewportHeight: window.innerHeight,
   })
+  if (resolved) {
+    activeGalleryMonthKey.value = resolved
+  }
+}
+
+const scheduleActiveGalleryMonthUpdate = () => {
+  if (scrollSpyRaf) return
+  scrollSpyRaf = window.requestAnimationFrame(() => {
+    scrollSpyRaf = 0
+    updateActiveGalleryMonthNow()
+  })
+}
+
+const scrollToGalleryMonth = async (groupKey: string) => {
+  activeGalleryMonthKey.value = groupKey
+  programmaticTargetKey = groupKey
+  await nextTick()
+  if (programmaticTargetKey !== groupKey) return
+  scrollToElement(
+    `gallery-month-${groupKey}`,
+    96,
+    () => {
+      programmaticTargetKey = null
+    },
+    () => {
+      programmaticTargetKey = null
+      scheduleActiveGalleryMonthUpdate()
+    },
+  )
+}
+
+const resetFilters = () => {
+  selectedCategory.value = 'all'
+}
+
+onMounted(() => {
+  window.addEventListener('scroll', scheduleActiveGalleryMonthUpdate, { passive: true })
 })
 
-watch(photoYears, (years) => {
-  if (selectedYear.value !== 'all' && !years.includes(Number(selectedYear.value))) {
-    selectedYear.value = 'all'
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', scheduleActiveGalleryMonthUpdate)
+  cancelSmoothScroll()
+  if (scrollSpyRaf) {
+    window.cancelAnimationFrame(scrollSpyRaf)
+    scrollSpyRaf = 0
   }
 })
 </script>
@@ -45,47 +150,109 @@ watch(photoYears, (years) => {
     <!-- Header -->
     <PageHeader :title="t('gallery.title')" :description="t('gallery.desc')" />
 
-    <!-- Year Filter (only shown when >1 distinct year exists in takenAt metadata) -->
-    <div
-      v-if="photoYears.length > 1"
-      class="flex flex-wrap items-center justify-center gap-1.5"
-      role="group"
-      :aria-label="locale === 'en' ? 'Filter photos by year' : 'Filtrera foton efter år'"
-    >
-      <button
-        type="button"
-        class="btn btn-xs rounded-full font-mono cursor-pointer"
-        :class="selectedYear === 'all' ? 'btn-primary font-bold' : 'btn-outline border-primary/30'"
-        :aria-pressed="selectedYear === 'all'"
-        @click="selectedYear = 'all'"
-      >
-        {{ locale === 'en' ? 'All years' : 'Alla år' }}
-      </button>
-      <button
-        v-for="yr in photoYears"
-        :key="yr"
-        type="button"
-        class="btn btn-xs rounded-full font-mono cursor-pointer"
-        :class="selectedYear === String(yr) ? 'btn-primary font-bold' : 'btn-outline border-primary/30'"
-        :aria-pressed="selectedYear === String(yr)"
-        @click="selectedYear = String(yr)"
-      >
-        {{ yr }}
-      </button>
-    </div>
+    <!-- Subcategory Filter Bar (only non-empty categories shown; defaults to All) -->
+    <CategoryFilterBar
+      v-if="visibleCategories.length > 0"
+      v-model="selectedCategory"
+      :categories="visibleCategories"
+      :show-reset="selectedCategory !== 'all'"
+      :group-label="locale === 'en' ? 'Filter photos by category' : 'Filtrera foton efter kategori'"
+      @reset="resetFilters"
+    />
 
     <!-- Loading Skeleton Grid (prevents layout shifts) -->
-    <div v-if="isLoadingGallery && photos.length === 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
+    <div v-if="isLoadingGallery && filteredPhotos.length === 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
       <div v-for="n in 6" :key="n" class="p-3 rounded-2xl bg-base-200/50 border border-primary/15 space-y-3">
         <div class="skeleton gunget-skeleton aspect-4/3 w-full rounded-lg" />
         <div class="skeleton gunget-skeleton h-3.5 w-2/3 mx-auto rounded" />
       </div>
     </div>
 
-    <!-- Gallery Grid -->
+    <!-- Empty Filtered Result -->
+    <div
+      v-else-if="filteredPhotos.length === 0 && !isLoadingGallery"
+      class="p-10 sm:p-14 text-center rounded-3xl bg-base-200/50 border border-dashed border-primary/30 space-y-4 max-w-xl mx-auto"
+    >
+      <span class="text-4xl block">📷</span>
+      <h2 class="font-heading text-xl font-bold text-primary">
+        {{ locale === 'en' ? 'No photos match this filter' : 'Inga foton matchar filtret' }}
+      </h2>
+      <p class="text-xs sm:text-sm text-base-content/70">
+        {{ locale === 'en' ? 'Try selecting another category or view all photos.' : 'Prova att välja en annan kategori eller visa alla foton.' }}
+      </p>
+      <button
+        v-if="selectedCategory !== 'all'"
+        type="button"
+        class="btn btn-primary btn-sm rounded-full font-bold px-5 cursor-pointer"
+        @click="resetFilters"
+      >
+        {{ locale === 'en' ? 'Show all photos' : 'Visa alla foton' }}
+      </button>
+    </div>
+
+    <!-- Chronological 3-Column Gallery Timeline with Side Navigator -->
+    <div
+      v-else-if="hasDatedPhotos"
+      class="space-y-10"
+      :class="showTimelineNavigator ? 'lg:pr-14' : ''"
+    >
+      <TimelineNavigator
+        v-if="showTimelineNavigator"
+        :groups="galleryTimelineGroups"
+        :active-key="activeGalleryMonthKey"
+        :aria-label="locale === 'en' ? 'Gallery timeline navigation' : 'Tidslinjenavigering för galleriet'"
+        @jump="scrollToGalleryMonth"
+      />
+
+      <section
+        v-for="group in galleryTimelineGroups"
+        :id="`gallery-month-${group.key}`"
+        :key="group.key"
+        class="scroll-mt-24 space-y-5"
+      >
+        <div class="flex items-center gap-3">
+          <h2 class="font-heading text-xl sm:text-2xl font-bold text-primary whitespace-nowrap">
+            {{ group.monthLabel }}
+          </h2>
+          <div class="h-px flex-1 bg-primary/20" />
+          <span class="text-xs font-mono text-base-content/55">
+            {{ group.items.length }}
+          </span>
+        </div>
+
+        <!-- 3-column grid: leaves natural empty space on rows with 1 or 2 photos -->
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <Hover3DCard
+            v-for="item in group.items"
+            :key="item.id"
+            as="button"
+            :material="item.frameStyle === 'pinned' ? 'pinned' : 'glossy'"
+            :light-surface="item.frameStyle === 'polaroid'"
+            :aria-label="locale === 'en' ? (item.captionEn || item.altTextEn || item.altTextSv) : (item.captionSv || item.altTextSv)"
+            class="cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+            inner-class="p-3"
+            @click="selectedImage = item"
+          >
+            <FramedPhoto
+              :media-url="item.mediaUrl"
+              :alt-text-sv="item.altTextSv"
+              :alt-text-en="item.altTextEn"
+              :caption-sv="item.captionSv"
+              :caption-en="item.captionEn"
+              :frame-style="item.frameStyle || undefined"
+              :rotation="item.rotation ?? undefined"
+              :pin-color="'random'"
+              :clickable="true"
+            />
+          </Hover3DCard>
+        </div>
+      </section>
+    </div>
+
+    <!-- Flat 3-Column Gallery Grid (when no photos have takenAt dates yet) -->
     <div v-else class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
       <Hover3DCard
-        v-for="item in photos"
+        v-for="item in filteredPhotos"
         :key="item.id"
         as="button"
         :material="item.frameStyle === 'pinned' ? 'pinned' : 'glossy'"
@@ -124,6 +291,6 @@ watch(photoYears, (years) => {
       </NuxtLink>
     </div>
 
-    <PhotoLightboxModal v-model="selectedImage" :photos="photos" />
+    <PhotoLightboxModal v-model="selectedImage" :photos="lightboxPhotos" />
   </div>
 </template>

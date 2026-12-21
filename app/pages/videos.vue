@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VideoItem } from '~/types'
+import type { VideoCategory, VideoItem } from '~/types'
 
 const { t, locale } = useI18n()
 
@@ -10,9 +10,10 @@ useSeoMeta({
   ogDescription: computed(() => t('videos.desc')),
 })
 
-const { data: videosList, pending: isLoading } = await useFetch<VideoItem[]>('/api/videos', {
-  default: () => [],
-})
+const [{ data: videosList, pending: isLoading }, { data: videoCategories }] = await Promise.all([
+  useFetch<VideoItem[]>('/api/videos', { default: () => [] }),
+  useFetch<VideoCategory[]>('/api/videos/categories', { default: () => [] }),
+])
 
 const { trackEvent } = usePublicAnalytics()
 const selectedVideo = ref<VideoItem | null>(null)
@@ -30,12 +31,46 @@ const getVideoDescription = (video: VideoItem) =>
   locale.value === 'en' && video.descriptionEn ? video.descriptionEn : video.description
 
 const searchQuery = ref('')
+const selectedCategory = ref<string>('all')
 const videoViewMode = ref<'grid' | 'timeline'>('grid')
 
+const visibleCategories = computed(() => {
+  const usedIds = new Set<string>()
+  for (const v of videosList.value || []) {
+    if (v.categoryId) usedIds.add(v.categoryId)
+  }
+  return (videoCategories.value || []).filter((cat) => usedIds.has(cat.id))
+})
+
+const categoryLabelById = computed(() => {
+  const map = new Map<string, string>()
+  for (const cat of videoCategories.value || []) {
+    map.set(cat.id, locale.value === 'en' ? cat.nameEn : cat.nameSv)
+  }
+  return map
+})
+
+watch(visibleCategories, (cats) => {
+  if (selectedCategory.value !== 'all' && !cats.some((c) => c.id === selectedCategory.value)) {
+    selectedCategory.value = 'all'
+  }
+})
+
+const hasActiveFilters = computed(() => selectedCategory.value !== 'all' || searchQuery.value.trim().length > 0)
+
+const resetFilters = () => {
+  selectedCategory.value = 'all'
+  searchQuery.value = ''
+}
+
 const filteredVideos = computed(() => {
+  let list = videosList.value || []
+  if (selectedCategory.value !== 'all') {
+    list = list.filter((v) => v.categoryId === selectedCategory.value)
+  }
   const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return videosList.value || []
-  return (videosList.value || []).filter(
+  if (!query) return list
+  return list.filter(
     (v) =>
       v.title.toLowerCase().includes(query) ||
       (v.description && v.description.toLowerCase().includes(query)) ||
@@ -120,9 +155,13 @@ const scheduleActiveVideoMonthUpdate = () => {
   })
 }
 
-const scrollToVideoMonth = (groupKey: string) => {
+const scrollToVideoMonth = async (groupKey: string) => {
   activeVideoMonthKey.value = groupKey
   programmaticTargetKey = groupKey
+  // Wait for any reactive layout change (e.g. mobile month bar height changing on year switch)
+  // before measuring the destination element's position.
+  await nextTick()
+  if (programmaticTargetKey !== groupKey) return
   scrollToElement(
     `video-month-${groupKey}`,
     96,
@@ -189,6 +228,17 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- Video Category Filter Bar (reuses Phase 1 vintage mechanical join styling) -->
+    <CategoryFilterBar
+      v-if="visibleCategories.length > 0 || hasActiveFilters"
+      v-model="selectedCategory"
+      :categories="visibleCategories"
+      :show-reset="hasActiveFilters"
+      :group-label="locale === 'en' ? 'Filter videos by category' : 'Filtrera videor efter kategori'"
+      align="start"
+      @reset="resetFilters"
+    />
+
     <!-- Loading Skeleton Grid -->
     <div v-if="isLoading && filteredVideos.length === 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
       <div v-for="n in 6" :key="n" class="stage-card rounded-2xl border border-primary/20 overflow-hidden p-0 space-y-4">
@@ -244,11 +294,19 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div class="pt-3 border-t border-primary/15 flex items-center justify-between text-xs">
-            <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
-              📅 {{ formatVideoDate(video.publishedAt, 'short') }}
-            </span>
-            <span class="text-secondary font-bold inline-flex items-center gap-1">
+          <div class="pt-3 border-t border-primary/15 flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">
+              <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
+                📅 {{ formatVideoDate(video.publishedAt, 'short') }}
+              </span>
+              <span
+                v-if="video.categoryId && categoryLabelById.get(video.categoryId)"
+                class="badge badge-outline badge-primary badge-xs font-mono text-[10px]"
+              >
+                {{ categoryLabelById.get(video.categoryId) }}
+              </span>
+            </div>
+            <span class="text-secondary font-bold inline-flex items-center gap-1 shrink-0">
               <span>{{ t('videos.play_video') }}</span>
               <SectionArrow />
             </span>
@@ -320,6 +378,10 @@ onBeforeUnmount(() => {
                   <span v-if="video.publishedAt">
                     📅 {{ formatVideoDate(video.publishedAt, 'short') }}
                   </span>
+                  <template v-if="video.categoryId && categoryLabelById.get(video.categoryId)">
+                    <span v-if="video.publishedAt" class="opacity-50">•</span>
+                    <span class="text-primary">{{ categoryLabelById.get(video.categoryId) }}</span>
+                  </template>
                   <span class="opacity-50">•</span>
                   <span>YouTube</span>
                 </div>
@@ -340,6 +402,31 @@ onBeforeUnmount(() => {
           </article>
         </div>
       </section>
+    </div>
+
+    <!-- Empty Filtered Result -->
+    <div
+      v-else-if="!isLoading && hasActiveFilters && (videosList?.length || 0) > 0"
+      class="p-10 sm:p-14 text-center rounded-3xl bg-base-200/50 border border-dashed border-primary/30 space-y-4 max-w-xl mx-auto"
+    >
+      <span class="text-4xl block">🎬</span>
+      <h3 class="font-heading text-xl font-bold text-primary">
+        {{ locale === 'en' ? 'No videos match your filter' : 'Inga videor matchar ditt filter' }}
+      </h3>
+      <p class="text-xs sm:text-sm text-base-content/70">
+        {{ locale === 'en'
+          ? 'Try clearing your search or selecting another category.'
+          : 'Prova att rensa sökningen eller välja en annan kategori.' }}
+      </p>
+      <div class="pt-1">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm rounded-full font-bold px-6 cursor-pointer"
+          @click="resetFilters"
+        >
+          {{ locale === 'en' ? 'Clear filters' : 'Rensa filter' }}
+        </button>
+      </div>
     </div>
 
     <!-- Empty State -->

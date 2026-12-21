@@ -107,10 +107,12 @@ const scrollToMonth = async (groupKey: string) => {
   const targetIdx = firstPostId ? allPosts.value.findIndex((p) => p.id === firstPostId) : -1
   if (targetIdx >= 0 && targetIdx >= visibleLimit.value) {
     visibleLimit.value = Math.min(allPosts.value.length, targetIdx + PAGE_SIZE)
-    await nextTick()
   }
   activeMonthKey.value = groupKey
   programmaticTargetKey = groupKey
+  // Wait for newly revealed posts and any mobile month-bar height change before measuring target position.
+  await nextTick()
+  if (programmaticTargetKey !== groupKey) return
   scrollToElement(
     `month-${groupKey}`,
     96,

@@ -147,8 +147,14 @@ const songForm = reactive({
   lyrics: '',
   lyricsEn: '',
   chords: '',
+  releasedAt: '',
   postToSocials: false,
 })
+
+const stockholmToday = useStockholmToday()
+const formReleaseStatus = computed(() =>
+  getNewReleaseStatus({ releasedAt: songForm.releasedAt || null }, stockholmToday.value),
+)
 
 const clearPendingCoverDraft = () => {
   if (pendingCoverDraft.value) {
@@ -213,6 +219,7 @@ const openAddSong = () => {
   songForm.lyrics = ''
   songForm.lyricsEn = ''
   songForm.chords = ''
+  songForm.releasedAt = ''
   songForm.postToSocials = false
   selectedSongTags.value = availableSongTags.value.map((t) => t.tag)
   markSongClean()
@@ -249,6 +256,7 @@ const openEditSong = (s: Song) => {
   songForm.lyrics = s.lyrics || ''
   songForm.lyricsEn = s.lyricsEn || ''
   songForm.chords = s.chords || ''
+  songForm.releasedAt = s.releasedAt || ''
   songForm.postToSocials = false
   selectedSongTags.value = availableSongTags.value.map((t) => t.tag)
   markSongClean()
@@ -283,6 +291,7 @@ const reloadConflictedSong = async () => {
     songForm.lyrics = latest.lyrics || ''
     songForm.lyricsEn = latest.lyricsEn || ''
     songForm.chords = latest.chords || ''
+    songForm.releasedAt = latest.releasedAt || ''
     markSongClean()
     showToast('✓ Senaste versionen av låten har laddats in.')
   }
@@ -371,6 +380,7 @@ const saveSong = async () => {
         lyrics: songForm.lyrics,
         lyricsEn: songForm.lyricsEn,
         chords: songForm.chords,
+        releasedAt: songForm.releasedAt || null,
         postToSocials: songForm.postToSocials,
         hashtags: selectedSongTags.value,
       },
@@ -782,6 +792,52 @@ const sortedSongs = computed(() => {
           <div>
             <label class="block text-xs font-bold text-secondary mb-1">🎼 Musikförfattare</label>
             <input v-model="songForm.musicBy" type="text" placeholder="T.ex. Marcus Sjöberg" class="input input-bordered w-full bg-base-200 input-sm" >
+          </div>
+
+          <!-- Optional Release Date (New Release Amber Aura, 30 calendar days in Europe/Stockholm) -->
+          <div class="sm:col-span-2 p-3 sm:p-4 bg-base-200/60 rounded-xl border border-primary/20 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="song-released-at" class="text-xs font-bold text-secondary">
+                ✨ Släppdatum (valfritt — för Nytt släpp-aura)
+              </label>
+              <span
+                v-if="formReleaseStatus.state === 'new'"
+                class="badge badge-primary badge-xs font-mono font-bold"
+              >
+                ★ Aktivt nytt släpp ({{ formReleaseStatus.daysRemaining }} d kvar)
+              </span>
+              <span
+                v-else-if="formReleaseStatus.state === 'scheduled'"
+                class="badge badge-ghost badge-xs font-mono"
+              >
+                ⏳ Framtida datum — aktiveras på släppdagen
+              </span>
+              <span
+                v-else-if="formReleaseStatus.state === 'expired'"
+                class="badge badge-ghost badge-xs font-mono"
+              >
+                Utgången 30-dagarsperiod
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                id="song-released-at"
+                v-model="songForm.releasedAt"
+                type="date"
+                class="input input-bordered input-sm bg-base-100 font-mono text-xs w-48"
+              >
+              <button
+                v-if="songForm.releasedAt"
+                type="button"
+                class="btn btn-ghost btn-xs text-base-content/75 font-mono cursor-pointer"
+                @click="songForm.releasedAt = ''"
+              >
+                ✕ Rensa datum
+              </button>
+            </div>
+            <p class="text-[11px] text-base-content/65">
+              Låten får automatiskt ett varmt bärnstenssken och en diskret <strong>★ NY</strong>-stämpel i 30 kalenderdagar från släppdatumet (svensk tid). Lämna tomt för äldre låtar.
+            </p>
           </div>
 
           <!-- Audio File Uploader & Direct Audio URL -->

@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
       id: body.id ? String(body.id) : undefined,
       uploadOperationId: typeof body.uploadOperationId === 'string' ? body.uploadOperationId : undefined,
       category: body.category || 'photo',
+      ...(body.subcategoryId !== undefined ? { subcategoryId: body.subcategoryId ? String(body.subcategoryId) : null } : {}),
+      ...(body.takenAt !== undefined ? { takenAt: body.takenAt } : {}),
       mediaUrl: body.mediaUrl,
       frameStyle: body.frameStyle || 'random',
       rotation: parseInt(body.rotation || 0, 10) || 0,

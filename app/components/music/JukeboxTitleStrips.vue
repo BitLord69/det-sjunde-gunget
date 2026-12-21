@@ -5,6 +5,7 @@ export interface JukeboxTitleStripItem {
   isOriginal: boolean
   originalArtist?: string | null
   lyrics?: string | null
+  releasedAt?: string | null
   code: string
   side: string
 }
@@ -23,6 +24,9 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
+const stockholmToday = useStockholmToday()
+
+const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockholmToday.value)
 </script>
 
 <template>
@@ -79,7 +83,9 @@ const localePath = useLocalePath()
         :class="
           activeSongId === song.id
             ? 'vintage-strip-active ring-2 ring-primary/80 shadow-2xl scale-[1.01]'
-            : 'vintage-strip-inactive hover:brightness-105'
+            : isNewSong(song)
+              ? 'vintage-strip-inactive vintage-strip-new gunget-amber-aura-new hover:brightness-105'
+              : 'vintage-strip-inactive hover:brightness-105'
         "
         @click="emit('select', song.id)"
       >
@@ -95,7 +101,16 @@ const localePath = useLocalePath()
             <span>DET 7<span class="lowercase">:e</span> GUNGET</span>
             <span class="opacity-70">★</span>
           </span>
-          <span class="opacity-90 font-mono tracking-wider">{{ song.isOriginal ? (locale === 'en' ? 'ORIGINAL' : 'EGEN LÅT') : (locale === 'en' ? 'SONG WE LOVE' : 'LÅT VI ÄLSKAR') }} • 45 RPM</span>
+          <span class="opacity-90 font-mono tracking-wider inline-flex items-center gap-1.5">
+            <span>{{ song.isOriginal ? (locale === 'en' ? 'ORIGINAL' : 'EGEN LÅT') : (locale === 'en' ? 'SONG WE LOVE' : 'LÅT VI ÄLSKAR') }} • 45 RPM</span>
+            <span
+              v-if="isNewSong(song)"
+              data-testid="strip-new-release-badge"
+              class="rounded-xs bg-[#f5e1b5] text-[#4a150c] px-1 py-0 text-[8px] font-black leading-tight tracking-wider"
+            >
+              ★ {{ locale === 'en' ? 'NEW' : 'NY' }}
+            </span>
+          </span>
         </div>
 
         <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
@@ -159,6 +174,10 @@ const localePath = useLocalePath()
 
 .vintage-strip-inactive {
   border-color: #8c6a40;
+}
+
+.vintage-strip-new {
+  border-color: #c8793f;
 }
 
 .vintage-strip-active {

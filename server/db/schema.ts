@@ -175,32 +175,56 @@ export const songs = sqliteTable('songs', {
   lyrics: text('lyrics'),
   lyricsEn: text('lyrics_en'),
   chords: text('chords'),
+  releasedAt: text('released_at'),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps,
 })
 
-export const galleryItems = sqliteTable('gallery_items', {
-  id: text('id').primaryKey(),
-  category: text('category', {
-    enum: ['photo', 'video', 'fan_central'],
-  }).notNull(),
-  mediaUrl: text('media_url').notNull(),
-  frameStyle: text('frame_style', {
-    enum: ['polaroid', 'black', 'taped', 'grunge', 'wood', 'pinned', 'random'],
-  }).default('random'),
-  rotation: integer('rotation').default(0),
-  captionSv: text('caption_sv'),
-  captionEn: text('caption_en'),
-  altTextSv: text('alt_text_sv').notNull(),
-  altTextEn: text('alt_text_en'),
-  takenAt: integer('taken_at', { mode: 'timestamp_ms' }),
-  isEpk: integer('is_epk', { mode: 'boolean' }).notNull().default(false),
-  epkTitleSv: text('epk_title_sv'),
-  epkTitleEn: text('epk_title_en'),
-  epkResolution: text('epk_resolution'),
-  showOnBandPage: integer('show_on_band_page', { mode: 'boolean' }).notNull().default(false),
-  ...timestamps,
-})
+export const galleryCategories = sqliteTable(
+  'gallery_categories',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    nameSv: text('name_sv').notNull(),
+    nameEn: text('name_en').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('gallery_categories_slug_unique').on(table.slug),
+    index('gallery_categories_sort_order_idx').on(table.sortOrder),
+  ],
+)
+
+export const galleryItems = sqliteTable(
+  'gallery_items',
+  {
+    id: text('id').primaryKey(),
+    category: text('category', {
+      enum: ['photo', 'video', 'fan_central'],
+    }).notNull(),
+    subcategoryId: text('subcategory_id').references(() => galleryCategories.id, { onDelete: 'set null' }),
+    mediaUrl: text('media_url').notNull(),
+    frameStyle: text('frame_style', {
+      enum: ['polaroid', 'black', 'taped', 'grunge', 'wood', 'pinned', 'random'],
+    }).default('random'),
+    rotation: integer('rotation').default(0),
+    captionSv: text('caption_sv'),
+    captionEn: text('caption_en'),
+    altTextSv: text('alt_text_sv').notNull(),
+    altTextEn: text('alt_text_en'),
+    takenAt: integer('taken_at', { mode: 'timestamp_ms' }),
+    isEpk: integer('is_epk', { mode: 'boolean' }).notNull().default(false),
+    epkTitleSv: text('epk_title_sv'),
+    epkTitleEn: text('epk_title_en'),
+    epkResolution: text('epk_resolution'),
+    showOnBandPage: integer('show_on_band_page', { mode: 'boolean' }).notNull().default(false),
+    ...timestamps,
+  },
+  (table) => [
+    index('gallery_items_subcategory_id_idx').on(table.subcategoryId),
+  ],
+)
 
 export const newsPosts = sqliteTable('news_posts', {
   id: text('id').primaryKey(),
@@ -387,19 +411,42 @@ export const epkDocuments = sqliteTable('epk_documents', {
   ...timestamps,
 })
 
-export const videos = sqliteTable('videos', {
-  id: text('id').primaryKey(),
-  youtubeId: text('youtube_id').notNull().unique(),
-  title: text('title').notNull(),
-  description: text('description'),
-  descriptionEn: text('description_en'),
-  url: text('url').notNull(),
-  thumbnailUrl: text('thumbnail_url'),
-  publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
-  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
-  sortOrder: integer('sort_order').notNull().default(0),
-  ...timestamps,
-})
+export const videoCategories = sqliteTable(
+  'video_categories',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull(),
+    nameSv: text('name_sv').notNull(),
+    nameEn: text('name_en').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('video_categories_slug_unique').on(table.slug),
+    index('video_categories_sort_order_idx').on(table.sortOrder),
+  ],
+)
+
+export const videos = sqliteTable(
+  'videos',
+  {
+    id: text('id').primaryKey(),
+    youtubeId: text('youtube_id').notNull().unique(),
+    categoryId: text('category_id').references(() => videoCategories.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    descriptionEn: text('description_en'),
+    url: text('url').notNull(),
+    thumbnailUrl: text('thumbnail_url'),
+    publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    ...timestamps,
+  },
+  (table) => [
+    index('videos_category_id_idx').on(table.categoryId),
+  ],
+)
 
 export const analyticsEvents = sqliteTable(
   'analytics_events',
@@ -554,6 +601,28 @@ export const voiceMemosRelations = relations(voiceMemos, ({ one }) => ({
 export const songsRelations = relations(songs, ({ many }) => ({
   gigSetlistItems: many(gigSetlistItems),
   voiceMemos: many(voiceMemos),
+}))
+
+export const galleryCategoriesRelations = relations(galleryCategories, ({ many }) => ({
+  items: many(galleryItems),
+}))
+
+export const galleryItemsRelations = relations(galleryItems, ({ one }) => ({
+  subcategory: one(galleryCategories, {
+    fields: [galleryItems.subcategoryId],
+    references: [galleryCategories.id],
+  }),
+}))
+
+export const videoCategoriesRelations = relations(videoCategories, ({ many }) => ({
+  videos: many(videos),
+}))
+
+export const videosRelations = relations(videos, ({ one }) => ({
+  category: one(videoCategories, {
+    fields: [videos.categoryId],
+    references: [videoCategories.id],
+  }),
 }))
 
 export const mediaAssetsRelations = relations(mediaAssets, ({ many }) => ({

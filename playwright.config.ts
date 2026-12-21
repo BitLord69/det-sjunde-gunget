@@ -121,6 +121,7 @@ export default defineConfig({
             E2E_LOCAL_STORAGE: '1',
             E2E_MEDIA_ROOT,
             E2E_MOCK_AI: '1',
+            E2E_MOCK_YOUTUBE_API: process.env.E2E_MOCK_YOUTUBE_API || '1',
           },
           reuseExistingServer: !process.env.CI && process.env.PLAYWRIGHT_REUSE_SERVER === '1',
           timeout: 120_000,

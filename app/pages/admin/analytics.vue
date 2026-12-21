@@ -830,5 +830,8 @@ const publishStatsToDiscord = async () => {
       </div>
     </div>
     </template>
+
+    <!-- Dedicated YouTube Statistics & Channel Overview Section -->
+    <AdminYouTubeAnalyticsSection @notify="showCopyToast" />
   </div>
 </template>

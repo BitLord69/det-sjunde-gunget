@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VideoCategory, VideoItem } from '~/types'
+import { hasAnyYouTubeStats, sortVideos, type VideoSortOption } from '~/utils/youtubeStats'
 
 const { t, locale } = useI18n()
 
@@ -17,14 +18,33 @@ const [{ data: videosList, pending: isLoading }, { data: videoCategories }] = aw
 
 const { trackEvent } = usePublicAnalytics()
 const selectedVideo = ref<VideoItem | null>(null)
+const modalCloseBtn = ref<HTMLButtonElement | null>(null)
+let lastFocusedElement: HTMLElement | null = null
 
 const playVideo = (video: VideoItem) => {
+  if (import.meta.client && document.activeElement instanceof HTMLElement) {
+    lastFocusedElement = document.activeElement
+  }
   selectedVideo.value = video
   trackEvent('video_play', video.title, video.id)
+  nextTick(() => {
+    modalCloseBtn.value?.focus()
+  })
 }
 
 const closePlayer = () => {
   selectedVideo.value = null
+  nextTick(() => {
+    lastFocusedElement?.focus()
+    lastFocusedElement = null
+  })
+}
+
+const handleModalKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && selectedVideo.value) {
+    e.preventDefault()
+    closePlayer()
+  }
 }
 
 const getVideoDescription = (video: VideoItem) =>
@@ -33,6 +53,7 @@ const getVideoDescription = (video: VideoItem) =>
 const searchQuery = ref('')
 const selectedCategory = ref<string>('all')
 const videoViewMode = ref<'grid' | 'timeline'>('grid')
+const gridSortOption = ref<VideoSortOption>('default')
 
 const visibleCategories = computed(() => {
   const usedIds = new Set<string>()
@@ -77,6 +98,12 @@ const filteredVideos = computed(() => {
       (v.descriptionEn && v.descriptionEn.toLowerCase().includes(query)),
   )
 })
+
+const sortedGridVideos = computed(() => sortVideos(filteredVideos.value, gridSortOption.value))
+
+const anyVisibleVideoHasStats = computed(() =>
+  filteredVideos.value.some((v) => hasAnyYouTubeStats(v)),
+)
 
 const videoTimelineGroups = computed(() =>
   groupItemsByMonth(filteredVideos.value, (v) => v.publishedAt, locale.value),
@@ -177,10 +204,12 @@ const scrollToVideoMonth = async (groupKey: string) => {
 
 onMounted(() => {
   window.addEventListener('scroll', scheduleActiveVideoMonthUpdate, { passive: true })
+  window.addEventListener('keydown', handleModalKeydown)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', scheduleActiveVideoMonthUpdate)
+  window.removeEventListener('keydown', handleModalKeydown)
   if (scrollSpyRaf) {
     window.cancelAnimationFrame(scrollSpyRaf)
     scrollSpyRaf = 0
@@ -193,27 +222,47 @@ onBeforeUnmount(() => {
     <!-- Header -->
     <PageHeader :title="t('videos.title')" :description="t('videos.desc')" />
 
-    <!-- Controls Bar: Grid / Timeline Mechanical Join + Search -->
+    <!-- Controls Bar: Grid / Timeline Mechanical Join + Sort (Grid only) + Search -->
     <div v-if="videosList && videosList.length > 0" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-      <div class="join gunget-join self-start text-xs font-bold" role="group" :aria-label="locale === 'en' ? 'Video layout' : 'Videovisning'">
-        <button
-          type="button"
-          class="join-item gunget-join-btn px-3.5 py-1.5"
-          :class="videoViewMode === 'grid' ? 'gunget-join-active' : ''"
-          :aria-pressed="videoViewMode === 'grid'"
-          @click="videoViewMode = 'grid'"
-        >
-          ▦ {{ locale === 'en' ? 'Grid' : 'Rutnät' }}
-        </button>
-        <button
-          type="button"
-          class="join-item gunget-join-btn px-3.5 py-1.5"
-          :class="videoViewMode === 'timeline' ? 'gunget-join-active' : ''"
-          :aria-pressed="videoViewMode === 'timeline'"
-          @click="videoViewMode = 'timeline'"
-        >
-          📜 {{ locale === 'en' ? 'Timeline' : 'Tidslinje' }}
-        </button>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="join gunget-join self-start text-xs font-bold" role="group" :aria-label="locale === 'en' ? 'Video layout' : 'Videovisning'">
+          <button
+            type="button"
+            class="join-item gunget-join-btn px-3.5 py-1.5"
+            :class="videoViewMode === 'grid' ? 'gunget-join-active' : ''"
+            :aria-pressed="videoViewMode === 'grid'"
+            @click="videoViewMode = 'grid'"
+          >
+            ▦ {{ locale === 'en' ? 'Grid' : 'Rutnät' }}
+          </button>
+          <button
+            type="button"
+            class="join-item gunget-join-btn px-3.5 py-1.5"
+            :class="videoViewMode === 'timeline' ? 'gunget-join-active' : ''"
+            :aria-pressed="videoViewMode === 'timeline'"
+            @click="videoViewMode = 'timeline'"
+          >
+            📜 {{ locale === 'en' ? 'Timeline' : 'Tidslinje' }}
+          </button>
+        </div>
+
+        <!-- Compact Grid Sort Control (hidden in Timeline view to preserve chronological order) -->
+        <div v-if="videoViewMode === 'grid' && videosList.length > 1" class="inline-flex items-center gap-1.5">
+          <label for="video-grid-sort" class="text-[11px] font-mono font-bold text-base-content/70 whitespace-nowrap">
+            {{ t('videos.sort_label') }}:
+          </label>
+          <select
+            id="video-grid-sort"
+            v-model="gridSortOption"
+            class="select select-bordered select-xs bg-base-200/90 border-primary/30 text-xs font-mono font-semibold rounded-lg min-h-8 h-8 pr-7 focus-visible:outline-primary"
+            data-testid="video-sort-select"
+          >
+            <option value="default">{{ t('videos.sort_default') }}</option>
+            <option value="most_viewed">{{ t('videos.sort_most_viewed') }}</option>
+            <option value="newest">{{ t('videos.sort_newest') }}</option>
+            <option value="oldest">{{ t('videos.sort_oldest') }}</option>
+          </select>
+        </div>
       </div>
 
       <div v-if="videosList.length > 3" class="relative w-full sm:w-72">
@@ -252,67 +301,92 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- VIEW A: Videos Grid (unclipped Hover 3D thumbnail) -->
-    <div v-else-if="filteredVideos.length > 0 && videoViewMode === 'grid'" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-      <div
-        v-for="video in filteredVideos"
-        :key="video.id"
-        class="stage-card rounded-2xl border border-primary/25 flex flex-col bg-base-100/95 hover:border-primary/60 transition-all shadow-lg hover:shadow-2xl group cursor-pointer"
-        @click="playVideo(video)"
-      >
-        <!-- Video Thumbnail Container with Unclipped Warm Champagne Hover 3D -->
-        <Hover3DCard
-          material="glossy"
-          inner-class="relative aspect-video bg-black/80 overflow-hidden rounded-t-2xl"
+    <div v-else-if="sortedGridVideos.length > 0 && videoViewMode === 'grid'" class="space-y-4">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div
+          v-for="video in sortedGridVideos"
+          :key="video.id"
+          role="button"
+          tabindex="0"
+          class="stage-card rounded-2xl border border-primary/25 flex flex-col bg-base-100/95 hover:border-primary/60 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-all shadow-lg hover:shadow-2xl group cursor-pointer"
+          data-testid="video-grid-card"
+          :data-video-id="video.id"
+          @click="playVideo(video)"
+          @keydown.enter.prevent="playVideo(video)"
+          @keydown.space.prevent="playVideo(video)"
         >
-          <img
-            :src="video.thumbnailUrl || `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`"
-            :alt="video.title"
-            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
+          <!-- Video Thumbnail Container with Unclipped Warm Champagne Hover 3D -->
+          <Hover3DCard
+            material="glossy"
+            inner-class="relative aspect-video bg-black/80 overflow-hidden rounded-t-2xl"
           >
-          <!-- Play Overlay Button -->
-          <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-all pointer-events-none">
-            <div class="w-14 h-14 rounded-full bg-red-600/90 group-hover:bg-red-600 text-white flex items-center justify-center shadow-2xl transform group-hover:scale-115 transition-transform">
-              <span class="text-2xl ml-1">▶</span>
+            <img
+              :src="video.thumbnailUrl || `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`"
+              :alt="video.title"
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              loading="lazy"
+            >
+            <!-- Play Overlay Button -->
+            <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-all pointer-events-none">
+              <div class="w-14 h-14 rounded-full bg-red-600/90 group-hover:bg-red-600 text-white flex items-center justify-center shadow-2xl transform group-hover:scale-115 transition-transform">
+                <span class="text-2xl ml-1">▶</span>
+              </div>
             </div>
-          </div>
 
-          <!-- Video Duration / YouTube Label -->
-          <div class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm font-mono text-[11px] text-white/95 font-semibold pointer-events-none">
-            YouTube
-          </div>
-        </Hover3DCard>
-
-        <!-- Video Details -->
-        <div class="p-5 flex flex-col grow justify-between space-y-3">
-          <div>
-            <h3 class="font-heading text-lg font-bold text-primary group-hover:text-secondary transition-colors line-clamp-2 leading-snug">
-              {{ video.title }}
-            </h3>
-            <p v-if="getVideoDescription(video)" class="text-xs text-base-content/75 line-clamp-3 mt-2 leading-relaxed">
-              {{ getVideoDescription(video) }}
-            </p>
-          </div>
-
-          <div class="pt-3 border-t border-primary/15 flex items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2 flex-wrap min-w-0">
-              <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
-                📅 {{ formatVideoDate(video.publishedAt, 'short') }}
-              </span>
-              <span
-                v-if="video.categoryId && categoryLabelById.get(video.categoryId)"
-                class="badge badge-outline badge-primary badge-xs font-mono text-[10px]"
-              >
-                {{ categoryLabelById.get(video.categoryId) }}
-              </span>
+            <!-- Video Duration / YouTube Label -->
+            <div class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm font-mono text-[11px] text-white/95 font-semibold pointer-events-none">
+              YouTube
             </div>
-            <span class="text-secondary font-bold inline-flex items-center gap-1 shrink-0">
-              <span>{{ t('videos.play_video') }}</span>
-              <SectionArrow />
-            </span>
+          </Hover3DCard>
+
+          <!-- Video Details -->
+          <div class="p-5 flex flex-col grow justify-between space-y-3">
+            <div>
+              <h3 class="font-heading text-lg font-bold text-primary group-hover:text-secondary transition-colors line-clamp-2 leading-snug">
+                {{ video.title }}
+              </h3>
+              <p v-if="getVideoDescription(video)" class="text-xs text-base-content/75 line-clamp-3 mt-2 leading-relaxed">
+                {{ getVideoDescription(video) }}
+              </p>
+            </div>
+
+            <div class="space-y-2.5">
+              <VideoStatsRow
+                :view-count="video.youtubeViewCount"
+                :like-count="video.youtubeLikeCount"
+                :comment-count="video.youtubeCommentCount"
+                @click.stop
+              />
+
+              <div class="pt-3 border-t border-primary/15 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <span v-if="video.publishedAt" class="text-base-content/60 font-mono text-[11px]">
+                    📅 {{ formatVideoDate(video.publishedAt, 'short') }}
+                  </span>
+                  <span
+                    v-if="video.categoryId && categoryLabelById.get(video.categoryId)"
+                    class="badge badge-outline badge-primary badge-xs font-mono text-[10px]"
+                  >
+                    {{ categoryLabelById.get(video.categoryId) }}
+                  </span>
+                </div>
+                <span class="text-secondary font-bold inline-flex items-center gap-1 shrink-0">
+                  <span>{{ t('videos.play_video') }}</span>
+                  <SectionArrow />
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+
+      <p
+        v-if="anyVisibleVideoHasStats"
+        class="text-[11px] font-mono text-base-content/55 text-right"
+        data-testid="videos-youtube-attribution"
+      >
+        {{ t('videos.stats_source') }}
+      </p>
     </div>
 
     <!-- VIEW B: News-style Navigable Chronological Timeline -->
@@ -348,9 +422,15 @@ onBeforeUnmount(() => {
           <article
             v-for="video in group.items"
             :key="video.id"
-            class="stage-card w-full md:w-[62%] lg:w-[58%] relative z-10 rounded-2xl border border-primary/25 hover:border-primary/60 bg-base-100/95 p-4 sm:p-5 shadow-lg group cursor-pointer transition-all"
+            role="button"
+            tabindex="0"
+            class="stage-card w-full md:w-[62%] lg:w-[58%] relative z-10 rounded-2xl border border-primary/25 hover:border-primary/60 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary bg-base-100/95 p-4 sm:p-5 shadow-lg group cursor-pointer transition-all"
             :class="isVideoRightAligned(video.id) ? 'md:ml-auto' : 'md:mr-auto'"
+            data-testid="video-timeline-card"
+            :data-video-id="video.id"
             @click="playVideo(video)"
+            @keydown.enter.prevent="playVideo(video)"
+            @keydown.space.prevent="playVideo(video)"
           >
             <div class="grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-4 items-center">
               <Hover3DCard
@@ -391,6 +471,12 @@ onBeforeUnmount(() => {
                 <p v-if="getVideoDescription(video)" class="text-xs text-base-content/75 line-clamp-3 leading-relaxed">
                   {{ getVideoDescription(video) }}
                 </p>
+                <VideoStatsRow
+                  :view-count="video.youtubeViewCount"
+                  :like-count="video.youtubeLikeCount"
+                  :comment-count="video.youtubeCommentCount"
+                  @click.stop
+                />
                 <div class="pt-1">
                   <span class="text-xs text-secondary font-bold inline-flex items-center gap-1">
                     <span>{{ t('videos.play_video') }}</span>
@@ -402,6 +488,14 @@ onBeforeUnmount(() => {
           </article>
         </div>
       </section>
+
+      <p
+        v-if="anyVisibleVideoHasStats"
+        class="text-[11px] font-mono text-base-content/55 text-right"
+        data-testid="videos-youtube-attribution"
+      >
+        {{ t('videos.stats_source') }}
+      </p>
     </div>
 
     <!-- Empty Filtered Result -->
@@ -489,21 +583,35 @@ onBeforeUnmount(() => {
     <!-- Lightbox Video Player Modal (GDPR & Cookie Consent Protected) -->
     <div
       v-if="selectedVideo"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="selectedVideo.title"
       class="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+      data-testid="video-player-modal"
       @click.self="closePlayer"
     >
       <div class="stage-card rounded-3xl border border-primary/40 shadow-2xl max-w-4xl w-full bg-base-100 overflow-hidden flex flex-col space-y-4 p-4 sm:p-6 my-auto max-h-[92vh] overflow-y-auto">
         <!-- Modal Top Bar -->
-        <div class="flex items-center justify-between border-b border-primary/20 pb-3">
-          <div class="min-w-0 pr-4">
+        <div class="flex items-start justify-between border-b border-primary/20 pb-3 gap-3">
+          <div class="min-w-0 pr-2 space-y-1">
             <h2 class="font-heading text-lg sm:text-xl text-primary font-bold truncate">
               {{ selectedVideo.title }}
             </h2>
-            <span v-if="selectedVideo.publishedAt" class="text-[11px] text-base-content/60 font-mono">
-              {{ formatVideoDate(selectedVideo.publishedAt, 'long') }}
-            </span>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span v-if="selectedVideo.publishedAt" class="text-[11px] text-base-content/60 font-mono">
+                {{ formatVideoDate(selectedVideo.publishedAt, 'long') }}
+              </span>
+              <VideoStatsRow
+                :view-count="selectedVideo.youtubeViewCount"
+                :like-count="selectedVideo.youtubeLikeCount"
+                :comment-count="selectedVideo.youtubeCommentCount"
+                show-attribution
+                size="md"
+              />
+            </div>
           </div>
           <button
+            ref="modalCloseBtn"
             type="button"
             class="btn btn-ghost btn-sm btn-circle text-xl hover:bg-primary/20 shrink-0"
             :aria-label="t('videos.close_video')"

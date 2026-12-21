@@ -1287,6 +1287,19 @@ export async function saveVideoWithMedia(
     }
 
     if (input.id) {
+      const [existingVideo] = await tx
+        .select({ youtubeId: videos.youtubeId })
+        .from(videos)
+        .where(eq(videos.id, input.id))
+        .limit(1)
+
+      if (existingVideo && existingVideo.youtubeId !== input.youtubeId) {
+        payload.youtubeViewCount = null
+        payload.youtubeLikeCount = null
+        payload.youtubeCommentCount = null
+        payload.youtubeStatsSyncedAt = null
+      }
+
       const updatedRows = await tx
         .update(videos)
         .set(payload)

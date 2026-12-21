@@ -1,5 +1,6 @@
 import { sendDiscordAnalyticsReport } from '../../utils/discord'
 import { syncMerchFromSpreadshop } from '../../utils/merchSync'
+import { sanitizeYouTubeError, syncYouTubeStatistics } from '../../utils/youtubeStatsSync'
 import { syncYouTubeVideos } from '../../utils/youtubeSync'
 
 export default defineEventHandler(async (event) => {
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
     console.error('[Daily Cron] Fel vid merch-synk:', merchError)
   }
 
-  // 2. Synka YouTube-kanalen
+  // 2. Synka YouTube-kanalen (XML-feed discovery)
   let youtubeResult: unknown = null
   let youtubeError: string | null = null
   try {
@@ -36,7 +37,17 @@ export default defineEventHandler(async (event) => {
     console.error('[Daily Cron] Fel vid YouTube-synk:', youtubeError)
   }
 
-  // 3. Publicera daglig statistikrapport till Discord (om aktiverat)
+  // 3. Synka YouTube-statistik (videor + kanal via YouTube Data API v3)
+  let youtubeStatsResult: unknown = null
+  let youtubeStatsError: string | null = null
+  try {
+    youtubeStatsResult = await syncYouTubeStatistics({ trigger: 'cron' })
+  } catch (err: unknown) {
+    youtubeStatsError = sanitizeYouTubeError(err, process.env.YOUTUBE_API_KEY)
+    console.error('[Daily Cron] Fel vid YouTube-statistiksynk:', youtubeStatsError)
+  }
+
+  // 4. Publicera daglig statistikrapport till Discord (om aktiverat)
   let discordStatsResult: unknown = null
   let discordStatsError: string | null = null
   try {
@@ -51,6 +62,7 @@ export default defineEventHandler(async (event) => {
     timestamp: new Date().toISOString(),
     merch: merchResult || { error: merchError },
     youtube: youtubeResult || { error: youtubeError },
+    youtubeStats: youtubeStatsResult || { error: youtubeStatsError },
     discordStats: discordStatsResult || { error: discordStatsError },
   }
 })

@@ -238,7 +238,16 @@
     "subscribe_channel": "See more clips on our YouTube channel ↗",
     "play_video": "Play video",
     "close_video": "Close",
-    "channel_sub_badge": "Official YouTube Channel"
+    "channel_sub_badge": "Official YouTube Channel",
+    "stats_views": "Views",
+    "stats_likes": "Likes",
+    "stats_comments": "Comments",
+    "stats_source": "Statistics from YouTube",
+    "sort_label": "Sort",
+    "sort_default": "Default order",
+    "sort_most_viewed": "Most viewed",
+    "sort_newest": "Newest first",
+    "sort_oldest": "Oldest first"
   },
   "fan_central": {
     "section_tag": "The community",

@@ -238,7 +238,16 @@
     "subscribe_channel": "Se fler klipp på vår YouTube-kanal ↗",
     "play_video": "Spela video",
     "close_video": "Stäng",
-    "channel_sub_badge": "Officiell YouTube-kanal"
+    "channel_sub_badge": "Officiell YouTube-kanal",
+    "stats_views": "Visningar",
+    "stats_likes": "Gilla-markeringar",
+    "stats_comments": "Kommentarer",
+    "stats_source": "Statistik från YouTube",
+    "sort_label": "Sortering",
+    "sort_default": "Standardordning",
+    "sort_most_viewed": "Mest visade",
+    "sort_newest": "Nyaste först",
+    "sort_oldest": "Äldsta först"
   },
   "fan_central": {
     "section_tag": "Gemenskapen",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VideoItem, YouTubeOEmbedData } from '~/types'
 import type { AdminCategoryItem } from '~/components/admin/CategoryManagerPanel.vue'
+import { formatYouTubeCount, hasAnyYouTubeStats } from '~/utils/youtubeStats'
 
 definePageMeta({
   layout: 'admin',
@@ -11,6 +12,8 @@ useSeoMeta({
   title: 'Videohantering & YouTube | Det 7:e Gunget Admin',
 })
 
+const route = useRoute()
+const router = useRouter()
 const { showToast } = useAdminToast()
 const { translateField, isFieldTranslating } = useTranslation()
 
@@ -174,6 +177,33 @@ const openEditModal = (video: VideoItem) => {
 const closeModal = () => {
   isModalOpen.value = false
   editingVideo.value = null
+  if (route.query.edit) {
+    const nextQuery = { ...route.query }
+    delete nextQuery.edit
+    router.replace({ query: nextQuery })
+  }
+}
+
+watch(
+  [() => route.query.edit, videosList],
+  ([editId, list]) => {
+    if (typeof editId !== 'string' || !editId || !list?.length) return
+    if (isModalOpen.value && editingVideo.value?.id === editId) return
+    const target = list.find((v) => v.id === editId)
+    if (target) {
+      openEditModal(target)
+    }
+  },
+  { immediate: true },
+)
+
+const formatAdminStat = (val: number | null | undefined) => formatYouTubeCount(val, 'sv') ?? '–'
+
+const formatAdminSyncedAt = (ts: string | number | Date | null | undefined) => {
+  if (!ts) return 'Inte synkad ännu'
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return 'Inte synkad ännu'
+  return d.toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })
 }
 
 // Auto-fetch oEmbed from YouTube when URL is pasted
@@ -493,6 +523,13 @@ const filteredVideos = computed(() => {
               </span>
               <span v-if="video.sortOrder !== 0">• Sortering: {{ video.sortOrder }}</span>
             </div>
+            <div v-if="hasAnyYouTubeStats(video)" class="mt-2 pt-2 border-t border-primary/10">
+              <VideoStatsRow
+                :view-count="video.youtubeViewCount"
+                :like-count="video.youtubeLikeCount"
+                :comment-count="video.youtubeCommentCount"
+              />
+            </div>
           </div>
 
           <!-- Action Buttons Footer -->
@@ -722,6 +759,39 @@ const filteredVideos = computed(() => {
                 <span class="font-bold">{{ form.isActive ? 'Aktiv (visas)' : 'Dold' }}</span>
               </label>
             </div>
+          </div>
+
+          <!-- Read-only Cached YouTube Statistics (when editing an existing video) -->
+          <div
+            v-if="editingVideo"
+            class="p-3.5 rounded-xl bg-base-200/75 border border-primary/20 space-y-2"
+            data-testid="admin-video-readonly-stats"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-primary">
+                YouTube-statistik (skrivskyddad)
+              </span>
+              <span class="text-[10px] font-mono text-base-content/60">
+                Uppdaterad: {{ formatAdminSyncedAt(editingVideo.youtubeStatsSyncedAt) }}
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
+              <div class="p-2 rounded-lg bg-base-100/80 border border-primary/10">
+                <div class="text-[10px] text-base-content/60">Visningar</div>
+                <div class="font-bold text-primary text-sm">{{ formatAdminStat(editingVideo.youtubeViewCount) }}</div>
+              </div>
+              <div class="p-2 rounded-lg bg-base-100/80 border border-primary/10">
+                <div class="text-[10px] text-base-content/60">Gilla</div>
+                <div class="font-bold text-sm">{{ formatAdminStat(editingVideo.youtubeLikeCount) }}</div>
+              </div>
+              <div class="p-2 rounded-lg bg-base-100/80 border border-primary/10">
+                <div class="text-[10px] text-base-content/60">Kommentarer</div>
+                <div class="font-bold text-sm">{{ formatAdminStat(editingVideo.youtubeCommentCount) }}</div>
+              </div>
+            </div>
+            <p class="text-[10px] text-base-content/60">
+              Siffrorna hämtas automatiskt från YouTube och kan inte redigeras manuellt. Om du byter YouTube-länk/ID nollställs sparad statistik tills nästa synk.
+            </p>
           </div>
 
           <!-- Post to Socials Checkbox (only for new videos) -->

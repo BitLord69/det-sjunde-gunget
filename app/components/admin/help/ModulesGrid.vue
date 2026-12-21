@@ -282,7 +282,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>⚡ YouTube-synk:</strong> Automatisk dygnsimport via Vercel Cron samt manuell direktknapp.</span>
+                <span><strong>⚡ YouTube-synk &amp; statistik:</strong> Nya videor importeras automatiskt en gång per dygn (eller via direktknappen). Visningar, gilla-markeringar och kommentarer hämtas också automatiskt en gång per dygn från YouTube och visas skrivskyddat på videokorten och i videoredigeraren. Om du byter YouTube-länk på en video rensas gammal statistik automatiskt tills nästa uppdatering. På den publika sidan <code>/videos</code> kan besökare sortera rutnätet på <em>Standardordning</em>, <em>Mest visade</em>, <em>Nyaste först</em> och <em>Äldsta först</em> (tidslinjen behåller alltid kronologisk ordning).</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
@@ -427,6 +427,10 @@
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
                 <span><strong>📊 Statistikrapport till Discord:</strong> Publicera en visuell dashboard-bild (PNG) med grafer, nyckeltal, topplåtar och trafik direkt till bandets Discord-kanal via knappen <em>Skicka statistikrapport</em> eller automatiskt varje dygn kl. 04:00.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📺 YouTube-statistik &amp; Kanalöversikt:</strong> Längst ner på <code>/admin/analytics</code> finns en egen sektion för officiell YouTube-statistik (prenumeranter, totala kanalvisningar och offentliga videor för hela kanalen, samt sorterbar tabell med visningar, gilla-markeringar och kommentarer för hemsidans registrerade videor). Statistiken uppdateras automatiskt en gång per dygn och kan därför skilja sig tillfälligt från realtidssiffrorna på YouTube. Med knappen <em>Uppdatera YouTube-statistik</em> kan alla administratörer hämta färska siffror manuellt (med en kort paus mellan klick för att skydda dagskvoten). Statusmärket visar om statistiken är <em>Uppdaterad</em>, <em>Delvis uppdaterad</em>, om <em>API-nyckel saknas</em>, om <em>Kvoten är förbrukad</em> eller om hämtningen misslyckades. Ett streck (–) betyder att siffran saknas, är dold på YouTube (t.ex. avstängda kommentarer eller dolda gilla-markeringar) eller att videon är privat/borttagen – det visas aldrig som en falsk nolla.</span>
               </li>
             </ul>
           </div>

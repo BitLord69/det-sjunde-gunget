@@ -441,6 +441,10 @@ export const videos = sqliteTable(
     publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
+    youtubeViewCount: integer('youtube_view_count'),
+    youtubeLikeCount: integer('youtube_like_count'),
+    youtubeCommentCount: integer('youtube_comment_count'),
+    youtubeStatsSyncedAt: integer('youtube_stats_synced_at', { mode: 'timestamp_ms' }),
     ...timestamps,
   },
   (table) => [

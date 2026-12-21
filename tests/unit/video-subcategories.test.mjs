@@ -64,7 +64,10 @@ test('0004_video_subcategories upgrades representative 0003 database preserving 
       await client.execute(stmt)
     }
 
-    const [legacy] = await db.select().from(schema.videos).where(eq(schema.videos.id, 'vid-legacy-1'))
+    const [legacy] = await db
+      .select({ id: schema.videos.id, title: schema.videos.title, categoryId: schema.videos.categoryId })
+      .from(schema.videos)
+      .where(eq(schema.videos.id, 'vid-legacy-1'))
     assert.ok(legacy)
     assert.equal(legacy.title, 'Befintlig video')
     assert.equal(legacy.categoryId, null)
@@ -83,7 +86,7 @@ test('video category CRUD, reordering, assignment, partial update preservation, 
   const db = drizzle(client, { schema })
 
   try {
-    await applyMigrationsUpTo(client, 4)
+    await applyMigrationsUpTo(client, 6)
 
     const live = await saveVideoCategory(db, { nameSv: 'Live', nameEn: 'Live' })
     const musicVid = await saveVideoCategory(db, { nameSv: 'Musikvideor', nameEn: 'Music videos' })

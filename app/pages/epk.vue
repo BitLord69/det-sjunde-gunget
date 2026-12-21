@@ -298,7 +298,7 @@ const exportTechRiderAsTxt = () => {
             <!-- Active bottom indicator line under the text -->
             <span
               v-if="activeTab === 'press'"
-              class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
+              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
             />
             <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">{ }</span>
             <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Press Kit' : 'Presskit' }}</span>
@@ -319,7 +319,7 @@ const exportTechRiderAsTxt = () => {
           >
             <span
               v-if="activeTab === 'rider'"
-              class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
+              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
             />
             <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">⚡</span>
             <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Rider & Stage' : 'Rider & Scen' }}</span>
@@ -340,7 +340,7 @@ const exportTechRiderAsTxt = () => {
           >
             <span
               v-if="activeTab === 'hospitality'"
-              class="absolute bottom-0 left-0 right-0 h-[3px] bg-primary z-20"
+              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
             />
             <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">☕</span>
             <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Hospitality' : 'Loge & Fika' }}</span>
@@ -473,7 +473,7 @@ const exportTechRiderAsTxt = () => {
               material="glossy"
               :aria-label="`${locale === 'en' ? photo.titleEn : photo.title} (${photo.resolution})`"
               class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-              inner-class="relative aspect-[4/3] overflow-hidden rounded-t-2xl bg-black"
+              inner-class="relative aspect-4/3 overflow-hidden rounded-t-2xl bg-black"
             >
               <NuxtImg
                 :src="photo.url"

@@ -36,7 +36,7 @@ defineProps<Props>()
             :src="member.photoUrl || '/media/brand/Logotyp_mini.webp'"
             :provider="resolveNuxtImgProvider(member.photoUrl)"
             :alt="member.name"
-            class="w-full aspect-[4/5] object-cover rounded filter contrast-105"
+            class="w-full aspect-4/5 object-cover rounded filter contrast-105"
             loading="lazy"
           />
           <div class="text-center font-heading text-xs font-bold text-neutral mt-2">

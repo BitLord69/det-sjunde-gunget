@@ -1,7 +1,8 @@
 import { db } from '../../../db/client'
 import { requireAdminAuth } from '../../../utils/auth'
 import { deleteGalleryCategorySafely } from '../../../utils/mediaCategories'
-import { ContentBadRequestError } from '../../../utils/media/contentTransactions'
+import { ContentBadRequestError, ContentConflictError } from '../../../utils/media/contentTransactions'
+import { InvalidConcurrencyTokenError } from '../../../utils/optimisticConcurrency'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -12,15 +13,18 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const result = await deleteGalleryCategorySafely(db, body.id)
+    const result = await deleteGalleryCategorySafely(db, body.id, undefined, body.expectedUpdatedAt)
     return {
       success: true,
       deleted: result.deleted,
       clearedItemCount: result.clearedItemCount,
     }
   } catch (err) {
-    if (err instanceof ContentBadRequestError) {
+    if (err instanceof ContentBadRequestError || err instanceof InvalidConcurrencyTokenError) {
       throw createError({ statusCode: 400, message: err.message })
+    }
+    if (err instanceof ContentConflictError) {
+      throw createError({ statusCode: 409, message: err.message })
     }
     throw err
   }

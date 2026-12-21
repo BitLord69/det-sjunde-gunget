@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, isNull, lte, or } from 'drizzle-orm'
+import { and, eq, isNull, lte, or, sql } from 'drizzle-orm'
 import { db as defaultDb } from '../db/client'
 import { siteSettings, videos } from '../db/schema'
+import type { DrizzleExecutor } from './media/registry'
+import {
+  SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR,
+  SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED,
+  getConfiguredYouTubeChannelIdFromSettings,
+  isValidYouTubeChannelId,
+  normalizeYouTubeChannelSetting,
+} from './youtubeChannelConfig'
 import { resolveChannelId } from './youtubeSync'
 
 export const YOUTUBE_DATA_API_BASE_URL = 'https://www.googleapis.com/youtube/v3'
@@ -81,22 +89,28 @@ export interface SyncYouTubeStatisticsOptions {
   env?: NodeJS.ProcessEnv
   clock?: () => number
   fetchImpl?: YouTubeFetchLike
+  resolveChannelIdImpl?: (input: string) => Promise<string>
+  onBeforePersist?: (stage: 'missing_api_key' | 'videos' | 'channel_resolve' | 'channel' | 'status') => Promise<void> | void
   trigger?: 'cron' | 'manual'
   retryDelayMs?: number
   cooldownMs?: number
+  lockTtlMs?: number
   bypassCooldown?: boolean
 }
 
-const inProcessLocks = new WeakMap<object, boolean>()
+export interface DetailedVideosStatisticsParseResult {
+  statsById: Map<string, ParsedVideoStatistics>
+  invalidVideoIds: Set<string>
+  unexpectedVideoIds: Set<string>
+  unidentifiedInvalidItemCount: number
+  invalidItemCount: number
+}
+
+const inProcessLocks = new WeakMap<object, string>()
 
 export function isValidYouTubeVideoId(id: string | null | undefined): boolean {
   if (!id || typeof id !== 'string') return false
   return /^[a-zA-Z0-9_-]{11}$/.test(id.trim())
-}
-
-export function isValidYouTubeChannelId(id: string | null | undefined): boolean {
-  if (!id || typeof id !== 'string') return false
-  return /^UC[a-zA-Z0-9_-]{22}$/.test(id.trim())
 }
 
 /**
@@ -220,70 +234,189 @@ export function buildChannelStatisticsUrl(channelId: string, apiKey: string): st
   return url.toString()
 }
 
-export function parseVideosStatisticsResponse(payload: unknown): Map<string, ParsedVideoStatistics> {
-  const result = new Map<string, ParsedVideoStatistics>()
-  if (!payload || typeof payload !== 'object') return result
-  const items = (payload as { items?: unknown }).items
-  if (!Array.isArray(items)) return result
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
 
-  for (const rawItem of items) {
-    if (!rawItem || typeof rawItem !== 'object') continue
-    const item = rawItem as { id?: unknown; statistics?: unknown }
-    const videoId = typeof item.id === 'string' ? item.id.trim() : ''
-    if (!isValidYouTubeVideoId(videoId)) continue
-
-    const stats = item.statistics && typeof item.statistics === 'object'
-      ? (item.statistics as Record<string, unknown>)
-      : {}
-
-    result.set(videoId, {
-      videoId,
-      viewCount: parseYouTubeCount(stats.viewCount),
-      likeCount: parseYouTubeCount(stats.likeCount),
-      commentCount: parseYouTubeCount(stats.commentCount),
-    })
+function parseOptionalStrictYouTubeCount(
+  stats: Record<string, unknown>,
+  field: string,
+): { valid: boolean; value: number | null } {
+  if (!(field in stats) || stats[field] === undefined) {
+    return { valid: true, value: null }
   }
-  return result
+  const parsed = parseYouTubeCount(stats[field])
+  if (parsed === null) {
+    return { valid: false, value: null }
+  }
+  return { valid: true, value: parsed }
+}
+
+export function parseVideosStatisticsResponseDetailed(
+  payload: unknown,
+  expectedVideoIds?: ReadonlySet<string>,
+): DetailedVideosStatisticsParseResult {
+  if (!isPlainObject(payload)) {
+    throw new YouTubeApiRequestError('malformed', 200, 'Oväntat svarsformat från YouTube API.')
+  }
+  if ('error' in payload && payload.error !== undefined) {
+    throw new YouTubeApiRequestError('malformed', 200, 'Oväntat felobjekt i svar från YouTube API.')
+  }
+  if ('kind' in payload && payload.kind !== undefined && payload.kind !== 'youtube#videoListResponse') {
+    throw new YouTubeApiRequestError('malformed', 200, 'Oväntad svarstyp från YouTube API.')
+  }
+  if (!('items' in payload) || !Array.isArray(payload.items)) {
+    throw new YouTubeApiRequestError('malformed', 200, 'YouTube API-svaret saknar en giltig items-lista.')
+  }
+
+  const statsById = new Map<string, ParsedVideoStatistics>()
+  const invalidVideoIds = new Set<string>()
+  const unexpectedVideoIds = new Set<string>()
+  let unidentifiedInvalidItemCount = 0
+  let invalidItemCount = 0
+
+  for (const rawItem of payload.items) {
+    if (!isPlainObject(rawItem)) {
+      unidentifiedInvalidItemCount += 1
+      invalidItemCount += 1
+      continue
+    }
+
+    const videoId = typeof rawItem.id === 'string' ? rawItem.id.trim() : ''
+    if (!isValidYouTubeVideoId(videoId)) {
+      unidentifiedInvalidItemCount += 1
+      invalidItemCount += 1
+      continue
+    }
+
+    if (expectedVideoIds && !expectedVideoIds.has(videoId)) {
+      unexpectedVideoIds.add(videoId)
+      invalidItemCount += 1
+      continue
+    }
+
+    if ('kind' in rawItem && rawItem.kind !== undefined && rawItem.kind !== 'youtube#video') {
+      invalidVideoIds.add(videoId)
+      statsById.delete(videoId)
+      invalidItemCount += 1
+      continue
+    }
+
+    if (!isPlainObject(rawItem.statistics)) {
+      invalidVideoIds.add(videoId)
+      statsById.delete(videoId)
+      invalidItemCount += 1
+      continue
+    }
+
+    const stats = rawItem.statistics
+    const views = parseOptionalStrictYouTubeCount(stats, 'viewCount')
+    const likes = parseOptionalStrictYouTubeCount(stats, 'likeCount')
+    const comments = parseOptionalStrictYouTubeCount(stats, 'commentCount')
+
+    if (!views.valid || !likes.valid || !comments.valid) {
+      invalidVideoIds.add(videoId)
+      statsById.delete(videoId)
+      invalidItemCount += 1
+      continue
+    }
+
+    // Semantic validation: an empty statistics object or unrecognized fields only
+    // carries zero recognized YouTube metrics and must not overwrite cached counts.
+    if (views.value === null && likes.value === null && comments.value === null) {
+      invalidVideoIds.add(videoId)
+      statsById.delete(videoId)
+      invalidItemCount += 1
+      continue
+    }
+
+    if (!invalidVideoIds.has(videoId)) {
+      statsById.set(videoId, {
+        videoId,
+        viewCount: views.value,
+        likeCount: likes.value,
+        commentCount: comments.value,
+      })
+    }
+  }
+
+  return {
+    statsById,
+    invalidVideoIds,
+    unexpectedVideoIds,
+    unidentifiedInvalidItemCount,
+    invalidItemCount,
+  }
+}
+
+export function parseVideosStatisticsResponse(
+  payload: unknown,
+  expectedVideoIds?: ReadonlySet<string>,
+): Map<string, ParsedVideoStatistics> {
+  return parseVideosStatisticsResponseDetailed(payload, expectedVideoIds).statsById
 }
 
 export function parseChannelStatisticsResponse(
   payload: unknown,
   expectedChannelId: string,
 ): ParsedChannelStatistics | null {
-  if (!payload || typeof payload !== 'object') return null
-  const items = (payload as { items?: unknown }).items
-  if (!Array.isArray(items) || items.length === 0) return null
-
-  const matched = items.find(
-    (entry): entry is { id?: unknown; statistics?: unknown } =>
-      Boolean(entry && typeof entry === 'object' && (entry as { id?: unknown }).id === expectedChannelId),
-  ) || (items[0] && typeof items[0] === 'object' ? (items[0] as { id?: unknown; statistics?: unknown }) : null)
-
-  if (!matched || typeof matched.id !== 'string' || !isValidYouTubeChannelId(matched.id)) {
+  if (!isPlainObject(payload)) return null
+  if ('error' in payload && payload.error !== undefined) return null
+  if ('kind' in payload && payload.kind !== undefined && payload.kind !== 'youtube#channelListResponse') {
     return null
   }
-  if (matched.id !== expectedChannelId) {
+  if (!('items' in payload) || !Array.isArray(payload.items) || payload.items.length === 0) {
     return null
   }
 
-  const stats = matched.statistics && typeof matched.statistics === 'object'
-    ? (matched.statistics as Record<string, unknown>)
-    : null
-  if (!stats) return null
+  const matched = payload.items.find(
+    (entry): entry is Record<string, unknown> =>
+      isPlainObject(entry) && typeof entry.id === 'string' && entry.id.trim() === expectedChannelId,
+  )
 
+  if (!matched) return null
+  if ('kind' in matched && matched.kind !== undefined && matched.kind !== 'youtube#channel') {
+    return null
+  }
+
+  const matchedId = typeof matched.id === 'string' ? matched.id.trim() : ''
+  if (!isValidYouTubeChannelId(matchedId) || matchedId !== expectedChannelId) {
+    return null
+  }
+
+  if (!isPlainObject(matched.statistics)) return null
+  const stats = matched.statistics
+
+  if ('hiddenSubscriberCount' in stats && stats.hiddenSubscriberCount !== undefined && typeof stats.hiddenSubscriberCount !== 'boolean') {
+    return null
+  }
   const hiddenSubscriberCount = stats.hiddenSubscriberCount === true
-  const subscriberCount = hiddenSubscriberCount ? null : parseYouTubeCount(stats.subscriberCount)
+
+  const views = parseOptionalStrictYouTubeCount(stats, 'viewCount')
+  const videosCount = parseOptionalStrictYouTubeCount(stats, 'videoCount')
+  const subscribers = hiddenSubscriberCount
+    ? { valid: true, value: null }
+    : parseOptionalStrictYouTubeCount(stats, 'subscriberCount')
+
+  if (!views.valid || !videosCount.valid || !subscribers.valid) {
+    return null
+  }
+
+  // Semantic validation: reject empty or unrecognized-fields-only channel statistics
+  if (views.value === null && videosCount.value === null && subscribers.value === null) {
+    return null
+  }
 
   return {
-    channelId: matched.id,
-    subscriberCount,
+    channelId: matchedId,
+    subscriberCount: subscribers.value,
     hiddenSubscriberCount,
-    viewCount: parseYouTubeCount(stats.viewCount),
-    videoCount: parseYouTubeCount(stats.videoCount),
+    viewCount: views.value,
+    videoCount: videosCount.value,
   }
 }
 
-class YouTubeApiRequestError extends Error {
+export class YouTubeApiRequestError extends Error {
   readonly kind: 'quota_exceeded' | 'invalid_api_key' | 'rate_limited' | 'transient' | 'malformed' | 'failed'
   readonly statusCode: number
 
@@ -522,8 +655,8 @@ function createE2EMockFetch(mode: string): YouTubeFetchLike {
   }
 }
 
-async function upsertSetting(dbInstance: typeof defaultDb, key: string, value: string, nowDate: Date): Promise<void> {
-  await dbInstance
+async function upsertSetting(executor: DrizzleExecutor, key: string, value: string, nowDate: Date): Promise<void> {
+  await executor
     .insert(siteSettings)
     .values({
       key,
@@ -540,8 +673,8 @@ async function upsertSetting(dbInstance: typeof defaultDb, key: string, value: s
     })
 }
 
-async function readSettingsMap(dbInstance: typeof defaultDb): Promise<Record<string, string>> {
-  const rows = await dbInstance.select().from(siteSettings)
+async function readSettingsMap(executor: DrizzleExecutor): Promise<Record<string, string>> {
+  const rows = await executor.select().from(siteSettings)
   const map: Record<string, string> = {}
   for (const row of rows) {
     map[row.key] = row.value
@@ -565,6 +698,10 @@ export async function getCachedYouTubeChannelStatistics(
   const map = await readSettingsMap(dbInstance)
   const parsed = parseJsonSafe<YouTubeChannelStatistics>(map[SETTINGS_KEY_CHANNEL_STATS])
   if (!parsed || !isYouTubeStatsFresh(parsed.syncedAt, nowMs)) {
+    return null
+  }
+  const configuredChannelId = getConfiguredYouTubeChannelIdFromSettings(map)
+  if (!configuredChannelId || parsed.channelId !== configuredChannelId) {
     return null
   }
   return {
@@ -614,9 +751,9 @@ export async function getYouTubeStatsSyncStatus(
   }
 }
 
-async function clearExpiredCachedStats(dbInstance: typeof defaultDb, nowMs: number): Promise<void> {
+async function clearExpiredCachedStats(executor: DrizzleExecutor, nowMs: number): Promise<void> {
   const cutoffDate = new Date(nowMs - YOUTUBE_STATS_RETENTION_MS)
-  await dbInstance
+  await executor
     .update(videos)
     .set({
       youtubeViewCount: null,
@@ -626,19 +763,103 @@ async function clearExpiredCachedStats(dbInstance: typeof defaultDb, nowMs: numb
     })
     .where(lte(videos.youtubeStatsSyncedAt, cutoffDate))
 
-  const map = await readSettingsMap(dbInstance)
+  const map = await readSettingsMap(executor)
   const cachedChannel = parseJsonSafe<YouTubeChannelStatistics>(map[SETTINGS_KEY_CHANNEL_STATS])
   if (cachedChannel && !isYouTubeStatsFresh(cachedChannel.syncedAt, nowMs)) {
-    await dbInstance.delete(siteSettings).where(eq(siteSettings.key, SETTINGS_KEY_CHANNEL_STATS))
+    await executor.delete(siteSettings).where(eq(siteSettings.key, SETTINGS_KEY_CHANNEL_STATS))
   }
+}
+
+async function acquireDistributedSyncLock(
+  dbInstance: typeof defaultDb,
+  runId: string,
+  trigger: 'cron' | 'manual',
+  nowMs: number,
+  lockTtlMs: number,
+): Promise<boolean> {
+  const expiresAt = nowMs + lockTtlMs
+  const lockValue = JSON.stringify({ runId, trigger, lockedAt: nowMs, expiresAt })
+  const nowDate = new Date(nowMs)
+
+  const rows = await dbInstance
+    .insert(siteSettings)
+    .values({
+      key: SETTINGS_KEY_SYNC_LOCK,
+      value: lockValue,
+      createdAt: nowDate,
+      updatedAt: nowDate,
+    })
+    .onConflictDoUpdate({
+      target: siteSettings.key,
+      set: {
+        value: lockValue,
+        updatedAt: nowDate,
+      },
+      setWhere: or(
+        sql`json_valid(${siteSettings.value}) = 0`,
+        sql`json_extract(${siteSettings.value}, '$.expiresAt') IS NULL`,
+        sql`CAST(json_extract(${siteSettings.value}, '$.expiresAt') AS INTEGER) <= ${nowMs}`,
+      ),
+    })
+    .returning({ value: siteSettings.value })
+
+  return rows.length === 1 && rows[0]?.value === lockValue
+}
+
+async function renewDistributedSyncLock(
+  executor: DrizzleExecutor,
+  runId: string,
+  trigger: 'cron' | 'manual',
+  lockedAt: number,
+  nowMs: number,
+  lockTtlMs: number,
+): Promise<boolean> {
+  const nextValue = JSON.stringify({
+    runId,
+    trigger,
+    lockedAt,
+    expiresAt: nowMs + lockTtlMs,
+  })
+  const rows = await executor
+    .update(siteSettings)
+    .set({
+      value: nextValue,
+      updatedAt: new Date(nowMs),
+    })
+    .where(
+      and(
+        eq(siteSettings.key, SETTINGS_KEY_SYNC_LOCK),
+        sql`json_valid(${siteSettings.value}) = 1`,
+        sql`json_extract(${siteSettings.value}, '$.runId') = ${runId}`,
+        sql`CAST(json_extract(${siteSettings.value}, '$.expiresAt') AS INTEGER) > ${nowMs}`,
+      ),
+    )
+    .returning({ value: siteSettings.value })
+
+  return rows.length === 1
+}
+
+async function releaseDistributedSyncLock(
+  dbInstance: typeof defaultDb,
+  runId: string,
+): Promise<void> {
+  await dbInstance
+    .delete(siteSettings)
+    .where(
+      and(
+        eq(siteSettings.key, SETTINGS_KEY_SYNC_LOCK),
+        sql`json_valid(${siteSettings.value}) = 1`,
+        sql`json_extract(${siteSettings.value}, '$.runId') = ${runId}`,
+      ),
+    )
 }
 
 /**
  * Synchronizes video and channel statistics from YouTube Data API v3.
  * - Uses batched videos.list (max 50 IDs/call) and channels.list (1 call).
  * - Never modifies editorial fields on videos.
- * - Enforces 30-day cache retention policy and stale-write protection.
- * - Protects against overlapping runs and excessive manual refresh usage.
+ * - Enforces 30-day cache retention policy, envelope/item validation, and stale-write protection.
+ * - Uses atomic distributed locking with ownership tokens, lease renewal, and safe cleanup.
  */
 export async function syncYouTubeStatistics(
   options: SyncYouTubeStatisticsOptions = {},
@@ -648,41 +869,21 @@ export async function syncYouTubeStatistics(
   const clock = options.clock ?? (() => Date.now())
   const trigger = options.trigger ?? 'cron'
   const cooldownMs = options.cooldownMs ?? YOUTUBE_STATS_MANUAL_COOLDOWN_MS
+  const lockTtlMs = Math.max(1000, options.lockTtlMs ?? YOUTUBE_STATS_LOCK_TTL_MS)
   const nowMs = clock()
-  const nowDate = new Date(nowMs)
 
   const settingsMap = await readSettingsMap(dbInstance)
   const previousStatus = parseJsonSafe<YouTubeStatsSyncSummary>(settingsMap[SETTINGS_KEY_SYNC_STATUS])
   const previousSucceededAt = previousStatus?.lastSucceededAt ?? null
 
-  // 1. Check API key availability (or E2E mock mode)
+  // 1. Check API key availability (or E2E mock mode) — DB mutations deferred until lock ownership is verified
   const mockMode = env.E2E_MOCK_YOUTUBE_API
   const rawApiKey = mockMode === 'missing_key'
     ? ''
     : (env.YOUTUBE_API_KEY?.trim() || (mockMode ? 'mock-youtube-api-key' : ''))
 
-  if (!rawApiKey) {
-    await clearExpiredCachedStats(dbInstance, nowMs)
-    const summary: YouTubeStatsSyncSummary = {
-      status: 'missing_api_key',
-      trigger,
-      lastAttemptedAt: nowMs,
-      lastSucceededAt: previousSucceededAt,
-      updatedCount: 0,
-      unavailableCount: 0,
-      failedCount: 0,
-      totalEligible: 0,
-      batchCount: 0,
-      channelUpdated: false,
-      messageSv: 'YouTube API-nyckel (YOUTUBE_API_KEY) är inte konfigurerad. Statistiksynkronisering hoppades över.',
-      errorCode: 'MISSING_API_KEY',
-    }
-    await upsertSetting(dbInstance, SETTINGS_KEY_SYNC_STATUS, JSON.stringify(summary), nowDate)
-    return summary
-  }
-
-  // 2. Manual refresh cooldown check (cron bypasses manual cooldown)
-  if (trigger === 'manual' && !options.bypassCooldown) {
+  // 2. Manual refresh cooldown check (cron and missing-key checks bypass manual cooldown)
+  if (rawApiKey && trigger === 'manual' && !options.bypassCooldown) {
     const cooldownRaw = settingsMap[SETTINGS_KEY_MANUAL_COOLDOWN]
     const cooldownUntil = cooldownRaw && /^\d+$/.test(cooldownRaw) ? Number(cooldownRaw) : 0
     if (cooldownUntil > nowMs) {
@@ -705,9 +906,8 @@ export async function syncYouTubeStatistics(
     }
   }
 
-  // 3. Concurrency lock (in-process + distributed DB lock)
-  const existingLock = parseJsonSafe<{ expiresAt?: number; runId?: string }>(settingsMap[SETTINGS_KEY_SYNC_LOCK])
-  if (inProcessLocks.get(dbInstance) || (existingLock && typeof existingLock.expiresAt === 'number' && existingLock.expiresAt > nowMs)) {
+  // 3. Concurrency lock (in-process guard + atomic distributed DB lock)
+  if (inProcessLocks.has(dbInstance)) {
     return {
       status: 'in_progress',
       trigger,
@@ -725,13 +925,8 @@ export async function syncYouTubeStatistics(
   }
 
   const runId = randomUUID()
-  inProcessLocks.set(dbInstance, true)
-  await upsertSetting(
-    dbInstance,
-    SETTINGS_KEY_SYNC_LOCK,
-    JSON.stringify({ runId, lockedAt: nowMs, expiresAt: nowMs + YOUTUBE_STATS_LOCK_TTL_MS }),
-    nowDate,
-  )
+  let distributedLockAcquired = false
+  inProcessLocks.set(dbInstance, runId)
 
   const effectiveFetch: YouTubeFetchLike = options.fetchImpl
     ?? (mockMode
@@ -739,8 +934,146 @@ export async function syncYouTubeStatistics(
       : (url, init) => fetch(url, init))
 
   try {
-    // Enforce 30-day retention policy up-front before syncing
-    await clearExpiredCachedStats(dbInstance, nowMs)
+    distributedLockAcquired = await acquireDistributedSyncLock(dbInstance, runId, trigger, nowMs, lockTtlMs)
+    if (!distributedLockAcquired) {
+      return {
+        status: 'in_progress',
+        trigger,
+        lastAttemptedAt: nowMs,
+        lastSucceededAt: previousSucceededAt,
+        updatedCount: 0,
+        unavailableCount: 0,
+        failedCount: 0,
+        totalEligible: 0,
+        batchCount: 0,
+        channelUpdated: false,
+        messageSv: 'En uppdatering av YouTube-statistik pågår redan. Försök igen om en liten stund.',
+        errorCode: 'SYNC_IN_PROGRESS',
+      }
+    }
+
+    // Re-read settings after lock acquisition so cooldown & status reflect latest committed state
+    const freshSettingsMap = await readSettingsMap(dbInstance)
+    const freshPreviousStatus = parseJsonSafe<YouTubeStatsSyncSummary>(freshSettingsMap[SETTINGS_KEY_SYNC_STATUS])
+    const effectivePreviousSucceededAt = freshPreviousStatus?.lastSucceededAt ?? previousSucceededAt
+
+    let ownershipLost = false
+
+    const ensureStillOwnsLock = async (): Promise<boolean> => {
+      const stillOwned = await renewDistributedSyncLock(dbInstance, runId, trigger, nowMs, clock(), lockTtlMs)
+      if (!stillOwned) {
+        ownershipLost = true
+      }
+      return stillOwned
+    }
+
+    const runOwnedTransaction = async <T>(
+      work: (tx: DrizzleExecutor, txNowMs: number) => Promise<T>,
+    ): Promise<{ ok: true; value: T } | { ok: false }> => {
+      return await dbInstance.transaction(async (tx) => {
+        const txNowMs = clock()
+        const stillOwned = await renewDistributedSyncLock(tx, runId, trigger, nowMs, txNowMs, lockTtlMs)
+        if (!stillOwned) {
+          ownershipLost = true
+          return { ok: false as const }
+        }
+        const value = await work(tx, txNowMs)
+        return { ok: true as const, value }
+      })
+    }
+
+    // 3b. Missing API key: perform retention cleanup and status persistence atomically under lock ownership
+    if (!rawApiKey) {
+      if (options.onBeforePersist) {
+        await options.onBeforePersist('missing_api_key')
+      }
+      const missingKeyRes = await runOwnedTransaction(async (tx, txNowMs) => {
+        await clearExpiredCachedStats(tx, txNowMs)
+        const latestBeforeStatus = await readSettingsMap(tx)
+        const latestSummary = parseJsonSafe<YouTubeStatsSyncSummary>(latestBeforeStatus[SETTINGS_KEY_SYNC_STATUS])
+        const summary: YouTubeStatsSyncSummary = {
+          status: 'missing_api_key',
+          trigger,
+          lastAttemptedAt: txNowMs,
+          lastSucceededAt: latestSummary?.lastSucceededAt ?? effectivePreviousSucceededAt,
+          updatedCount: 0,
+          unavailableCount: 0,
+          failedCount: 0,
+          totalEligible: 0,
+          batchCount: 0,
+          channelUpdated: false,
+          messageSv: 'YouTube API-nyckel (YOUTUBE_API_KEY) är inte konfigurerad. Statistiksynkronisering hoppades över.',
+          errorCode: 'MISSING_API_KEY',
+        }
+        if (!latestSummary || latestSummary.lastAttemptedAt <= txNowMs) {
+          await upsertSetting(tx, SETTINGS_KEY_SYNC_STATUS, JSON.stringify(summary), new Date(txNowMs))
+        }
+        return summary
+      })
+      if (!missingKeyRes.ok) {
+        return {
+          status: 'failed',
+          trigger,
+          lastAttemptedAt: clock(),
+          lastSucceededAt: effectivePreviousSucceededAt,
+          updatedCount: 0,
+          unavailableCount: 0,
+          failedCount: 0,
+          totalEligible: 0,
+          batchCount: 0,
+          channelUpdated: false,
+          messageSv: 'Synkroniseringen avbröts eftersom låset övertogs av en nyare körning.',
+          errorCode: 'LOCK_LOST',
+        }
+      }
+      return missingKeyRes.value
+    }
+
+    if (trigger === 'manual' && !options.bypassCooldown) {
+      const freshCooldownRaw = freshSettingsMap[SETTINGS_KEY_MANUAL_COOLDOWN]
+      const freshCooldownUntil = freshCooldownRaw && /^\d+$/.test(freshCooldownRaw) ? Number(freshCooldownRaw) : 0
+      const checkNowMs = clock()
+      if (freshCooldownUntil > checkNowMs) {
+        const retryAfterMs = freshCooldownUntil - checkNowMs
+        return {
+          status: 'cooldown',
+          trigger,
+          lastAttemptedAt: checkNowMs,
+          lastSucceededAt: effectivePreviousSucceededAt,
+          updatedCount: 0,
+          unavailableCount: 0,
+          failedCount: 0,
+          totalEligible: 0,
+          batchCount: 0,
+          channelUpdated: false,
+          messageSv: `Vänta ${Math.ceil(retryAfterMs / 1000)} sekunder innan nästa manuella uppdatering för att skydda API-kvoten.`,
+          errorCode: 'COOLDOWN_ACTIVE',
+          retryAfterMs,
+        }
+      }
+    }
+
+    // Enforce 30-day retention policy up-front inside an ownership-verified transaction
+    const retentionRes = await runOwnedTransaction(async (tx, txNowMs) => {
+      await clearExpiredCachedStats(tx, txNowMs)
+    })
+    if (!retentionRes.ok) {
+      const completedAtMs = clock()
+      return {
+        status: 'failed',
+        trigger,
+        lastAttemptedAt: completedAtMs,
+        lastSucceededAt: effectivePreviousSucceededAt,
+        updatedCount: 0,
+        unavailableCount: 0,
+        failedCount: 0,
+        totalEligible: 0,
+        batchCount: 0,
+        channelUpdated: false,
+        messageSv: 'Synkroniseringen avbröts eftersom låset övertogs av en nyare körning.',
+        errorCode: 'LOCK_LOST',
+      }
+    }
 
     // 4. Fetch all registered videos (including older videos outside XML feed and manually added ones)
     const allVideos = await dbInstance
@@ -778,56 +1111,100 @@ export async function syncYouTubeStatistics(
         continue
       }
 
+      if (bIdx > 0 && !(await ensureStillOwnsLock())) {
+        break
+      }
+
       try {
         const url = buildVideosStatisticsUrl(batch, rawApiKey)
         const payload = await fetchYouTubeJsonWithRetries(url, rawApiKey, effectiveFetch, {
           retryDelayMs: options.retryDelayMs,
         })
-        const parsedMap = parseVideosStatisticsResponse(payload)
-        const fetchedAt = new Date(clock())
+        const expectedBatchIds = new Set(batch)
+        const detailed = parseVideosStatisticsResponseDetailed(payload, expectedBatchIds)
 
-        for (const ytId of batch) {
-          const stats = parsedMap.get(ytId)
-          if (stats) {
-            // Stale-write protection: only update rows whose youtubeStatsSyncedAt is NULL or <= fetchedAt
-            const updatedRows = await dbInstance
-              .update(videos)
-              .set({
-                youtubeViewCount: stats.viewCount,
-                youtubeLikeCount: stats.likeCount,
-                youtubeCommentCount: stats.commentCount,
-                youtubeStatsSyncedAt: fetchedAt,
-              })
-              .where(
-                and(
-                  eq(videos.youtubeId, ytId),
-                  or(isNull(videos.youtubeStatsSyncedAt), lte(videos.youtubeStatsSyncedAt, fetchedAt)),
-                ),
-              )
-              .returning({ id: videos.id })
-
-            if (updatedRows.length > 0) {
-              updatedCount += updatedRows.length
-            }
-          } else {
-            // Video confirmed missing from a successful batch (private, deleted, or unavailable)
-            unavailableCount += 1
-            await dbInstance
-              .update(videos)
-              .set({
-                youtubeViewCount: null,
-                youtubeLikeCount: null,
-                youtubeCommentCount: null,
-                youtubeStatsSyncedAt: null,
-              })
-              .where(
-                and(
-                  eq(videos.youtubeId, ytId),
-                  or(isNull(videos.youtubeStatsSyncedAt), lte(videos.youtubeStatsSyncedAt, fetchedAt)),
-                ),
-              )
-          }
+        // Preliminary ownership check (final atomic ownership check runs inside the write transaction below)
+        if (!(await ensureStillOwnsLock())) {
+          break
         }
+        if (options.onBeforePersist) {
+          await options.onBeforePersist('videos')
+        }
+
+        const hasAmbiguousItems = detailed.unidentifiedInvalidItemCount > 0 || detailed.unexpectedVideoIds.size > 0
+        if (detailed.invalidItemCount > 0 && !lastErrorMessage) {
+          lastErrorMessage = detailed.unexpectedVideoIds.size > 0
+            ? 'YouTube API-svaret innehöll oväntade video-ID:n; befintlig statistik för saknade videor bevarades.'
+            : 'Delar av svaret från YouTube API hade ett ogiltigt format; befintlig statistik bevarades.'
+        }
+
+        const batchWriteRes = await runOwnedTransaction(async (tx, txNowMs) => {
+          const fetchedAt = new Date(txNowMs)
+          let batchUpdated = 0
+          let batchUnavailable = 0
+          let batchFailed = 0
+
+          for (const ytId of batch) {
+            if (detailed.invalidVideoIds.has(ytId)) {
+              batchFailed += 1
+              continue
+            }
+
+            const stats = detailed.statsById.get(ytId)
+            if (stats) {
+              // Stale-write protection: only update rows whose youtubeStatsSyncedAt is NULL or <= fetchedAt
+              const updatedRows = await tx
+                .update(videos)
+                .set({
+                  youtubeViewCount: stats.viewCount,
+                  youtubeLikeCount: stats.likeCount,
+                  youtubeCommentCount: stats.commentCount,
+                  youtubeStatsSyncedAt: fetchedAt,
+                })
+                .where(
+                  and(
+                    eq(videos.youtubeId, ytId),
+                    or(isNull(videos.youtubeStatsSyncedAt), lte(videos.youtubeStatsSyncedAt, fetchedAt)),
+                  ),
+                )
+                .returning({ id: videos.id })
+
+              if (updatedRows.length > 0) {
+                batchUpdated += updatedRows.length
+              }
+            } else if (hasAmbiguousItems) {
+              // Unidentified corrupt or unexpected video IDs in payload: cannot safely assume absent videos are deleted/private
+              batchFailed += 1
+            } else {
+              // Video confirmed missing from a valid, well-formed batch response (private, deleted, or unavailable)
+              batchUnavailable += 1
+              await tx
+                .update(videos)
+                .set({
+                  youtubeViewCount: null,
+                  youtubeLikeCount: null,
+                  youtubeCommentCount: null,
+                  youtubeStatsSyncedAt: null,
+                })
+                .where(
+                  and(
+                    eq(videos.youtubeId, ytId),
+                    or(isNull(videos.youtubeStatsSyncedAt), lte(videos.youtubeStatsSyncedAt, fetchedAt)),
+                  ),
+                )
+            }
+          }
+
+          return { batchUpdated, batchUnavailable, batchFailed }
+        })
+
+        if (!batchWriteRes.ok) {
+          break
+        }
+
+        updatedCount += batchWriteRes.value.batchUpdated
+        unavailableCount += batchWriteRes.value.batchUnavailable
+        failedCount += batchWriteRes.value.batchFailed
       } catch (err: unknown) {
         failedCount += batch.length
         if (err instanceof YouTubeApiRequestError) {
@@ -841,61 +1218,134 @@ export async function syncYouTubeStatistics(
       }
     }
 
-    // 5. Fetch channel statistics (1 quota unit) unless fatal key/quota error already occurred
+    // 5. Fetch channel statistics (1 quota unit) unless fatal key/quota error or lock loss occurred
     let channelUpdated = false
     let channelFailed = false
-    let channelId = settingsMap.youtube_channel_id_resolved?.trim() || ''
-    const rawChannelSetting = settingsMap.youtube_channel_id?.trim() || '@det7egunget'
 
-    if (!isValidYouTubeChannelId(channelId)) {
-      if (isValidYouTubeChannelId(rawChannelSetting)) {
-        channelId = rawChannelSetting
-      } else if (rawChannelSetting.replace(/^@/, '').toLowerCase() === 'det7egunget') {
-        channelId = 'UCFbpKRd0ggDlw4RPIXwIauQ'
-      } else if (!mockMode && !options.fetchImpl) {
-        try {
-          const resolved = await resolveChannelId(rawChannelSetting)
-          if (isValidYouTubeChannelId(resolved)) channelId = resolved
-        } catch {
-          // Non-fatal: skip channel stats if handle cannot be resolved
-        }
-      }
-    }
+    if (!ownershipLost && !fatalErrorKind) {
+      const rawChannelSetting = normalizeYouTubeChannelSetting(freshSettingsMap.youtube_channel_id)
+      let channelId = getConfiguredYouTubeChannelIdFromSettings(freshSettingsMap) || ''
 
-    if (isValidYouTubeChannelId(channelId) && !fatalErrorKind) {
-      try {
-        const channelUrl = buildChannelStatisticsUrl(channelId, rawApiKey)
-        const channelPayload = await fetchYouTubeJsonWithRetries(channelUrl, rawApiKey, effectiveFetch, {
-          retryDelayMs: options.retryDelayMs,
-        })
-        const parsedChannel = parseChannelStatisticsResponse(channelPayload, channelId)
-        if (parsedChannel) {
-          const fetchedAtMs = clock()
-          const existingChannel = parseJsonSafe<YouTubeChannelStatistics>(settingsMap[SETTINGS_KEY_CHANNEL_STATS])
-          if (!existingChannel || existingChannel.syncedAt <= fetchedAtMs) {
-            const record: YouTubeChannelStatistics = {
-              ...parsedChannel,
-              syncedAt: fetchedAtMs,
+      if (!isValidYouTubeChannelId(channelId)) {
+        const resolver = options.resolveChannelIdImpl ?? (!mockMode && !options.fetchImpl ? resolveChannelId : null)
+        if (resolver) {
+          try {
+            const resolved = await resolver(rawChannelSetting)
+            if (isValidYouTubeChannelId(resolved)) {
+              channelId = resolved
+              if (options.onBeforePersist) {
+                await options.onBeforePersist('channel_resolve')
+              }
+              await runOwnedTransaction(async (tx, txNowMs) => {
+                const latestSettings = await readSettingsMap(tx)
+                const currentRawSetting = normalizeYouTubeChannelSetting(latestSettings.youtube_channel_id)
+                if (currentRawSetting !== rawChannelSetting) {
+                  // Admin changed configured channel while resolving — skip stale resolution cache write
+                  channelId = ''
+                  return
+                }
+                const resolveDate = new Date(txNowMs)
+                await upsertSetting(tx, SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED, channelId, resolveDate)
+                await upsertSetting(tx, SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR, rawChannelSetting, resolveDate)
+              })
+            } else {
+              channelFailed = true
+              lastErrorMessage = lastErrorMessage || `Kunde inte lösa YouTube-kanal-ID för "${rawChannelSetting}".`
             }
-            await upsertSetting(dbInstance, SETTINGS_KEY_CHANNEL_STATS, JSON.stringify(record), new Date(fetchedAtMs))
-            channelUpdated = true
+          } catch {
+            channelFailed = true
+            lastErrorMessage = lastErrorMessage || `Kunde inte lösa YouTube-kanal-ID för "${rawChannelSetting}".`
           }
         } else {
           channelFailed = true
+          lastErrorMessage = lastErrorMessage || `YouTube-kanal-ID saknas för "${rawChannelSetting}".`
         }
-      } catch (err: unknown) {
-        channelFailed = true
-        if (err instanceof YouTubeApiRequestError) {
-          lastErrorMessage = err.message
-          if (err.kind === 'quota_exceeded' || err.kind === 'invalid_api_key') {
-            fatalErrorKind = err.kind
+      }
+
+      // Never retain cached channel stats belonging to a different previously configured channel
+      const existingCachedChannel = parseJsonSafe<YouTubeChannelStatistics>(freshSettingsMap[SETTINGS_KEY_CHANNEL_STATS])
+      if (!ownershipLost && existingCachedChannel && (!isValidYouTubeChannelId(channelId) || existingCachedChannel.channelId !== channelId)) {
+        await runOwnedTransaction(async (tx) => {
+          const latestSettings = await readSettingsMap(tx)
+          const latestCached = parseJsonSafe<YouTubeChannelStatistics>(latestSettings[SETTINGS_KEY_CHANNEL_STATS])
+          const latestConfiguredId = getConfiguredYouTubeChannelIdFromSettings(latestSettings)
+          if (latestCached && (!latestConfiguredId || latestCached.channelId !== latestConfiguredId)) {
+            await tx.delete(siteSettings).where(eq(siteSettings.key, SETTINGS_KEY_CHANNEL_STATS))
           }
-        } else {
-          lastErrorMessage = sanitizeYouTubeError(err, rawApiKey)
+        })
+      }
+
+      if (!ownershipLost && isValidYouTubeChannelId(channelId)) {
+        try {
+          const channelUrl = buildChannelStatisticsUrl(channelId, rawApiKey)
+          const channelPayload = await fetchYouTubeJsonWithRetries(channelUrl, rawApiKey, effectiveFetch, {
+            retryDelayMs: options.retryDelayMs,
+          })
+          const parsedChannel = parseChannelStatisticsResponse(channelPayload, channelId)
+          if (parsedChannel) {
+            if (options.onBeforePersist) {
+              await options.onBeforePersist('channel')
+            }
+            const channelWriteRes = await runOwnedTransaction(async (tx, txNowMs) => {
+              const latestSettings = await readSettingsMap(tx)
+              const latestConfiguredId = getConfiguredYouTubeChannelIdFromSettings(latestSettings)
+              if (latestConfiguredId !== channelId) {
+                return false
+              }
+              const existingChannel = parseJsonSafe<YouTubeChannelStatistics>(latestSettings[SETTINGS_KEY_CHANNEL_STATS])
+              if (!existingChannel || existingChannel.channelId !== channelId || existingChannel.syncedAt <= txNowMs) {
+                const record: YouTubeChannelStatistics = {
+                  ...parsedChannel,
+                  syncedAt: txNowMs,
+                }
+                await upsertSetting(tx, SETTINGS_KEY_CHANNEL_STATS, JSON.stringify(record), new Date(txNowMs))
+                return true
+              }
+              return false
+            })
+            if (channelWriteRes.ok && channelWriteRes.value) {
+              channelUpdated = true
+            }
+          } else {
+            channelFailed = true
+            lastErrorMessage = lastErrorMessage || 'Ogiltigt kanalstatistiksvar från YouTube API.'
+          }
+        } catch (err: unknown) {
+          channelFailed = true
+          if (err instanceof YouTubeApiRequestError) {
+            lastErrorMessage = err.message
+            if (err.kind === 'quota_exceeded' || err.kind === 'invalid_api_key') {
+              fatalErrorKind = err.kind
+            }
+          } else {
+            lastErrorMessage = sanitizeYouTubeError(err, rawApiKey)
+          }
         }
       }
     } else if (fatalErrorKind) {
       channelFailed = true
+    }
+
+    const buildOwnershipLostSummary = (): YouTubeStatsSyncSummary => {
+      const lostAtMs = clock()
+      return {
+        status: 'failed',
+        trigger,
+        lastAttemptedAt: lostAtMs,
+        lastSucceededAt: effectivePreviousSucceededAt,
+        updatedCount,
+        unavailableCount,
+        failedCount: Math.max(failedCount, totalEligible - updatedCount - unavailableCount),
+        totalEligible,
+        batchCount: batches.length,
+        channelUpdated,
+        messageSv: 'Synkroniseringen avbröts eftersom låset övertogs av en nyare körning.',
+        errorCode: 'LOCK_LOST',
+      }
+    }
+
+    if (ownershipLost) {
+      return buildOwnershipLostSummary()
     }
 
     // 6. Determine overall sync outcome
@@ -936,7 +1386,7 @@ export async function syncYouTubeStatistics(
       messageSv = lastErrorMessage || 'Kunde inte hämta statistiken från YouTube just nu.'
     }
 
-    const lastSucceededAt = (status === 'updated' || status === 'partial') ? completedAtMs : previousSucceededAt
+    const lastSucceededAt = (status === 'updated' || status === 'partial') ? completedAtMs : effectivePreviousSucceededAt
 
     const summary: YouTubeStatsSyncSummary = {
       status,
@@ -953,27 +1403,41 @@ export async function syncYouTubeStatistics(
       errorCode,
     }
 
-    await upsertSetting(dbInstance, SETTINGS_KEY_SYNC_STATUS, JSON.stringify(summary), new Date(completedAtMs))
-    if (trigger === 'manual') {
-      await upsertSetting(
-        dbInstance,
-        SETTINGS_KEY_MANUAL_COOLDOWN,
-        String(completedAtMs + cooldownMs),
-        new Date(completedAtMs),
-      )
+    if (options.onBeforePersist) {
+      await options.onBeforePersist('status')
+    }
+
+    const statusWriteRes = await runOwnedTransaction(async (tx, txNowMs) => {
+      const latestBeforeStatus = await readSettingsMap(tx)
+      const latestSummary = parseJsonSafe<YouTubeStatsSyncSummary>(latestBeforeStatus[SETTINGS_KEY_SYNC_STATUS])
+      if (!latestSummary || latestSummary.lastAttemptedAt <= completedAtMs) {
+        await upsertSetting(tx, SETTINGS_KEY_SYNC_STATUS, JSON.stringify(summary), new Date(txNowMs))
+      }
+      if (trigger === 'manual') {
+        await upsertSetting(
+          tx,
+          SETTINGS_KEY_MANUAL_COOLDOWN,
+          String(completedAtMs + cooldownMs),
+          new Date(txNowMs),
+        )
+      }
+    })
+
+    if (!statusWriteRes.ok) {
+      return buildOwnershipLostSummary()
     }
 
     return summary
   } finally {
-    inProcessLocks.delete(dbInstance)
-    try {
-      const currentSettings = await readSettingsMap(dbInstance)
-      const currentLock = parseJsonSafe<{ runId?: string }>(currentSettings[SETTINGS_KEY_SYNC_LOCK])
-      if (currentLock?.runId === runId) {
-        await dbInstance.delete(siteSettings).where(eq(siteSettings.key, SETTINGS_KEY_SYNC_LOCK))
+    if (inProcessLocks.get(dbInstance) === runId) {
+      inProcessLocks.delete(dbInstance)
+    }
+    if (distributedLockAcquired) {
+      try {
+        await releaseDistributedSyncLock(dbInstance, runId)
+      } catch {
+        // Non-fatal lock cleanup error; lock will expire safely via TTL
       }
-    } catch {
-      // Non-fatal lock cleanup error
     }
   }
 }

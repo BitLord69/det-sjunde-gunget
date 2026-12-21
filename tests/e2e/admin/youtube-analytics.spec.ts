@@ -188,4 +188,288 @@ test.describe('CMS YouTube Analytics & Read-Only Video Statistics', () => {
     // Must contain zero editable inputs inside the read-only stats box
     await expect(readonlyBox.locator('input, textarea, select')).toHaveCount(0)
   })
+
+  test('Phase 3: recovers automatically when opened during another admin or cron sync and stops polling once completed', async ({ page }) => {
+    let statusCalls = 0
+    await page.route('**/api/admin/youtube/stats', (route) => {
+      statusCalls += 1
+      // First 2 requests report syncInProgress: true (simulating another admin or daily cron running)
+      if (statusCalls <= 2) {
+        return route.fulfill({
+          json: {
+            ...MOCK_YT_STATS_OK,
+            sync: {
+              ...MOCK_YT_STATS_OK.sync,
+              syncInProgress: true,
+              cooldownUntil: null,
+              cooldownRemainingMs: 0,
+            },
+          },
+        })
+      }
+      // 3rd request reports sync finished with updated view count
+      return route.fulfill({
+        json: {
+          ...MOCK_YT_STATS_OK,
+          channel: {
+            ...MOCK_YT_STATS_OK.channel,
+            viewCount: 51900,
+          },
+          sync: {
+            ...MOCK_YT_STATS_OK.sync,
+            syncInProgress: false,
+            lastSync: {
+              ...MOCK_YT_STATS_OK.sync.lastSync,
+              status: 'updated',
+              messageSv: 'Statistik uppdaterad för 2 videor samt kanalen.',
+            },
+          },
+          videos: [
+            { ...MOCK_YT_STATS_OK.videos[0], youtubeViewCount: 9100 },
+            MOCK_YT_STATS_OK.videos[1],
+          ],
+        },
+      })
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const section = page.getByTestId('youtube-analytics-section')
+    const refreshBtn = section.getByTestId('youtube-manual-refresh-btn')
+
+    // Initially shows active sync state with disabled button
+    await expect(section.getByTestId('youtube-sync-status-badge')).toContainText('Uppdatering pågår')
+    await expect(refreshBtn).toBeDisabled()
+
+    // Automatically polls, detects completion, refreshes stats, and re-enables the button
+    await expect(section.getByTestId('youtube-sync-status-badge')).toContainText('Uppdaterad', { timeout: 12_000 })
+    await expect(section.getByTestId('yt-channel-views')).toContainText(/51[\s\u00A0]900/)
+    await expect(section.getByTestId('yt-performance-row').nth(0)).toContainText(/9[\s\u00A0]100/)
+    await expect(refreshBtn).toBeEnabled()
+
+    // Verify polling stops once sync is no longer active (no extra requests after 3.5s)
+    const callsAfterCompletion = statusCalls
+    await page.waitForTimeout(3500)
+    expect(statusCalls).toBe(callsAfterCompletion)
+  })
+
+  test('Pre-commit Phase 3: stalled polling request times out cleanly and recovers on subsequent poll', async ({ page }) => {
+    await page.clock.install()
+
+    let statusCalls = 0
+    await page.route('**/api/admin/youtube/stats', async (route) => {
+      statusCalls += 1
+      if (statusCalls === 1) {
+        // Initial load reports active sync
+        return route.fulfill({
+          json: {
+            ...MOCK_YT_STATS_OK,
+            sync: { ...MOCK_YT_STATS_OK.sync, syncInProgress: true },
+          },
+        })
+      }
+      if (statusCalls === 2) {
+        // Stalled poll: never settles (aborted by component's 8s status timeout)
+        await new Promise(() => {})
+        return
+      }
+      // 3rd request recovers cleanly with updated stats
+      return route.fulfill({
+        json: {
+          ...MOCK_YT_STATS_OK,
+          channel: { ...MOCK_YT_STATS_OK.channel, viewCount: 54321 },
+          sync: { ...MOCK_YT_STATS_OK.sync, syncInProgress: false },
+        },
+      })
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const section = page.getByTestId('youtube-analytics-section')
+    const refreshBtn = section.getByTestId('youtube-manual-refresh-btn')
+    await expect(section.getByTestId('youtube-sync-status-badge')).toContainText('Uppdatering pågår')
+    await expect(refreshBtn).toBeDisabled()
+
+    // Trigger first poll (2.5s) -> stalls; fast-forward past 8s timeout -> aborts cleanly
+    await page.clock.runFor(2600)
+    await page.clock.runFor(8200)
+    // Trigger next poll (2.5s) -> succeeds and recovers
+    await page.clock.runFor(2600)
+
+    await expect(section.getByTestId('youtube-sync-status-badge')).toContainText('Uppdaterad')
+    await expect(section.getByTestId('yt-channel-views')).toContainText(/54[\s\u00A0]321/)
+    await expect(refreshBtn).toBeEnabled()
+    expect(statusCalls).toBe(3)
+  })
+
+  test('Pre-commit Phase 3: consecutive polling failures stop polling and re-enable refresh button', async ({ page }) => {
+    await page.clock.install()
+
+    let statusCalls = 0
+    await page.route('**/api/admin/youtube/stats', (route) => {
+      statusCalls += 1
+      if (statusCalls === 1) {
+        return route.fulfill({
+          json: {
+            ...MOCK_YT_STATS_OK,
+            sync: { ...MOCK_YT_STATS_OK.sync, syncInProgress: true },
+          },
+        })
+      }
+      return route.fulfill({ status: 503, json: { message: 'Temporary outage' } })
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const section = page.getByTestId('youtube-analytics-section')
+    const refreshBtn = section.getByTestId('youtube-manual-refresh-btn')
+    await expect(refreshBtn).toBeDisabled()
+
+    // Advance through 5 consecutive polling failures (5 * 2.5s)
+    for (let i = 0; i < 5; i += 1) {
+      await page.clock.runFor(2600)
+    }
+
+    await expect(section.getByTestId('youtube-action-feedback')).toContainText('Kunde inte kontrollera synkroniseringsstatus')
+    await expect(refreshBtn).toBeEnabled()
+    const callsAfterStop = statusCalls
+    await page.clock.runFor(6000)
+    expect(statusCalls).toBe(callsAfterStop)
+  })
+
+  test('Pre-commit Phase 3: manual refresh timeout reconciles server completion without duplicate POST requests', async ({ page }) => {
+    await page.clock.install()
+
+    let refreshPostCount = 0
+    let statusCalls = 0
+    await page.route('**/api/admin/youtube/stats', (route) => {
+      statusCalls += 1
+      if (statusCalls === 1) {
+        return route.fulfill({ json: MOCK_YT_STATS_OK })
+      }
+      // Reconciliation GET after client timeout shows backend completed with updated count
+      return route.fulfill({
+        json: {
+          ...MOCK_YT_STATS_OK,
+          channel: { ...MOCK_YT_STATS_OK.channel, viewCount: 60100 },
+          sync: {
+            ...MOCK_YT_STATS_OK.sync,
+            syncInProgress: false,
+            lastSync: {
+              ...MOCK_YT_STATS_OK.sync.lastSync,
+              status: 'updated',
+              messageSv: 'Statistik uppdaterad för 2 videor samt kanalen.',
+            },
+          },
+        },
+      })
+    })
+
+    await page.route('**/api/admin/youtube/stats/refresh', async () => {
+      refreshPostCount += 1
+      // Stalled POST response (aborted by 35s manual timeout)
+      await new Promise(() => {})
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const section = page.getByTestId('youtube-analytics-section')
+    const refreshBtn = section.getByTestId('youtube-manual-refresh-btn')
+    await refreshBtn.click()
+    await expect(refreshBtn).toBeDisabled()
+
+    // Fast-forward past 35s manual refresh timeout -> reconciles via GET without duplicate POST
+    await page.clock.runFor(35_500)
+
+    await expect(section.getByTestId('yt-channel-views')).toContainText(/60[\s\u00A0]100/)
+    await expect(section.getByTestId('youtube-sync-status-badge')).toContainText('Uppdaterad')
+    await expect(refreshBtn).toBeEnabled()
+    expect(refreshPostCount).toBe(1)
+  })
+
+  test('Pre-commit Phase 3: navigating away during an outstanding refresh aborts cleanly with zero errors', async ({ page }) => {
+    const pageErrors: string[] = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+
+    await page.route('**/api/admin/youtube/stats', (route) => route.fulfill({ json: MOCK_YT_STATS_OK }))
+    await page.route('**/api/admin/youtube/stats/refresh', async () => {
+      await new Promise(() => {})
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const refreshBtn = page.getByTestId('youtube-manual-refresh-btn')
+    await refreshBtn.click()
+    await expect(refreshBtn).toBeDisabled()
+
+    // Navigate away while POST refresh is still pending
+    await page.goto('/admin/videos', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+    await expect(page).toHaveURL(/\/admin\/videos/)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('Pre-commit final: successful POST followed by timed-out GET and timed-out bounded fallback recovers UI without duplicate POST', async ({ page }) => {
+    await page.clock.install()
+
+    let refreshPostCount = 0
+    let statusGetCount = 0
+    await page.route('**/api/admin/youtube/stats', async (route) => {
+      statusGetCount += 1
+      if (statusGetCount === 1) {
+        return route.fulfill({ json: MOCK_YT_STATS_OK })
+      }
+      // Both the post-refresh GET (#2) and the bounded fallback GET (#3) stall indefinitely
+      // and must be aborted by the component's 8s timeout safeguard
+      await new Promise(() => {})
+    })
+
+    await page.route('**/api/admin/youtube/stats/refresh', (route) => {
+      refreshPostCount += 1
+      return route.fulfill({
+        json: {
+          success: true,
+          result: {
+            ...MOCK_YT_STATS_OK.sync.lastSync,
+            trigger: 'manual',
+            status: 'updated',
+            messageSv: 'Statistik uppdaterad för 2 videor samt kanalen.',
+          },
+        },
+      })
+    })
+
+    await page.goto('/admin/analytics', { waitUntil: 'domcontentloaded' })
+    await waitForHydration(page)
+
+    const section = page.getByTestId('youtube-analytics-section')
+    const refreshBtn = section.getByTestId('youtube-manual-refresh-btn')
+    await expect(section.getByTestId('yt-channel-views')).toContainText(/48[\s\u00A0]250/)
+
+    // Trigger manual refresh -> POST succeeds immediately, then GET #2 stalls
+    await refreshBtn.click()
+    await expect(refreshBtn).toBeDisabled()
+    expect(refreshPostCount).toBe(1)
+
+    // Advance past 8s timeout on GET #2 -> triggers bounded fallback GET #3 which also stalls
+    await page.clock.runFor(8200)
+    // Advance past 8s timeout on bounded fallback GET #3 -> recovers cleanly without hanging
+    await page.clock.runFor(8200)
+
+    // UI must recover: button re-enabled, cached stats preserved, feedback reflects sync success + reload warning
+    await expect(refreshBtn).toBeEnabled()
+    await expect(section.getByTestId('yt-channel-views')).toContainText(/48[\s\u00A0]250/)
+    await expect(section.getByTestId('yt-performance-row')).toHaveCount(2)
+    const feedback = section.getByTestId('youtube-action-feedback')
+    await expect(feedback).toContainText('Statistik uppdaterad för 2 videor samt kanalen.')
+    await expect(feedback).toContainText('kunde dock inte läsas in i vyn')
+    await expect(feedback).not.toContainText('Kunde inte uppdatera YouTube-statistik just nu')
+    expect(refreshPostCount).toBe(1)
+    expect(statusGetCount).toBe(3)
+  })
 })

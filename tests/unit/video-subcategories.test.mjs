@@ -163,3 +163,81 @@ test('video category CRUD, reordering, assignment, partial update preservation, 
     }
   }
 })
+
+test('Phase 7: video category concurrent edit safety blocks stale delete and stale reorder while preserving videos', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gunget-vcat-concurrency-'))
+  const dbFile = path.join(tmpDir, 'test.db')
+  const client = createClient({ url: `file:${dbFile}` })
+  const db = drizzle(client, { schema })
+
+  try {
+    await applyMigrationsUpTo(client, 6)
+
+    const catA = await saveVideoCategory(db, { nameSv: 'Live', nameEn: 'Live' })
+    const catB = await saveVideoCategory(db, { nameSv: 'Backstage', nameEn: 'Backstage' })
+
+    const video = await saveVideoWithMedia(db, {
+      youtubeId: 'safeVid0001',
+      title: 'Bevarad video',
+      url: 'https://www.youtube.com/watch?v=safeVid0001',
+      categoryId: catA.category.id,
+      isActive: true,
+    })
+
+    const staleUpdatedAtA = catA.category.updatedAt.toISOString()
+    const staleVersions = {
+      [catA.category.id]: catA.category.updatedAt.toISOString(),
+      [catB.category.id]: catB.category.updatedAt.toISOString(),
+    }
+
+    // Admin 2 updates catA
+    const renamedA = await saveVideoCategory(db, {
+      id: catA.category.id,
+      nameSv: 'Livespelningar',
+      nameEn: 'Live shows',
+      expectedUpdatedAt: staleUpdatedAtA,
+    })
+
+    // Admin 1 stale delete -> ContentConflictError, video retains categoryId
+    await assert.rejects(
+      () => deleteVideoCategorySafely(db, catA.category.id, undefined, staleUpdatedAtA),
+      ContentConflictError,
+    )
+    const [vidAfterConflict] = await db.select().from(schema.videos).where(eq(schema.videos.id, video.id))
+    assert.equal(vidAfterConflict.categoryId, catA.category.id)
+
+    // Admin 1 stale reorder -> ContentConflictError
+    await assert.rejects(
+      () => reorderVideoCategories(db, [catB.category.id, catA.category.id], undefined, staleVersions),
+      ContentConflictError,
+    )
+
+    // Admin 1 fresh reorder -> succeeds
+    const reordered = await reorderVideoCategories(
+      db,
+      [catB.category.id, catA.category.id],
+      undefined,
+      {
+        [catA.category.id]: renamedA.category.updatedAt.toISOString(),
+        [catB.category.id]: catB.category.updatedAt.toISOString(),
+      },
+    )
+    assert.deepEqual(reordered.map((c) => c.id), [catB.category.id, catA.category.id])
+
+    // Admin 1 fresh delete -> succeeds and preserves video as uncategorized
+    const freshA = reordered.find((c) => c.id === catA.category.id)
+    const delRes = await deleteVideoCategorySafely(db, catA.category.id, undefined, freshA.updatedAt.toISOString())
+    assert.equal(delRes.deleted, true)
+    assert.equal(delRes.clearedItemCount, 1)
+    const [vidAfterDelete] = await db.select().from(schema.videos).where(eq(schema.videos.id, video.id))
+    assert.ok(vidAfterDelete)
+    assert.equal(vidAfterDelete.categoryId, null)
+  } finally {
+    client.close()
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    } catch {
+      // ignore
+    }
+  }
+})

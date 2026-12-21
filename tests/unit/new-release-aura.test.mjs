@@ -13,6 +13,10 @@ import {
   isSongNewRelease,
   normalizeReleaseDate,
 } from '../../app/utils/newRelease.ts'
+import {
+  createStockholmDateWatcher,
+  msUntilNextStockholmMidnight,
+} from '../../app/utils/stockholmDateRollover.ts'
 import { ContentBadRequestError, saveSongWithMedia } from '../../server/utils/media/contentTransactions.ts'
 import { loadDrizzleJournal, splitDrizzleSqlStatements } from '../../scripts/migrate-database.mjs'
 
@@ -192,4 +196,105 @@ test('0005_song_release_date upgrades 0004 database preserving existing songs an
       // Windows libSQL handle release may lag briefly
     }
   }
+})
+
+test('Phase 6: Stockholm midnight date rollover handles scheduled release, day 29->30 expiry, overnight/multi-day sleep, DST, shared subscribers, and cleanup', () => {
+  // 1. Scheduled release becoming new at Stockholm midnight (CET = UTC+1)
+  let nowMs = Date.parse('2026-12-20T22:59:50.000Z') // 2026-12-20 23:59:50 CET
+  let currentDate = '2026-12-20'
+  const scheduledSong = { releasedAt: '2026-12-21', isActive: true }
+  assert.equal(isSongNewRelease(scheduledSong, currentDate), false)
+
+  const timers = new Map()
+  let nextTimerId = 1
+  let wakeCallback = null
+  let listenerAttachCount = 0
+  let listenerDetachCount = 0
+
+  const watcher = createStockholmDateWatcher({
+    clock: () => nowMs,
+    onDateChange: (next) => {
+      currentDate = next
+    },
+    setTimeoutFn: (fn, ms) => {
+      const id = nextTimerId++
+      timers.set(id, { fn, ms })
+      return id
+    },
+    clearTimeoutFn: (id) => {
+      timers.delete(id)
+    },
+    addVisibilityListener: (fn) => {
+      listenerAttachCount++
+      wakeCallback = fn
+      return () => {
+        listenerDetachCount++
+        wakeCallback = null
+      }
+    },
+  })
+
+  // Multiple song cards share ONE timer and ONE listener registration
+  watcher.acquire()
+  watcher.acquire()
+  watcher.acquire()
+  assert.equal(watcher.getSubscriberCount(), 3)
+  assert.equal(timers.size, 1, 'Multiple components must share a single midnight timer')
+  assert.equal(listenerAttachCount, 1, 'Multiple components must share a single visibility listener')
+
+  const [[firstId, firstTimer]] = timers.entries()
+  assert.ok(firstTimer.ms >= 9_000 && firstTimer.ms <= 12_000, `Expected ~10s until midnight, got ${firstTimer.ms}ms`)
+
+  // Advance clock past Stockholm midnight and fire timer
+  nowMs = Date.parse('2026-12-20T23:00:01.000Z') // 2026-12-21 00:00:01 CET
+  timers.delete(firstId)
+  firstTimer.fn()
+  assert.equal(currentDate, '2026-12-21')
+  assert.equal(isSongNewRelease(scheduledSong, currentDate), true, 'Scheduled release must become new at midnight')
+  assert.equal(timers.size, 1, 'Next midnight timer must be rescheduled')
+
+  // 2. Day 29 transitioning to day 30 overnight
+  const day29Song = { releasedAt: '2026-11-22', isActive: true }
+  assert.equal(isSongNewRelease(day29Song, '2026-12-21'), true) // day 29
+  nowMs = Date.parse('2026-12-21T23:00:01.000Z') // 2026-12-22 00:00:01 CET (day 30)
+  const [[secondId, secondTimer]] = timers.entries()
+  timers.delete(secondId)
+  secondTimer.fn()
+  assert.equal(currentDate, '2026-12-22')
+  assert.equal(isSongNewRelease(day29Song, currentDate), false, 'Day 29 song must expire on day 30')
+
+  // 3. Returning to a suspended background tab after several days (timer didn't fire while asleep; wake event recovers)
+  nowMs = Date.parse('2027-01-25T10:00:00.000Z')
+  assert.ok(wakeCallback)
+  wakeCallback()
+  assert.equal(currentDate, '2027-01-25')
+  assert.equal(isSongNewRelease(scheduledSong, currentDate), false, 'Returning after 35 days must expire the badge')
+
+  // 4. Stockholm DST transitions: Spring forward (2026-03-29 = 23h day) & Fall back (2026-10-25 = 25h day)
+  const springStart = Date.parse('2026-03-28T23:00:00.000Z') // 2026-03-29 00:00:00 CET
+  const springDelay = msUntilNextStockholmMidnight(springStart)
+  assert.ok(
+    springDelay >= 22.99 * 3600_000 && springDelay <= 23.01 * 3600_000,
+    `Spring-forward day in Stockholm must be ~23h, got ${springDelay / 3600_000}h`,
+  )
+
+  const fallStart = Date.parse('2026-10-24T22:00:00.000Z') // 2026-10-25 00:00:00 CEST
+  const fallDelay = msUntilNextStockholmMidnight(fallStart)
+  assert.ok(
+    fallDelay >= 24.99 * 3600_000 && fallDelay <= 25.01 * 3600_000,
+    `Fall-back day in Stockholm must be ~25h, got ${fallDelay / 3600_000}h`,
+  )
+
+  // 5. Partial release keeps watcher active; final release cleans up timer and listeners completely
+  watcher.release()
+  watcher.release()
+  assert.equal(watcher.getSubscriberCount(), 1)
+  assert.equal(watcher.hasActiveTimer(), true)
+  assert.equal(listenerDetachCount, 0)
+
+  watcher.release()
+  assert.equal(watcher.getSubscriberCount(), 0)
+  assert.equal(watcher.hasActiveTimer(), false)
+  assert.equal(timers.size, 0, 'All timers must be cleared when last subscriber unmounts')
+  assert.equal(listenerDetachCount, 1, 'Visibility/focus listeners must be detached on last unmount')
 })

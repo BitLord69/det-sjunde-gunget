@@ -155,6 +155,13 @@ const moveCategory = async (index: number, delta: -1 | 1) => {
   const targetIndex = index + delta
   if (targetIndex < 0 || targetIndex >= props.categories.length) return
 
+  const expectedVersions: Record<string, string> = {}
+  for (const c of props.categories) {
+    if (c.updatedAt) {
+      expectedVersions[c.id] = new Date(c.updatedAt).toISOString()
+    }
+  }
+
   const reordered = [...props.categories]
   const [moved] = reordered.splice(index, 1)
   if (!moved) return
@@ -164,7 +171,10 @@ const moveCategory = async (index: number, delta: -1 | 1) => {
   try {
     await $fetch(`${props.apiBase}/reorder`, {
       method: 'POST',
-      body: { orderedIds: reordered.map((c) => c.id) },
+      body: {
+        orderedIds: reordered.map((c) => c.id),
+        expectedVersions: Object.keys(expectedVersions).length === props.categories.length ? expectedVersions : undefined,
+      },
     })
     emit('changed')
     showToast('✓ Kategoriordningen uppdaterades.')
@@ -178,6 +188,7 @@ const moveCategory = async (index: number, delta: -1 | 1) => {
 
 const deleteCategory = async (cat: AdminCategoryItem) => {
   if (isBusy.value) return
+  const expectedUpdatedAt = cat.updatedAt ? new Date(cat.updatedAt).toISOString() : undefined
   const count = cat.itemCount ?? 0
   const message =
     count > 0
@@ -190,12 +201,15 @@ const deleteCategory = async (cat: AdminCategoryItem) => {
   try {
     await $fetch(props.apiBase, {
       method: 'DELETE',
-      body: { id: cat.id },
+      body: { id: cat.id, expectedUpdatedAt },
     })
     if (editingId.value === cat.id) cancelEdit()
     emit('changed')
     showToast(`✓ Kategorin "${cat.nameSv}" togs bort. Inga ${props.itemNounPlural} raderades.`)
   } catch (err: unknown) {
+    if ((err as { statusCode?: number })?.statusCode === 409) {
+      emit('changed')
+    }
     showToast(`⚠️ ${getErrorMessage(err, 'Kunde inte ta bort kategorin.')}`)
   } finally {
     isBusy.value = false

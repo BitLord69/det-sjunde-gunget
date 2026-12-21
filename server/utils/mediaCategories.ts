@@ -248,6 +248,7 @@ export async function reorderGalleryCategories(
   dbInstance: typeof defaultDb,
   orderedIds: unknown,
   clock: () => Date = () => new Date(),
+  expectedVersions?: Record<string, unknown> | null,
 ): Promise<CategoryRecord[]> {
   if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
     throw new ContentBadRequestError('En giltig lista med kategori-ID:n krävs.')
@@ -256,6 +257,17 @@ export async function reorderGalleryCategories(
   const normalizedIds = orderedIds.map((id) => String(id).trim()).filter(Boolean)
   if (normalizedIds.length !== orderedIds.length || new Set(normalizedIds).size !== normalizedIds.length) {
     throw new ContentBadRequestError('Ogiltig eller duplicerad kategoriordning.')
+  }
+
+  const hasExpectedVersions = Boolean(expectedVersions && typeof expectedVersions === 'object' && !Array.isArray(expectedVersions))
+  const parsedExpectedById = new Map<string, Date>()
+  if (hasExpectedVersions) {
+    for (const [catId, rawVersion] of Object.entries(expectedVersions as Record<string, unknown>)) {
+      const parsed = parseExpectedUpdatedAtStrict(rawVersion)
+      if (parsed.mode === 'expected') {
+        parsedExpectedById.set(catId, parsed.date)
+      }
+    }
   }
 
   await dbInstance.transaction(async (tx) => {
@@ -268,15 +280,44 @@ export async function reorderGalleryCategories(
       }
     }
 
+    if (hasExpectedVersions) {
+      if (existing.length !== normalizedIds.length || parsedExpectedById.size !== existing.length) {
+        throw new ContentConflictError(
+          'Kategorilistan har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        )
+      }
+      for (const row of existing) {
+        const expectedDate = parsedExpectedById.get(row.id)
+        if (!expectedDate || row.updatedAt.getTime() !== expectedDate.getTime()) {
+          throw new ContentConflictError(
+            'Kategoriordningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+            row.updatedAt.toISOString(),
+          )
+        }
+      }
+    }
+
     const baseNow = clock().getTime()
     for (let i = 0; i < normalizedIds.length; i += 1) {
       const id = normalizedIds[i]!
       const prev = existingById.get(id)!
       const nextUpdatedAt = computeNextUpdatedAt(prev.updatedAt, baseNow)
-      await tx
+      const expectedDate = parsedExpectedById.get(id)
+      const whereClause = expectedDate
+        ? and(eq(galleryCategories.id, id), eq(galleryCategories.updatedAt, expectedDate))
+        : eq(galleryCategories.id, id)
+
+      const updatedRows = await tx
         .update(galleryCategories)
         .set({ sortOrder: i, updatedAt: nextUpdatedAt })
-        .where(eq(galleryCategories.id, id))
+        .where(whereClause)
+        .returning({ id: galleryCategories.id })
+
+      if (updatedRows.length === 0) {
+        throw new ContentConflictError(
+          'Kategoriordningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        )
+      }
     }
   })
 
@@ -287,16 +328,36 @@ export async function deleteGalleryCategorySafely(
   dbInstance: typeof defaultDb,
   id: string,
   clock: () => Date = () => new Date(),
+  expectedUpdatedAt?: unknown,
 ): Promise<{ deleted: boolean; clearedItemCount: number }> {
   const trimmedId = id.trim()
   if (!trimmedId) {
     throw new ContentBadRequestError('Kategori-ID krävs.')
   }
 
+  const parsedExpected = parseExpectedUpdatedAtStrict(expectedUpdatedAt)
+
   let deleted = false
   let clearedItemCount = 0
 
   await dbInstance.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(galleryCategories)
+      .where(eq(galleryCategories.id, trimmedId))
+      .limit(1)
+
+    if (!existing) {
+      return
+    }
+
+    if (parsedExpected.mode === 'expected' && existing.updatedAt.getTime() !== parsedExpected.timestampMs) {
+      throw new ContentConflictError(
+        'Kategorin har ändrats av en annan administratör sedan dialogen öppnades. Ladda om och kontrollera innan du tar bort den.',
+        existing.updatedAt.toISOString(),
+      )
+    }
+
     const now = clock()
     // Explicitly clear references on gallery_items inside the same transaction
     // so photographs are ALWAYS preserved (even if foreign_keys pragma is off)
@@ -307,11 +368,22 @@ export async function deleteGalleryCategorySafely(
       .returning({ id: galleryItems.id })
     clearedItemCount = cleared.length
 
+    const whereClause =
+      parsedExpected.mode === 'expected'
+        ? and(eq(galleryCategories.id, trimmedId), eq(galleryCategories.updatedAt, parsedExpected.date))
+        : eq(galleryCategories.id, trimmedId)
+
     const removed = await tx
       .delete(galleryCategories)
-      .where(eq(galleryCategories.id, trimmedId))
+      .where(whereClause)
       .returning({ id: galleryCategories.id })
-    deleted = removed.length > 0
+
+    if (removed.length === 0) {
+      throw new ContentConflictError(
+        'Kategorin har ändrats av en annan administratör sedan dialogen öppnades. Ladda om och kontrollera innan du tar bort den.',
+      )
+    }
+    deleted = true
   })
 
   return { deleted, clearedItemCount }
@@ -450,6 +522,7 @@ export async function reorderVideoCategories(
   dbInstance: typeof defaultDb,
   orderedIds: unknown,
   clock: () => Date = () => new Date(),
+  expectedVersions?: Record<string, unknown> | null,
 ): Promise<CategoryRecord[]> {
   if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
     throw new ContentBadRequestError('En giltig lista med kategori-ID:n krävs.')
@@ -458,6 +531,17 @@ export async function reorderVideoCategories(
   const normalizedIds = orderedIds.map((id) => String(id).trim()).filter(Boolean)
   if (normalizedIds.length !== orderedIds.length || new Set(normalizedIds).size !== normalizedIds.length) {
     throw new ContentBadRequestError('Ogiltig eller duplicerad kategoriordning.')
+  }
+
+  const hasExpectedVersions = Boolean(expectedVersions && typeof expectedVersions === 'object' && !Array.isArray(expectedVersions))
+  const parsedExpectedById = new Map<string, Date>()
+  if (hasExpectedVersions) {
+    for (const [catId, rawVersion] of Object.entries(expectedVersions as Record<string, unknown>)) {
+      const parsed = parseExpectedUpdatedAtStrict(rawVersion)
+      if (parsed.mode === 'expected') {
+        parsedExpectedById.set(catId, parsed.date)
+      }
+    }
   }
 
   await dbInstance.transaction(async (tx) => {
@@ -470,15 +554,44 @@ export async function reorderVideoCategories(
       }
     }
 
+    if (hasExpectedVersions) {
+      if (existing.length !== normalizedIds.length || parsedExpectedById.size !== existing.length) {
+        throw new ContentConflictError(
+          'Videokategorilistan har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        )
+      }
+      for (const row of existing) {
+        const expectedDate = parsedExpectedById.get(row.id)
+        if (!expectedDate || row.updatedAt.getTime() !== expectedDate.getTime()) {
+          throw new ContentConflictError(
+            'Kategoriordningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+            row.updatedAt.toISOString(),
+          )
+        }
+      }
+    }
+
     const baseNow = clock().getTime()
     for (let i = 0; i < normalizedIds.length; i += 1) {
       const id = normalizedIds[i]!
       const prev = existingById.get(id)!
       const nextUpdatedAt = computeNextUpdatedAt(prev.updatedAt, baseNow)
-      await tx
+      const expectedDate = parsedExpectedById.get(id)
+      const whereClause = expectedDate
+        ? and(eq(videoCategories.id, id), eq(videoCategories.updatedAt, expectedDate))
+        : eq(videoCategories.id, id)
+
+      const updatedRows = await tx
         .update(videoCategories)
         .set({ sortOrder: i, updatedAt: nextUpdatedAt })
-        .where(eq(videoCategories.id, id))
+        .where(whereClause)
+        .returning({ id: videoCategories.id })
+
+      if (updatedRows.length === 0) {
+        throw new ContentConflictError(
+          'Kategoriordningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        )
+      }
     }
   })
 
@@ -489,16 +602,36 @@ export async function deleteVideoCategorySafely(
   dbInstance: typeof defaultDb,
   id: string,
   clock: () => Date = () => new Date(),
+  expectedUpdatedAt?: unknown,
 ): Promise<{ deleted: boolean; clearedItemCount: number }> {
   const trimmedId = id.trim()
   if (!trimmedId) {
     throw new ContentBadRequestError('Kategori-ID krävs.')
   }
 
+  const parsedExpected = parseExpectedUpdatedAtStrict(expectedUpdatedAt)
+
   let deleted = false
   let clearedItemCount = 0
 
   await dbInstance.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(videoCategories)
+      .where(eq(videoCategories.id, trimmedId))
+      .limit(1)
+
+    if (!existing) {
+      return
+    }
+
+    if (parsedExpected.mode === 'expected' && existing.updatedAt.getTime() !== parsedExpected.timestampMs) {
+      throw new ContentConflictError(
+        'Videokategorin har ändrats av en annan administratör sedan dialogen öppnades. Ladda om och kontrollera innan du tar bort den.',
+        existing.updatedAt.toISOString(),
+      )
+    }
+
     const now = clock()
     const cleared = await tx
       .update(videos)
@@ -507,11 +640,22 @@ export async function deleteVideoCategorySafely(
       .returning({ id: videos.id })
     clearedItemCount = cleared.length
 
+    const whereClause =
+      parsedExpected.mode === 'expected'
+        ? and(eq(videoCategories.id, trimmedId), eq(videoCategories.updatedAt, parsedExpected.date))
+        : eq(videoCategories.id, trimmedId)
+
     const removed = await tx
       .delete(videoCategories)
-      .where(eq(videoCategories.id, trimmedId))
+      .where(whereClause)
       .returning({ id: videoCategories.id })
-    deleted = removed.length > 0
+
+    if (removed.length === 0) {
+      throw new ContentConflictError(
+        'Videokategorin har ändrats av en annan administratör sedan dialogen öppnades. Ladda om och kontrollera innan du tar bort den.',
+      )
+    }
+    deleted = true
   })
 
   return { deleted, clearedItemCount }

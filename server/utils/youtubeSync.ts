@@ -3,6 +3,15 @@ import { siteSettings, videos } from '../db/schema'
 import { saveSiteSettingsWithMedia, saveVideoWithMedia } from './media/contentTransactions'
 import { publishToSocialMedia } from './social'
 import { getServerErrorMessage } from './error-message'
+import {
+  DEFAULT_YOUTUBE_CHANNEL_ID,
+  SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR,
+  SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED,
+  extractYouTubeHandle,
+  getConfiguredYouTubeChannelIdFromSettings,
+  isValidYouTubeChannelId,
+  normalizeYouTubeChannelSetting,
+} from './youtubeChannelConfig'
 
 export interface ParsedYouTubeVideo {
   videoId: string
@@ -38,23 +47,16 @@ export function extractYouTubeId(urlOrId: string): string | null {
 
 export async function resolveChannelId(input: string): Promise<string> {
   const trimmed = input.trim()
-  if (/^UC[a-zA-Z0-9_-]{22}$/.test(trimmed)) {
+  if (isValidYouTubeChannelId(trimmed)) {
     return trimmed
   }
 
   // Handle formats like "@det7egunget", "det7egunget", or full URL "https://youtube.com/@det7egunget"
-  let handle = trimmed
-  if (handle.includes('youtube.com/')) {
-    const parts = handle.split('youtube.com/')
-    const part = parts[1] || ''
-    handle = part.replace(/^\/?@?/, '')
-  } else {
-    handle = handle.replace(/^@/, '')
-  }
+  const handle = extractYouTubeHandle(trimmed)
 
   // Pre-configured known channel ID for Det 7:e Gunget
   if (handle.toLowerCase() === 'det7egunget') {
-    return 'UCFbpKRd0ggDlw4RPIXwIauQ'
+    return DEFAULT_YOUTUBE_CHANNEL_ID
   }
 
   try {
@@ -159,7 +161,7 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
     map[s.key] = s.value
   }
 
-  const rawChannel = map.youtube_channel_id || '@det7egunget'
+  const rawChannel = normalizeYouTubeChannelSetting(map.youtube_channel_id)
   const autoImport = map.youtube_auto_import !== 'false' // default true
   const autoSocial = map.youtube_auto_social !== 'false' // default true
 
@@ -173,19 +175,23 @@ export async function syncYouTubeVideos(options?: { force?: boolean }) {
     }
   }
 
-  // 2. Slå upp unikt channel ID om det är ett @handle
-  let channelId = map.youtube_channel_id_resolved
-  if (!channelId || !channelId.startsWith('UC') || rawChannel !== map.youtube_channel_last_resolved_for) {
+  // 2. Slå upp unikt channel ID om det är ett @handle (delad konsekvenslogik)
+  let channelId = getConfiguredYouTubeChannelIdFromSettings(map) || ''
+  if (!isValidYouTubeChannelId(channelId)) {
     channelId = await resolveChannelId(rawChannel)
-    if (channelId.startsWith('UC')) {
-      await saveSiteSettingsWithMedia(db, [
-        { key: 'youtube_channel_id_resolved', value: channelId },
-        { key: 'youtube_channel_last_resolved_for', value: rawChannel },
-      ])
-    }
+  }
+  if (
+    isValidYouTubeChannelId(channelId)
+    && (map[SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED] !== channelId
+      || map[SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR] !== rawChannel)
+  ) {
+    await saveSiteSettingsWithMedia(db, [
+      { key: SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED, value: channelId },
+      { key: SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR, value: rawChannel },
+    ])
   }
 
-  if (!channelId || !channelId.startsWith('UC')) {
+  if (!isValidYouTubeChannelId(channelId)) {
     throw new Error(`Kunde inte identifiera ett giltigt YouTube-kanal-ID (UC...) för "${rawChannel}".`)
   }
 

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { formatYouTubeCount, isValidStatNumber } from '~/utils/youtubeStats'
+import {
+  formatYouTubeCount,
+  sortAdminYouTubeVideos,
+  type AdminYouTubeSortKey,
+} from '~/utils/youtubeStats'
+import { DEFAULT_TIMELINE_TIMEZONE, formatCalendarIsoDate } from '~/utils/timelineGroups'
 
 interface YouTubeChannelStats {
   channelId: string
@@ -58,67 +63,409 @@ const emit = defineEmits<{
   (e: 'notify', message: string): void
 }>()
 
+const INITIAL_LOAD_TIMEOUT_MS = 10000
+const SYNC_POLL_INTERVAL_MS = 2500
+const STATUS_POLL_TIMEOUT_MS = 8000
+const MANUAL_REFRESH_TIMEOUT_MS = 35000
+const MAX_SYNC_POLL_ATTEMPTS = 60
+const MAX_CONSECUTIVE_POLL_ERRORS = 5
+
+let activeInitialAbortController: AbortController | null = null
+let activePollAbortController: AbortController | null = null
+let activeRefreshAbortController: AbortController | null = null
+
+class RequestTimeoutError extends Error {
+  readonly isTimeout = true
+  constructor(message = 'Förfrågan överskred tidsgränsen.') {
+    super(message)
+    this.name = 'RequestTimeoutError'
+  }
+}
+
+async function fetchWithBoundedTimeout<T>(
+  url: string,
+  options: { method?: 'GET' | 'POST'; headers?: Record<string, string> },
+  timeoutMs: number,
+  slot: 'initial' | 'poll' | 'refresh',
+): Promise<T> {
+  const controller = new AbortController()
+  if (slot === 'initial') {
+    activeInitialAbortController?.abort()
+    activeInitialAbortController = controller
+  } else if (slot === 'poll') {
+    activePollAbortController?.abort()
+    activePollAbortController = controller
+  } else {
+    activeRefreshAbortController?.abort()
+    activeRefreshAbortController = controller
+  }
+
+  let timedOut = false
+  const timeoutId = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  try {
+    return await $fetch<T>(url, {
+      ...options,
+      signal: controller.signal,
+      retry: 0,
+    })
+  } catch (err: unknown) {
+    if (timedOut) {
+      throw new RequestTimeoutError()
+    }
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
+    if (slot === 'initial' && activeInitialAbortController === controller) {
+      activeInitialAbortController = null
+    } else if (slot === 'poll' && activePollAbortController === controller) {
+      activePollAbortController = null
+    } else if (slot === 'refresh' && activeRefreshAbortController === controller) {
+      activeRefreshAbortController = null
+    }
+  }
+}
+
 const {
   data: ytData,
   status: loadStatus,
-  refresh: refreshYouTubeData,
 } = await useAsyncData<YouTubeAdminStatsResponse>('admin-youtube-stats', () =>
-  $fetch<YouTubeAdminStatsResponse>('/api/admin/youtube/stats', {
-    headers: { 'Cache-Control': 'no-cache' },
-    retry: 0,
-  }),
+  fetchWithBoundedTimeout<YouTubeAdminStatsResponse>(
+    '/api/admin/youtube/stats',
+    { headers: { 'Cache-Control': 'no-cache' } },
+    INITIAL_LOAD_TIMEOUT_MS,
+    'initial',
+  ),
 )
 
 const isRefreshing = ref(false)
+const isReconciling = ref(false)
+const cooldownUntilMs = ref<number | null>(null)
 const cooldownSecondsLeft = ref(0)
+const isPollingSync = ref(false)
+const pollTimedOut = ref(false)
+const wasWaitingForExternalSync = ref(false)
 const actionFeedback = ref<{ type: 'success' | 'warning' | 'error' | 'info'; text: string } | null>(null)
+
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+let pollRequestInFlight = false
+let pollAttempts = 0
+let consecutivePollErrors = 0
+let isUnmounted = false
+
+const fetchLatestStatsBounded = (slot: 'poll' | 'refresh' = 'poll') =>
+  fetchWithBoundedTimeout<YouTubeAdminStatsResponse>(
+    '/api/admin/youtube/stats',
+    { headers: { 'Cache-Control': 'no-cache' } },
+    STATUS_POLL_TIMEOUT_MS,
+    slot,
+  )
+
+const updateCooldownSecondsLeft = () => {
+  if (!cooldownUntilMs.value) {
+    cooldownSecondsLeft.value = 0
+    return
+  }
+  const remaining = Math.ceil((cooldownUntilMs.value - Date.now()) / 1000)
+  if (remaining <= 0) {
+    cooldownUntilMs.value = null
+    cooldownSecondsLeft.value = 0
+  } else {
+    cooldownSecondsLeft.value = remaining
+  }
+}
 
 const syncCooldownFromData = () => {
   const remainingMs = ytData.value?.sync?.cooldownRemainingMs ?? 0
-  cooldownSecondsLeft.value = remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0
+  cooldownUntilMs.value = remainingMs > 0 ? Date.now() + remainingMs : null
+  updateCooldownSecondsLeft()
 }
 
-watch(ytData, syncCooldownFromData, { immediate: true })
+const stopSyncPolling = () => {
+  isPollingSync.value = false
+  if (pollTimer) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  if (activePollAbortController) {
+    activePollAbortController.abort()
+    activePollAbortController = null
+  }
+}
+
+const scheduleNextPoll = () => {
+  if (isUnmounted || !isPollingSync.value) return
+  if (pollTimer) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+  if (typeof document !== 'undefined' && document.hidden) {
+    return
+  }
+  pollTimer = setTimeout(() => {
+    pollTimer = null
+    void pollSyncStatusOnce()
+  }, SYNC_POLL_INTERVAL_MS)
+}
+
+const applyCompletedSyncFeedback = (fresh: YouTubeAdminStatsResponse) => {
+  const status = fresh.sync.lastSync?.status
+  const msg = fresh.sync.lastSync?.messageSv || 'YouTube-statistik har uppdaterats.'
+  const type = status === 'updated'
+    ? 'success'
+    : status === 'partial' || status === 'missing_api_key'
+      ? 'warning'
+      : status
+        ? 'error'
+        : 'info'
+  actionFeedback.value = { type, text: msg }
+  emit('notify', msg)
+}
+
+const pollSyncStatusOnce = async () => {
+  if (isUnmounted || !isPollingSync.value || pollRequestInFlight || isRefreshing.value) return
+  if (typeof document !== 'undefined' && document.hidden) return
+
+  pollRequestInFlight = true
+  try {
+    const fresh = await fetchLatestStatsBounded()
+    if (isUnmounted) return
+
+    ytData.value = fresh
+    consecutivePollErrors = 0
+
+    if (!fresh.sync.syncInProgress) {
+      stopSyncPolling()
+      pollTimedOut.value = false
+      if (wasWaitingForExternalSync.value) {
+        wasWaitingForExternalSync.value = false
+        applyCompletedSyncFeedback(fresh)
+      }
+      return
+    }
+
+    pollAttempts += 1
+    if (pollAttempts >= MAX_SYNC_POLL_ATTEMPTS) {
+      stopSyncPolling()
+      pollTimedOut.value = true
+      wasWaitingForExternalSync.value = false
+      actionFeedback.value = {
+        type: 'warning',
+        text: 'Synkroniseringen tog längre tid än väntat. Du kan försöka uppdatera igen.',
+      }
+      return
+    }
+
+    scheduleNextPoll()
+  } catch {
+    if (isUnmounted || !isPollingSync.value) return
+    consecutivePollErrors += 1
+    if (consecutivePollErrors >= MAX_CONSECUTIVE_POLL_ERRORS) {
+      stopSyncPolling()
+      pollTimedOut.value = true
+      wasWaitingForExternalSync.value = false
+      actionFeedback.value = {
+        type: 'error',
+        text: 'Kunde inte kontrollera synkroniseringsstatus just nu. Försök uppdatera igen om en stund.',
+      }
+      return
+    }
+    scheduleNextPoll()
+  } finally {
+    pollRequestInFlight = false
+  }
+}
+
+const startSyncPolling = () => {
+  if (isUnmounted || isPollingSync.value) return
+  isPollingSync.value = true
+  pollTimedOut.value = false
+  pollAttempts = 0
+  consecutivePollErrors = 0
+  wasWaitingForExternalSync.value = true
+  scheduleNextPoll()
+}
+
+const reconcileStatusAfterUncertainRefresh = async () => {
+  if (isUnmounted) return
+  isReconciling.value = true
+  actionFeedback.value = {
+    type: 'info',
+    text: 'Förfrågan tog längre tid än väntat. Kontrollerar om uppdateringen fortfarande pågår på servern...',
+  }
+  try {
+    const fresh = await fetchLatestStatsBounded()
+    if (isUnmounted) return
+    ytData.value = fresh
+    if (fresh.sync.syncInProgress) {
+      startSyncPolling()
+    } else {
+      pollTimedOut.value = false
+      applyCompletedSyncFeedback(fresh)
+    }
+  } catch {
+    if (isUnmounted) return
+    // Start bounded polling to recover safely without triggering a duplicate POST refresh
+    startSyncPolling()
+  } finally {
+    isReconciling.value = false
+  }
+}
+
+const handleVisibilityOrFocus = () => {
+  updateCooldownSecondsLeft()
+  if (typeof document !== 'undefined' && document.hidden) {
+    if (pollTimer) {
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+    return
+  }
+  if (isPollingSync.value && !pollRequestInFlight) {
+    void pollSyncStatusOnce()
+  }
+}
+
+watch(
+  ytData,
+  (next) => {
+    syncCooldownFromData()
+    if (!import.meta.client) return
+    if (next?.sync?.syncInProgress) {
+      if (!isRefreshing.value && !pollTimedOut.value) {
+        startSyncPolling()
+      }
+    } else {
+      stopSyncPolling()
+      pollTimedOut.value = false
+    }
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
-  cooldownTimer = setInterval(() => {
-    if (cooldownSecondsLeft.value > 0) {
-      cooldownSecondsLeft.value = Math.max(0, cooldownSecondsLeft.value - 1)
-    }
-  }, 1000)
+  isUnmounted = false
+  updateCooldownSecondsLeft()
+  cooldownTimer = setInterval(updateCooldownSecondsLeft, 1000)
+  document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+  window.addEventListener('focus', handleVisibilityOrFocus)
+  if (ytData.value?.sync?.syncInProgress && !isRefreshing.value) {
+    startSyncPolling()
+  }
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
+  stopSyncPolling()
+  if (activeInitialAbortController) {
+    activeInitialAbortController.abort()
+    activeInitialAbortController = null
+  }
+  if (activeRefreshAbortController) {
+    activeRefreshAbortController.abort()
+    activeRefreshAbortController = null
+  }
   if (cooldownTimer) {
     clearInterval(cooldownTimer)
     cooldownTimer = null
   }
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('focus', handleVisibilityOrFocus)
+  }
 })
 
+const isSyncBusy = computed(() =>
+  isRefreshing.value
+  || isReconciling.value
+  || (Boolean(ytData.value?.sync?.syncInProgress) && !pollTimedOut.value),
+)
+
 const triggerManualRefresh = async () => {
-  if (isRefreshing.value || ytData.value?.sync?.syncInProgress || cooldownSecondsLeft.value > 0) return
+  if (isSyncBusy.value || cooldownSecondsLeft.value > 0) return
 
   isRefreshing.value = true
+  pollTimedOut.value = false
+  wasWaitingForExternalSync.value = false
+  stopSyncPolling()
   actionFeedback.value = null
+  let timedOutLocally = false
   try {
-    const res = await $fetch<{ success: boolean; result: YouTubeSyncSummary }>('/api/admin/youtube/stats/refresh', {
-      method: 'POST',
-    })
-    await refreshYouTubeData()
-    const msg = res.result?.messageSv || 'YouTube-statistik har uppdaterats.'
-    const type = res.result?.status === 'updated'
-      ? 'success'
-      : res.result?.status === 'partial' || res.result?.status === 'missing_api_key'
-        ? 'warning'
-        : 'error'
+    const res = await fetchWithBoundedTimeout<{ success: boolean; result: YouTubeSyncSummary }>(
+      '/api/admin/youtube/stats/refresh',
+      { method: 'POST' },
+      MANUAL_REFRESH_TIMEOUT_MS,
+      'refresh',
+    )
+    if (isUnmounted) return
+    let reloaded = false
+    try {
+      const fresh = await fetchLatestStatsBounded('refresh')
+      if (!isUnmounted) {
+        ytData.value = fresh
+        reloaded = true
+      }
+    } catch {
+      if (!isUnmounted) {
+        try {
+          const fallbackFresh = await fetchLatestStatsBounded('refresh')
+          if (!isUnmounted) {
+            ytData.value = fallbackFresh
+            reloaded = true
+          }
+        } catch {
+          // Bounded fallback also failed; preserve existing cached UI data without misreporting sync failure
+        }
+      }
+    }
+    if (isUnmounted) return
+    if (!reloaded && ytData.value) {
+      ytData.value = {
+        ...ytData.value,
+        sync: {
+          ...ytData.value.sync,
+          syncInProgress: false,
+          lastSync: res.result ?? ytData.value.sync.lastSync,
+        },
+      }
+    }
+    const syncMsg = res.result?.messageSv || 'YouTube-statistik har uppdaterats.'
+    const syncSucceeded = res.result?.status === 'updated'
+      || res.result?.status === 'partial'
+      || res.result?.status === 'missing_api_key'
+    const msg = reloaded
+      ? syncMsg
+      : syncSucceeded
+        ? `${syncMsg} De uppdaterade siffrorna kunde dock inte läsas in i vyn just nu – tidigare visad statistik behålls.`
+        : syncMsg
+    const type = !reloaded && syncSucceeded
+      ? 'warning'
+      : res.result?.status === 'updated'
+        ? 'success'
+        : res.result?.status === 'partial' || res.result?.status === 'missing_api_key'
+          ? 'warning'
+          : 'error'
     actionFeedback.value = { type, text: msg }
     emit('notify', msg)
   } catch (err: unknown) {
+    if (isUnmounted) return
+    if (err instanceof RequestTimeoutError) {
+      timedOutLocally = true
+      isRefreshing.value = false
+      await reconcileStatusAfterUncertainRefresh()
+      return
+    }
     const fetchErr = err as { statusCode?: number; data?: { message?: string; data?: { retryAfterMs?: number } }; message?: string }
     const retryAfterMs = fetchErr?.data?.data?.retryAfterMs
     if (fetchErr?.statusCode === 429 && typeof retryAfterMs === 'number') {
-      cooldownSecondsLeft.value = Math.max(1, Math.ceil(retryAfterMs / 1000))
+      cooldownUntilMs.value = Date.now() + retryAfterMs
+      updateCooldownSecondsLeft()
     }
     const msg = fetchErr?.data?.message || fetchErr?.message || 'Kunde inte uppdatera YouTube-statistik just nu.'
     actionFeedback.value = {
@@ -126,15 +473,27 @@ const triggerManualRefresh = async () => {
       text: msg,
     }
     emit('notify', `⚠️ ${msg}`)
-    await refreshYouTubeData()
+    try {
+      const fresh = await fetchLatestStatsBounded()
+      if (!isUnmounted) {
+        ytData.value = fresh
+      }
+    } catch {
+      // Ignore secondary refresh error; polling below will handle recovery if 409
+    }
+    if (!isUnmounted && (fetchErr?.statusCode === 409 || ytData.value?.sync?.syncInProgress)) {
+      startSyncPolling()
+    }
   } finally {
-    isRefreshing.value = false
+    if (!timedOutLocally) {
+      isRefreshing.value = false
+    }
   }
 }
 
 const statusPresentation = computed(() => {
   const sync = ytData.value?.sync
-  if (isRefreshing.value || sync?.syncInProgress) {
+  if (isSyncBusy.value) {
     return {
       label: 'Uppdatering pågår',
       dotClass: 'status-info animate-pulse',
@@ -213,15 +572,13 @@ const formatSvDateTime = (ts: string | number | Date | null | undefined) => {
 
 const formatSvDate = (ts: string | number | Date | null | undefined) => {
   if (!ts) return '–'
-  const d = new Date(ts)
-  if (Number.isNaN(d.getTime())) return '–'
-  return d.toLocaleDateString('sv-SE')
+  return formatCalendarIsoDate(ts, DEFAULT_TIMELINE_TIMEZONE) || '–'
 }
 
 // Table search, category filter, and sorting
 const searchQuery = ref('')
 const selectedCategory = ref<string>('all')
-type TableSortKey = 'views' | 'likes' | 'comments' | 'publishedAt' | 'title' | 'syncedAt'
+type TableSortKey = AdminYouTubeSortKey
 const sortKey = ref<TableSortKey>('views')
 const sortDir = ref<'desc' | 'asc'>('desc')
 
@@ -242,12 +599,6 @@ const categoryNameById = computed(() => {
   return map
 })
 
-const toSortableEpoch = (raw: string | number | Date | null | undefined): number | null => {
-  if (!raw) return null
-  const t = new Date(raw).getTime()
-  return Number.isFinite(t) ? t : null
-}
-
 const filteredAndSortedVideos = computed(() => {
   let list = [...(ytData.value?.videos || [])]
 
@@ -264,41 +615,7 @@ const filteredAndSortedVideos = computed(() => {
     )
   }
 
-  const dir = sortDir.value === 'desc' ? -1 : 1
-  return list.sort((a, b) => {
-    if (sortKey.value === 'title') {
-      const cmp = a.title.localeCompare(b.title, 'sv-SE', { sensitivity: 'base' })
-      return cmp !== 0 ? cmp * dir : a.id.localeCompare(b.id)
-    }
-
-    let aVal: number | null = null
-    let bVal: number | null = null
-    if (sortKey.value === 'views') {
-      aVal = isValidStatNumber(a.youtubeViewCount) ? a.youtubeViewCount : null
-      bVal = isValidStatNumber(b.youtubeViewCount) ? b.youtubeViewCount : null
-    } else if (sortKey.value === 'likes') {
-      aVal = isValidStatNumber(a.youtubeLikeCount) ? a.youtubeLikeCount : null
-      bVal = isValidStatNumber(b.youtubeLikeCount) ? b.youtubeLikeCount : null
-    } else if (sortKey.value === 'comments') {
-      aVal = isValidStatNumber(a.youtubeCommentCount) ? a.youtubeCommentCount : null
-      bVal = isValidStatNumber(b.youtubeCommentCount) ? b.youtubeCommentCount : null
-    } else if (sortKey.value === 'publishedAt') {
-      aVal = toSortableEpoch(a.publishedAt)
-      bVal = toSortableEpoch(b.publishedAt)
-    } else if (sortKey.value === 'syncedAt') {
-      aVal = toSortableEpoch(a.youtubeStatsSyncedAt)
-      bVal = toSortableEpoch(b.youtubeStatsSyncedAt)
-    }
-
-    if (aVal !== null && bVal !== null && aVal !== bVal) {
-      return (aVal - bVal) * dir
-    }
-    if (aVal !== null || bVal !== null) {
-      return aVal !== null ? -1 : 1
-    }
-    const titleCmp = a.title.localeCompare(b.title, 'sv-SE', { sensitivity: 'base' })
-    return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
-  })
+  return sortAdminYouTubeVideos(list, sortKey.value, sortDir.value)
 })
 
 const sortIndicator = (key: TableSortKey) => {
@@ -341,13 +658,13 @@ const sortIndicator = (key: TableSortKey) => {
         <button
           type="button"
           class="btn btn-primary btn-sm rounded-xl font-bold flex items-center gap-2 cursor-pointer"
-          :disabled="isRefreshing || ytData?.sync?.syncInProgress || cooldownSecondsLeft > 0"
+          :disabled="isSyncBusy || cooldownSecondsLeft > 0"
           data-testid="youtube-manual-refresh-btn"
           @click="triggerManualRefresh"
         >
-          <span v-if="isRefreshing || ytData?.sync?.syncInProgress" class="loading loading-spinner loading-xs" />
+          <span v-if="isSyncBusy" class="loading loading-spinner loading-xs" />
           <span v-else aria-hidden="true">↻</span>
-          <span v-if="isRefreshing || ytData?.sync?.syncInProgress">Uppdaterar...</span>
+          <span v-if="isSyncBusy">Uppdaterar...</span>
           <span v-else-if="cooldownSecondsLeft > 0">Vänta {{ cooldownSecondsLeft }}s</span>
           <span v-else>Uppdatera YouTube-statistik</span>
         </button>

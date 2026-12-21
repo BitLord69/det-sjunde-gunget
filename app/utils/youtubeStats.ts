@@ -1,4 +1,5 @@
 export type VideoSortOption = 'default' | 'most_viewed' | 'newest' | 'oldest'
+export type AdminYouTubeSortKey = 'views' | 'likes' | 'comments' | 'publishedAt' | 'title' | 'syncedAt'
 
 export interface VideoWithStatsLike {
   id: string
@@ -8,6 +9,7 @@ export interface VideoWithStatsLike {
   youtubeViewCount?: number | null
   youtubeLikeCount?: number | null
   youtubeCommentCount?: number | null
+  youtubeStatsSyncedAt?: Date | string | number | null
 }
 
 const numberFormatters = new Map<string, Intl.NumberFormat>()
@@ -84,6 +86,55 @@ function compareStrings(a: string, b: string): number {
 }
 
 /**
+ * Deterministic, antisymmetric comparator for nullable numeric metrics/timestamps.
+ * - Missing (null) values are ALWAYS placed last regardless of sort direction.
+ * - Equal non-null values and dual-null pairs return 0 so caller tie-breakers run.
+ */
+export function compareNullableNumbers(
+  a: number | null,
+  b: number | null,
+  direction: 'asc' | 'desc',
+): number {
+  if (a === null && b === null) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  if (a === b) return 0
+  return direction === 'desc' ? b - a : a - b
+}
+
+export function compareVideos<T extends VideoWithStatsLike>(
+  a: T,
+  b: T,
+  sortBy: Exclude<VideoSortOption, 'default'>,
+): number {
+  if (sortBy === 'most_viewed') {
+    const aViews = isValidStatNumber(a.youtubeViewCount) ? a.youtubeViewCount : null
+    const bViews = isValidStatNumber(b.youtubeViewCount) ? b.youtubeViewCount : null
+    const viewsCmp = compareNullableNumbers(aViews, bViews, 'desc')
+    if (viewsCmp !== 0) return viewsCmp
+
+    const dateCmp = compareNullableNumbers(toEpochMs(a.publishedAt), toEpochMs(b.publishedAt), 'desc')
+    if (dateCmp !== 0) return dateCmp
+
+    const titleCmp = compareStrings(a.title, b.title)
+    return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
+  }
+
+  const dateCmp = compareNullableNumbers(
+    toEpochMs(a.publishedAt),
+    toEpochMs(b.publishedAt),
+    sortBy === 'newest' ? 'desc' : 'asc',
+  )
+  if (dateCmp !== 0) return dateCmp
+
+  const aOrder = a.sortOrder ?? 0
+  const bOrder = b.sortOrder ?? 0
+  if (aOrder !== bOrder) return aOrder - bOrder
+  const titleCmp = compareStrings(a.title, b.title)
+  return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
+}
+
+/**
  * Pure, deterministic video sorting that never mutates the source array.
  * Missing statistics or dates are always placed after known values.
  */
@@ -95,37 +146,51 @@ export function sortVideos<T extends VideoWithStatsLike>(
     return [...items]
   }
 
-  return [...items].sort((a, b) => {
-    if (sortBy === 'most_viewed') {
-      const aViews = isValidStatNumber(a.youtubeViewCount) ? a.youtubeViewCount : null
-      const bViews = isValidStatNumber(b.youtubeViewCount) ? b.youtubeViewCount : null
-      if (aViews !== null && bViews !== null) {
-        const diff = bViews - aViews
-        if (diff !== 0) return diff
-      } else if (aViews !== null || bViews !== null) {
-        return aViews !== null ? -1 : 1
-      }
-      const aDate = toEpochMs(a.publishedAt)
-      const bDate = toEpochMs(b.publishedAt)
-      if (aDate !== null && bDate !== null && bDate !== aDate) return bDate - aDate
-      if (aDate !== null || bDate !== null) return aDate !== null ? -1 : 1
-      const titleCmp = compareStrings(a.title, b.title)
-      return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
-    }
+  return [...items].sort((a, b) => compareVideos(a, b, sortBy))
+}
 
-    const aDate = toEpochMs(a.publishedAt)
-    const bDate = toEpochMs(b.publishedAt)
-    if (aDate !== null && bDate !== null && aDate !== bDate) {
-      return sortBy === 'newest' ? bDate - aDate : aDate - bDate
-    }
-    if (aDate !== null || bDate !== null) {
-      return aDate !== null ? -1 : 1
-    }
+export function compareAdminYouTubeVideos<T extends VideoWithStatsLike>(
+  a: T,
+  b: T,
+  sortKey: AdminYouTubeSortKey,
+  sortDir: 'asc' | 'desc',
+): number {
+  if (sortKey === 'title') {
+    const dir = sortDir === 'desc' ? -1 : 1
+    const cmp = compareStrings(a.title, b.title)
+    return cmp !== 0 ? cmp * dir : a.id.localeCompare(b.id)
+  }
 
-    const aOrder = a.sortOrder ?? 0
-    const bOrder = b.sortOrder ?? 0
-    if (aOrder !== bOrder) return aOrder - bOrder
-    const titleCmp = compareStrings(a.title, b.title)
-    return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
-  })
+  let aVal: number | null = null
+  let bVal: number | null = null
+  if (sortKey === 'views') {
+    aVal = isValidStatNumber(a.youtubeViewCount) ? a.youtubeViewCount : null
+    bVal = isValidStatNumber(b.youtubeViewCount) ? b.youtubeViewCount : null
+  } else if (sortKey === 'likes') {
+    aVal = isValidStatNumber(a.youtubeLikeCount) ? a.youtubeLikeCount : null
+    bVal = isValidStatNumber(b.youtubeLikeCount) ? b.youtubeLikeCount : null
+  } else if (sortKey === 'comments') {
+    aVal = isValidStatNumber(a.youtubeCommentCount) ? a.youtubeCommentCount : null
+    bVal = isValidStatNumber(b.youtubeCommentCount) ? b.youtubeCommentCount : null
+  } else if (sortKey === 'publishedAt') {
+    aVal = toEpochMs(a.publishedAt)
+    bVal = toEpochMs(b.publishedAt)
+  } else if (sortKey === 'syncedAt') {
+    aVal = toEpochMs(a.youtubeStatsSyncedAt)
+    bVal = toEpochMs(b.youtubeStatsSyncedAt)
+  }
+
+  const metricCmp = compareNullableNumbers(aVal, bVal, sortDir)
+  if (metricCmp !== 0) return metricCmp
+
+  const titleCmp = compareStrings(a.title, b.title)
+  return titleCmp !== 0 ? titleCmp : a.id.localeCompare(b.id)
+}
+
+export function sortAdminYouTubeVideos<T extends VideoWithStatsLike>(
+  items: readonly T[],
+  sortKey: AdminYouTubeSortKey,
+  sortDir: 'asc' | 'desc',
+): T[] {
+  return [...items].sort((a, b) => compareAdminYouTubeVideos(a, b, sortKey, sortDir))
 }

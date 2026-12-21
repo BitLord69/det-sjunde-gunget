@@ -1,6 +1,15 @@
+import { inArray } from 'drizzle-orm'
 import { db } from '../../db/client'
+import { siteSettings } from '../../db/schema'
 import { requireAdminAuth } from '../../utils/auth'
 import { saveSiteSettingsWithMedia } from '../../utils/media/contentTransactions'
+import {
+  SETTINGS_KEY_YOUTUBE_CHANNEL_ID,
+  SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR,
+  SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED,
+  normalizeYouTubeChannelSetting,
+} from '../../utils/youtubeChannelConfig'
+import { SETTINGS_KEY_CHANNEL_STATS } from '../../utils/youtubeStatsSync'
 
 export default defineEventHandler(async (event) => {
   await requireAdminAuth(event)
@@ -64,8 +73,18 @@ export default defineEventHandler(async (event) => {
     entries.push({ key: 'social_mock_mode', value: body.socialMockMode ? 'true' : 'false' })
   }
 
+  let youtubeChannelChanged = false
   if (body.youtubeChannelId !== undefined) {
-    entries.push({ key: 'youtube_channel_id', value: body.youtubeChannelId.trim() })
+    const nextChannelValue = String(body.youtubeChannelId).trim()
+    const [existingChannelRow] = await db
+      .select({ value: siteSettings.value })
+      .from(siteSettings)
+      .where(inArray(siteSettings.key, [SETTINGS_KEY_YOUTUBE_CHANNEL_ID]))
+      .limit(1)
+    const prevNormalized = normalizeYouTubeChannelSetting(existingChannelRow?.value)
+    const nextNormalized = normalizeYouTubeChannelSetting(nextChannelValue)
+    youtubeChannelChanged = prevNormalized !== nextNormalized
+    entries.push({ key: SETTINGS_KEY_YOUTUBE_CHANNEL_ID, value: nextChannelValue })
   }
 
   if (body.youtubeAutoImport !== undefined) {
@@ -78,6 +97,18 @@ export default defineEventHandler(async (event) => {
 
   if (entries.length > 0) {
     await saveSiteSettingsWithMedia(db, entries)
+  }
+
+  if (youtubeChannelChanged) {
+    await db
+      .delete(siteSettings)
+      .where(
+        inArray(siteSettings.key, [
+          SETTINGS_KEY_YOUTUBE_CHANNEL_RESOLVED,
+          SETTINGS_KEY_YOUTUBE_CHANNEL_LAST_RESOLVED_FOR,
+          SETTINGS_KEY_CHANNEL_STATS,
+        ]),
+      )
   }
 
   return { success: true }

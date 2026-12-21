@@ -205,3 +205,83 @@ test('gallery category CRUD, optimistic concurrency, reordering, photo assignmen
     }
   }
 })
+
+test('Phase 7: gallery category concurrent edit safety blocks stale delete and stale reorder while preserving items', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gunget-gcat-concurrency-'))
+  const dbFile = path.join(tmpDir, 'test.db')
+  const client = createClient({ url: `file:${dbFile}` })
+  const db = drizzle(client, { schema })
+
+  try {
+    await applyMigrationsUpTo(client, 3)
+
+    const catA = await saveGalleryCategory(db, { nameSv: 'Live', nameEn: 'Live' })
+    const catB = await saveGalleryCategory(db, { nameSv: 'Studio', nameEn: 'Studio' })
+
+    const photo = await saveGalleryItemWithMedia(db, {
+      category: 'photo',
+      subcategoryId: catA.category.id,
+      mediaUrl: '/media/photo-safe.jpg',
+      altTextSv: 'Säkert foto',
+    })
+
+    // Admin 1 captures stale updatedAt before Admin 2 renames catA
+    const staleUpdatedAtA = catA.category.updatedAt.toISOString()
+    const staleVersions = {
+      [catA.category.id]: catA.category.updatedAt.toISOString(),
+      [catB.category.id]: catB.category.updatedAt.toISOString(),
+    }
+
+    // Admin 2 renames catA
+    const renamedA = await saveGalleryCategory(db, {
+      id: catA.category.id,
+      nameSv: 'Konsert',
+      nameEn: 'Concert',
+      expectedUpdatedAt: staleUpdatedAtA,
+    })
+
+    // Admin 1 attempts stale delete -> MUST fail with ContentConflictError and preserve BOTH category and photo!
+    await assert.rejects(
+      () => deleteGalleryCategorySafely(db, catA.category.id, undefined, staleUpdatedAtA),
+      ContentConflictError,
+    )
+    const [photoAfterConflict] = await db
+      .select()
+      .from(schema.galleryItems)
+      .where(eq(schema.galleryItems.id, photo.id))
+    assert.equal(photoAfterConflict.subcategoryId, catA.category.id, 'Stale delete conflict must NOT clear photo subcategoryId')
+
+    // Admin 1 attempts stale reorder -> MUST fail with ContentConflictError!
+    await assert.rejects(
+      () => reorderGalleryCategories(db, [catB.category.id, catA.category.id], undefined, staleVersions),
+      ContentConflictError,
+    )
+
+    // With fresh versions, reorder succeeds
+    const freshVersions = {
+      [catA.category.id]: renamedA.category.updatedAt.toISOString(),
+      [catB.category.id]: catB.category.updatedAt.toISOString(),
+    }
+    const reordered = await reorderGalleryCategories(db, [catB.category.id, catA.category.id], undefined, freshVersions)
+    assert.deepEqual(reordered.map((c) => c.id), [catB.category.id, catA.category.id])
+
+    // Deleting with fresh updatedAt succeeds and preserves photo as uncategorized
+    const freshA = reordered.find((c) => c.id === catA.category.id)
+    const delRes = await deleteGalleryCategorySafely(db, catA.category.id, undefined, freshA.updatedAt.toISOString())
+    assert.equal(delRes.deleted, true)
+    assert.equal(delRes.clearedItemCount, 1)
+    const [photoAfterDelete] = await db
+      .select()
+      .from(schema.galleryItems)
+      .where(eq(schema.galleryItems.id, photo.id))
+    assert.ok(photoAfterDelete)
+    assert.equal(photoAfterDelete.subcategoryId, null)
+  } finally {
+    client.close()
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    } catch {
+      // ignore
+    }
+  }
+})

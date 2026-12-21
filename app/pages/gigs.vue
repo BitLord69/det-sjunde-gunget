@@ -64,6 +64,54 @@ const filteredPastGigs = computed(() => {
   })
 })
 
+const pastGigGroups = computed(() =>
+  groupItemsByMonth(filteredPastGigs.value, (g) => g.date, locale.value),
+)
+
+const activePastMonthKey = ref('')
+const { scrollToElement } = useSmoothScroll()
+
+watch(
+  pastGigGroups,
+  (groups) => {
+    if (groups.length > 0 && !groups.some((g) => g.key === activePastMonthKey.value)) {
+      activePastMonthKey.value = groups[0]!.key
+    }
+  },
+  { immediate: true },
+)
+
+const scrollToPastMonth = (groupKey: string) => {
+  activePastMonthKey.value = groupKey
+  scrollToElement(`gig-month-${groupKey}`, 96)
+}
+
+const isPastGigRightAligned = (gigId: string) => {
+  const idx = filteredPastGigs.value.findIndex((g) => g.id === gigId)
+  return idx >= 0 && idx % 2 === 1
+}
+
+const updateActivePastMonthOnScroll = () => {
+  if (currentTab.value !== 'past') return
+  for (const group of pastGigGroups.value) {
+    const el = document.getElementById(`gig-month-${group.key}`)
+    if (!el) continue
+    const rect = el.getBoundingClientRect()
+    if (rect.top <= 200 && rect.bottom > 80) {
+      activePastMonthKey.value = group.key
+      break
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('scroll', updateActivePastMonthOnScroll, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', updateActivePastMonthOnScroll)
+})
+
 // Vintage Poster Studio Modal State
 const selectedPosterGig = ref<GigItem | null>(null)
 const isPosterModalOpen = ref(false)
@@ -385,112 +433,139 @@ const formatGigDate = (dateVal: number | string | Date) => {
               </div>
             </div>
 
-            <ul v-if="filteredPastGigs.length > 0" class="timeline timeline-vertical timeline-compact">
-              <li v-for="(gig, idx) in filteredPastGigs" :key="gig.id">
-                <hr v-if="idx > 0" class="bg-primary/40">
-                <div class="timeline-middle">
-                  <span class="flex items-center justify-center w-4 h-4 rounded-full bg-linear-to-br from-amber-200 via-primary to-secondary border-2 border-base-100 shadow-[0_0_10px_rgba(235,210,156,0.55)]" />
+            <!-- News-style Timeline Navigator (Mobile/Tablet Join Quick-Jump + Desktop Right Scrubber) -->
+            <TimelineNavigator
+              :groups="pastGigGroups"
+              :active-key="activePastMonthKey"
+              :aria-label="locale === 'en' ? 'Past gigs timeline navigation' : 'Tidslinjenavigering för tidigare spelningar'"
+              @jump="scrollToPastMonth"
+            />
+
+            <!-- News-style Month/Year Grouped Staggered Chronological Timeline -->
+            <div v-if="pastGigGroups.length > 0" class="space-y-8">
+              <section
+                v-for="group in pastGigGroups"
+                :id="`gig-month-${group.key}`"
+                :key="group.key"
+                class="scroll-mt-24 space-y-4"
+              >
+                <div class="flex items-center gap-3">
+                  <h3 class="font-heading text-lg sm:text-xl font-bold text-primary whitespace-nowrap">
+                    {{ group.monthLabel }}
+                  </h3>
+                  <div class="h-px flex-1 bg-primary/20" />
+                  <span class="text-xs font-mono text-base-content/55">
+                    {{ group.items.length }}
+                  </span>
                 </div>
 
-                <div class="timeline-end timeline-box w-full rounded-xl border border-primary/20 bg-base-200/60 hover:bg-base-200/85 transition-colors p-4 mb-3 space-y-3 shadow-sm">
-                  <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                    <!-- Faded date stub -->
-                    <div class="bg-base-300 text-base-content/75 text-center px-3.5 py-2 rounded-lg font-mono text-xs font-bold min-w-22 border border-primary/15 shrink-0">
-                      <div class="text-lg font-heading font-black text-primary">{{ formatGigDate(gig.date).day }}</div>
-                      <div class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }} {{ formatGigDate(gig.date).year }}</div>
-                    </div>
+                <div class="relative flex flex-col gap-5">
+                  <div class="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-primary/20 -translate-x-1/2 pointer-events-none" />
 
-                    <!-- Optional Poster Thumbnail -->
-                    <button
-                      v-if="gig.posterUrl"
-                      type="button"
-                      class="w-12 h-16 rounded-md overflow-hidden border border-primary/35 shadow shrink-0 cursor-pointer hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      :aria-label="locale === 'en' ? `View poster for ${gig.venue}` : `Visa affisch för ${gig.venue}`"
-                      @click="openPoster(gig as unknown as GigItem)"
-                    >
-                      <NuxtImg
-                        :src="gig.posterUrl"
-                        :provider="resolveNuxtImgProvider(gig.posterUrl)"
-                        :alt="gig.venue"
-                        width="96"
-                        height="128"
-                        class="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    </button>
+                  <article
+                    v-for="gig in group.items"
+                    :key="gig.id"
+                    class="w-full md:w-[68%] lg:w-[64%] relative z-10 rounded-xl border border-primary/20 bg-base-200/70 hover:bg-base-200/90 transition-colors p-4 space-y-3 shadow-md"
+                    :class="isPastGigRightAligned(gig.id) ? 'md:ml-auto' : 'md:mr-auto'"
+                  >
+                    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      <!-- Faded date stub -->
+                      <div class="bg-base-300 text-base-content/75 text-center px-3.5 py-2 rounded-lg font-mono text-xs font-bold min-w-20 border border-primary/15 shrink-0">
+                        <div class="text-lg font-heading font-black text-primary">{{ formatGigDate(gig.date).day }}</div>
+                        <div class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }} {{ formatGigDate(gig.date).year }}</div>
+                      </div>
 
-                    <div class="grow min-w-0">
-                      <h3 class="font-heading text-lg text-primary font-bold">{{ gig.venue }}</h3>
-                      <span class="text-xs font-mono text-secondary font-semibold">{{ gig.city }}</span>
-                      <p v-if="gig.notesSv || gig.notesEn" class="text-xs text-base-content/65 italic mt-1">
-                        "{{ locale === 'en' && gig.notesEn ? gig.notesEn : gig.notesSv }}"
-                      </p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <!-- Optional Poster Thumbnail -->
                       <button
-                        v-if="parseGigSetlist(gig.setlist).length > 0"
+                        v-if="gig.posterUrl"
                         type="button"
-                        class="btn btn-xs btn-outline btn-secondary rounded-full font-bold inline-flex items-center gap-1 cursor-pointer"
-                        :aria-expanded="expandedSetlists.has(gig.id)"
-                        @click="toggleGigSetlist(gig.id)"
+                        class="w-12 h-16 rounded-md overflow-hidden border border-primary/35 shadow shrink-0 cursor-pointer hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        :aria-label="locale === 'en' ? `View poster for ${gig.venue}` : `Visa affisch för ${gig.venue}`"
+                        @click="openPoster(gig as unknown as GigItem)"
                       >
-                        <span class="swap swap-rotate" :class="expandedSetlists.has(gig.id) ? 'swap-active' : ''" aria-hidden="true">
-                          <span class="swap-on">▴</span>
-                          <span class="swap-off">▾</span>
-                        </span>
-                        <span>{{ expandedSetlists.has(gig.id) ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                        <NuxtImg
+                          :src="gig.posterUrl"
+                          :provider="resolveNuxtImgProvider(gig.posterUrl)"
+                          :alt="gig.venue"
+                          width="96"
+                          height="128"
+                          class="w-full h-full object-cover"
+                          loading="lazy"
+                        />
                       </button>
 
-                      <!-- "Played" stamp -->
-                      <div class="font-mono font-black text-[10px] uppercase text-base-content/45 border-2 border-base-content/20 px-3 py-1 rounded-full transform -rotate-6">
-                        ✓ {{ t('gigs.played') }}
+                      <div class="grow min-w-0">
+                        <h4 class="font-heading text-lg text-primary font-bold">{{ gig.venue }}</h4>
+                        <span class="text-xs font-mono text-secondary font-semibold">{{ gig.city }}</span>
+                        <p v-if="gig.notesSv || gig.notesEn" class="text-xs text-base-content/65 italic mt-1">
+                          "{{ locale === 'en' && gig.notesEn ? gig.notesEn : gig.notesSv }}"
+                        </p>
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          v-if="parseGigSetlist(gig.setlist).length > 0"
+                          type="button"
+                          class="btn btn-xs btn-outline btn-secondary rounded-full font-bold inline-flex items-center gap-1 cursor-pointer"
+                          :aria-expanded="expandedSetlists.has(gig.id)"
+                          @click="toggleGigSetlist(gig.id)"
+                        >
+                          <span class="swap swap-rotate" :class="expandedSetlists.has(gig.id) ? 'swap-active' : ''" aria-hidden="true">
+                            <span class="swap-on">▴</span>
+                            <span class="swap-off">▾</span>
+                          </span>
+                          <span>{{ expandedSetlists.has(gig.id) ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                        </button>
+
+                        <!-- "Played" stamp -->
+                        <div class="font-mono font-black text-[10px] uppercase text-base-content/45 border-2 border-base-content/20 px-3 py-1 rounded-full transform -rotate-6">
+                          ✓ {{ t('gigs.played') }}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <!-- Expandable Past Gig Setlist -->
-                  <div
-                    v-if="expandedSetlists.has(gig.id) && parseGigSetlist(gig.setlist).length > 0"
-                    class="p-4 rounded-xl bg-base-300/60 border border-primary/20 space-y-3 select-text"
-                  >
-                    <div class="text-xs font-mono font-bold text-secondary uppercase flex items-center justify-between">
-                      <span>📋 {{ t('gigs.played_setlist', { venue: gig.venue }) }}</span>
-                      <span>{{ t('gigs.total_songs', { count: parseGigSetlist(gig.setlist).length }) }}</span>
-                    </div>
+                    <!-- Expandable Past Gig Setlist -->
+                    <div
+                      v-if="expandedSetlists.has(gig.id) && parseGigSetlist(gig.setlist).length > 0"
+                      class="p-4 rounded-xl bg-base-300/60 border border-primary/20 space-y-3 select-text"
+                    >
+                      <div class="text-xs font-mono font-bold text-secondary uppercase flex items-center justify-between">
+                        <span>📋 {{ t('gigs.played_setlist', { venue: gig.venue }) }}</span>
+                        <span>{{ t('gigs.total_songs', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                      </div>
 
-                    <div class="space-y-3">
-                      <div
-                        v-for="(setTracks, sName) in groupGigSetlist(gig.setlist)"
-                        :key="sName"
-                        class="space-y-1.5"
-                      >
-                        <div class="text-[11px] font-mono font-bold text-primary border-b border-primary/15 pb-0.5">
-                          ▶ {{ sName }} {{ t('gigs.songs_count', { count: setTracks.length }) }}
-                        </div>
-                        <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono">
-                          <div
-                            v-for="(track, tIdx) in setTracks"
-                            :key="tIdx"
-                            class="flex items-center justify-between p-1.5 rounded bg-base-100/70"
-                          >
-                            <span class="truncate">{{ tIdx + 1 }}. {{ track.title }}</span>
-                            <NuxtLink
-                              v-if="track.isOriginal"
-                              :to="localePath('/lyrics')"
-                              class="badge badge-xs badge-primary font-bold"
+                      <div class="space-y-3">
+                        <div
+                          v-for="(setTracks, sName) in groupGigSetlist(gig.setlist)"
+                          :key="sName"
+                          class="space-y-1.5"
+                        >
+                          <div class="text-[11px] font-mono font-bold text-primary border-b border-primary/15 pb-0.5">
+                            ▶ {{ sName }} {{ t('gigs.songs_count', { count: setTracks.length }) }}
+                          </div>
+                          <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono">
+                            <div
+                              v-for="(track, tIdx) in setTracks"
+                              :key="tIdx"
+                              class="flex items-center justify-between p-1.5 rounded bg-base-100/70"
                             >
-                              Text
-                            </NuxtLink>
+                              <span class="truncate">{{ tIdx + 1 }}. {{ track.title }}</span>
+                              <NuxtLink
+                                v-if="track.isOriginal"
+                                :to="localePath('/lyrics')"
+                                class="badge badge-xs badge-primary font-bold"
+                              >
+                                Text
+                              </NuxtLink>
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </article>
                 </div>
-                <hr v-if="idx < filteredPastGigs.length - 1" class="bg-primary/40">
-              </li>
-            </ul>
+              </section>
+            </div>
             <div v-else class="p-8 text-center text-sm text-base-content/60">
               {{ pastGigs.length > 0 ? (locale === 'en' ? 'No past gigs match the selected filter.' : 'Inga tidigare spelningar matchar valt filter.') : t('gigs.no_past') }}
             </div>

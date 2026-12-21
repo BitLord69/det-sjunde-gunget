@@ -30,16 +30,18 @@ defineProps<Props>()
   <div class="stage-card rounded-2xl p-5 flex flex-col justify-between hover:border-primary/50 transition-all hover:-translate-y-1.5 shadow-xl bg-base-200/80">
     <div>
       <!-- Member Photo in Polaroid Frame (Warm Champagne Hover 3D Glossy Portrait) -->
-      <Hover3DCard material="glossy" light-surface class="mb-6" inner-class="frame-polaroid overflow-hidden rounded">
-        <NuxtImg
-          :src="member.photoUrl || '/media/brand/Logotyp_mini.webp'"
-          :provider="resolveNuxtImgProvider(member.photoUrl)"
-          :alt="member.name"
-          class="w-full aspect-[4/5] object-cover rounded filter contrast-105"
-          loading="lazy"
-        />
-        <div class="text-center font-heading text-xs font-bold text-neutral mt-2">
-          {{ member.name }} • {{ locale === 'en' && member.roleEn ? member.roleEn : member.role }}
+      <Hover3DCard material="glossy" light-surface class="mb-6" inner-class="rounded">
+        <div class="frame-polaroid overflow-hidden rounded">
+          <NuxtImg
+            :src="member.photoUrl || '/media/brand/Logotyp_mini.webp'"
+            :provider="resolveNuxtImgProvider(member.photoUrl)"
+            :alt="member.name"
+            class="w-full aspect-[4/5] object-cover rounded filter contrast-105"
+            loading="lazy"
+          />
+          <div class="text-center font-heading text-xs font-bold text-neutral mt-2">
+            {{ member.name }} • {{ locale === 'en' && member.roleEn ? member.roleEn : member.role }}
+          </div>
         </div>
       </Hover3DCard>
 

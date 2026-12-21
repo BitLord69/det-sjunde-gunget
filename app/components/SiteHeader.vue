@@ -111,22 +111,30 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             </template>
           </ClientOnly>
 
-          <!-- Mechanical Switch Click SFX Mute Toggle -->
+          <!-- Mechanical Switch Click SFX Mute Toggle (Option A: matches Reading Glasses style) -->
           <ClientOnly>
             <button
               type="button"
-              class="tooltip tooltip-bottom swap swap-rotate flex items-center justify-center w-7 h-7 rounded-full transition-colors hover:text-primary hover:bg-base-200 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-sm"
-              :class="isSfxMuted ? 'swap-active opacity-65' : ''"
+              class="tooltip tooltip-bottom flex items-center gap-1.5 transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-xs py-0.5 px-1.5 rounded hover:bg-base-200"
+              :class="isSfxMuted ? 'opacity-70' : ''"
               :data-tip="sfxTooltip"
               :aria-label="sfxTooltip"
               :aria-pressed="isSfxMuted"
               @click="toggleSfxMute"
             >
-              <span class="swap-off" aria-hidden="true">🎛️</span>
-              <span class="swap-on" aria-hidden="true">🔇</span>
+              <span class="swap swap-rotate text-sm leading-none" :class="isSfxMuted ? 'swap-active' : ''" aria-hidden="true">
+                <span class="swap-off">🔊</span>
+                <span class="swap-on">🔇</span>
+              </span>
+              <span class="hidden sm:inline font-medium whitespace-nowrap">
+                {{ locale === 'en' ? (isSfxMuted ? 'Clicks: OFF' : 'Clicks: ON') : (isSfxMuted ? 'Knappklick: AV' : 'Knappklick: PÅ') }}
+              </span>
             </button>
             <template #fallback>
-              <div class="w-7 h-7 flex items-center justify-center text-sm">🎛️</div>
+              <div class="flex items-center gap-1.5 text-xs py-0.5 px-1.5">
+                <span class="text-sm leading-none">🔊</span>
+                <span class="hidden sm:inline font-medium">Knappklick: PÅ</span>
+              </div>
             </template>
           </ClientOnly>
 

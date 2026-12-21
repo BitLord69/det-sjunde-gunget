@@ -30,6 +30,8 @@ const getVideoDescription = (video: VideoItem) =>
   locale.value === 'en' && video.descriptionEn ? video.descriptionEn : video.description
 
 const searchQuery = ref('')
+const videoViewMode = ref<'grid' | 'timeline'>('grid')
+
 const filteredVideos = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   if (!query) return videosList.value || []
@@ -40,6 +42,14 @@ const filteredVideos = computed(() => {
       (v.descriptionEn && v.descriptionEn.toLowerCase().includes(query)),
   )
 })
+
+const chronologicalVideos = computed(() => {
+  return [...filteredVideos.value].sort((a, b) => {
+    const ta = a.publishedAt ? new Date(a.publishedAt).getTime() : 0
+    const tb = b.publishedAt ? new Date(b.publishedAt).getTime() : 0
+    return tb - ta
+  })
+})
 </script>
 
 <template>
@@ -47,9 +57,30 @@ const filteredVideos = computed(() => {
     <!-- Header -->
     <PageHeader :title="t('videos.title')" :description="t('videos.desc')" />
 
-    <!-- Search Bar if multiple videos exist -->
-    <div v-if="videosList && videosList.length > 3" class="flex justify-end">
-      <div class="relative w-full sm:w-72">
+    <!-- Controls Bar: Grid / Timeline Mechanical Join + Search -->
+    <div v-if="videosList && videosList.length > 0" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div class="join gunget-join self-start text-xs font-bold" role="group" :aria-label="locale === 'en' ? 'Video layout' : 'Videovisning'">
+        <button
+          type="button"
+          class="join-item gunget-join-btn px-3.5 py-1.5"
+          :class="videoViewMode === 'grid' ? 'gunget-join-active' : ''"
+          :aria-pressed="videoViewMode === 'grid'"
+          @click="videoViewMode = 'grid'"
+        >
+          ▦ {{ locale === 'en' ? 'Grid' : 'Rutnät' }}
+        </button>
+        <button
+          type="button"
+          class="join-item gunget-join-btn px-3.5 py-1.5"
+          :class="videoViewMode === 'timeline' ? 'gunget-join-active' : ''"
+          :aria-pressed="videoViewMode === 'timeline'"
+          @click="videoViewMode = 'timeline'"
+        >
+          📜 {{ locale === 'en' ? 'Timeline' : 'Tidslinje' }}
+        </button>
+      </div>
+
+      <div v-if="videosList.length > 3" class="relative w-full sm:w-72">
         <input
           v-model="searchQuery"
           type="text"
@@ -72,18 +103,18 @@ const filteredVideos = computed(() => {
       </div>
     </div>
 
-    <!-- Videos Grid -->
-    <div v-else-if="filteredVideos.length > 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+    <!-- VIEW A: Videos Grid (unclipped Hover 3D thumbnail) -->
+    <div v-else-if="filteredVideos.length > 0 && videoViewMode === 'grid'" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
       <div
         v-for="video in filteredVideos"
         :key="video.id"
-        class="stage-card rounded-2xl border border-primary/25 overflow-hidden flex flex-col bg-base-100/95 hover:border-primary/60 transition-all shadow-lg hover:shadow-2xl group cursor-pointer"
+        class="stage-card rounded-2xl border border-primary/25 flex flex-col bg-base-100/95 hover:border-primary/60 transition-all shadow-lg hover:shadow-2xl group cursor-pointer"
         @click="playVideo(video)"
       >
-        <!-- Video Thumbnail Container with Warm Champagne Hover 3D -->
+        <!-- Video Thumbnail Container with Unclipped Warm Champagne Hover 3D -->
         <Hover3DCard
           material="glossy"
-          inner-class="relative aspect-video bg-black/80 overflow-hidden"
+          inner-class="relative aspect-video bg-black/80 overflow-hidden rounded-t-2xl"
         >
           <img
             :src="video.thumbnailUrl || `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`"
@@ -127,6 +158,66 @@ const filteredVideos = computed(() => {
         </div>
       </div>
     </div>
+
+    <!-- VIEW B: Chronological Brass Timeline -->
+    <ul v-else-if="chronologicalVideos.length > 0 && videoViewMode === 'timeline'" class="timeline timeline-vertical timeline-compact max-w-5xl mx-auto">
+      <li v-for="(video, idx) in chronologicalVideos" :key="video.id">
+        <hr v-if="idx > 0" class="bg-primary/40">
+        <div class="timeline-middle">
+          <span class="flex items-center justify-center w-4 h-4 rounded-full bg-linear-to-br from-amber-200 via-primary to-secondary border-2 border-base-100 shadow-[0_0_10px_rgba(235,210,156,0.55)]" />
+        </div>
+
+        <div
+          class="timeline-end timeline-box w-full stage-card rounded-2xl border border-primary/25 hover:border-primary/60 bg-base-100/95 p-4 sm:p-5 mb-4 shadow-lg group cursor-pointer transition-all"
+          @click="playVideo(video)"
+        >
+          <div class="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4 sm:gap-5 items-center">
+            <Hover3DCard
+              material="glossy"
+              inner-class="relative aspect-video bg-black/80 overflow-hidden rounded-xl border border-primary/25"
+            >
+              <img
+                :src="video.thumbnailUrl || `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`"
+                :alt="video.title"
+                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                loading="lazy"
+              >
+              <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-all pointer-events-none">
+                <div class="w-12 h-12 rounded-full bg-red-600/90 group-hover:bg-red-600 text-white flex items-center justify-center shadow-xl transform group-hover:scale-110 transition-transform">
+                  <span class="text-xl ml-0.5">▶</span>
+                </div>
+              </div>
+              <div class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] text-white/95 font-semibold pointer-events-none">
+                YouTube
+              </div>
+            </Hover3DCard>
+
+            <div class="space-y-2 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-secondary font-bold">
+                <span v-if="video.publishedAt">
+                  📅 {{ new Date(video.publishedAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'sv-SE', { year: 'numeric', month: 'short', day: 'numeric' }) }}
+                </span>
+                <span class="opacity-50">•</span>
+                <span>YouTube</span>
+              </div>
+              <h3 class="font-heading text-lg sm:text-xl font-bold text-primary group-hover:text-secondary transition-colors leading-snug">
+                {{ video.title }}
+              </h3>
+              <p v-if="getVideoDescription(video)" class="text-xs sm:text-sm text-base-content/75 line-clamp-3 leading-relaxed">
+                {{ getVideoDescription(video) }}
+              </p>
+              <div class="pt-1">
+                <span class="text-xs text-secondary font-bold inline-flex items-center gap-1">
+                  <span>{{ t('videos.play_video') }}</span>
+                  <SectionArrow />
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <hr v-if="idx < chronologicalVideos.length - 1" class="bg-primary/40">
+      </li>
+    </ul>
 
     <!-- Empty State -->
     <div

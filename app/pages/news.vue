@@ -332,7 +332,7 @@ onBeforeUnmount(() => {
               v-for="post in group.posts"
               :id="`post-${post.id}`"
               :key="post.id"
-              class="stage-card w-full md:w-[58%] lg:w-[54%] relative z-10 rounded-2xl border shadow-lg overflow-hidden flex flex-col scroll-mt-24 transition-all duration-500"
+              class="stage-card w-full md:w-[58%] lg:w-[54%] relative z-10 rounded-2xl border shadow-lg flex flex-col scroll-mt-24 transition-all duration-500"
               :class="[
                 isRightAligned(post.id) ? 'md:ml-auto' : 'md:mr-auto',
                 highlightedPostId === post.id ? 'border-primary ring-2 ring-primary/60 shadow-primary/20' : 'border-primary/25',
@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
                 material="glossy"
                 :aria-label="getNewsTitle(post, locale)"
                 class="cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                inner-class="aspect-video bg-base-300/60 overflow-hidden border-b border-primary/15"
+                inner-class="aspect-video bg-base-300/60 overflow-hidden rounded-t-2xl border-b border-primary/15"
                 @click="selectedLightbox = { id: post.id, mediaUrl: post.coverImageUrl, altTextSv: getNewsTitle(post, locale), captionSv: getNewsTitle(post, locale) }"
               >
                 <NuxtImg

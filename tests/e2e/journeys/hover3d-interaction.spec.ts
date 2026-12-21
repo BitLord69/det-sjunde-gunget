@@ -75,6 +75,20 @@ test.describe('Hover3DCard Interactive Hit-Testing Regression', () => {
     }
     expect(unobstructedCount).toBe(9)
 
+    // Verify hovering top-left corner produces a real 3D tilt matrix3d(...) and visible champagne spotlight
+    await page.mouse.move(box!.x + box!.width * 0.16, box!.y + box!.height * 0.16)
+    await expect
+      .poll(
+        async () =>
+          await merchCardLink.evaluate((el) => {
+            const first = el.firstElementChild as HTMLElement | null
+            if (!first) return ''
+            return getComputedStyle(first).transform
+          }),
+        { timeout: 3000 },
+      )
+      .toContain('matrix3d(')
+
     // Verify top-left zone (previously obstructed) triggers click & analytics without opening a real popup
     await merchCardLink.evaluate((el) => {
       el.addEventListener('click', (e) => e.preventDefault(), { once: true })

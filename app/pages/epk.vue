@@ -464,7 +464,7 @@ const exportTechRiderAsTxt = () => {
             v-for="photo in displayPressPhotos"
             :key="photo.id"
             data-epk-photo-card
-            class="@container stage-card rounded-2xl overflow-hidden bg-base-200/90 border border-primary/25 shadow-lg group hover:border-primary/60 transition-all flex flex-col justify-between min-w-0"
+            class="@container stage-card rounded-2xl bg-base-200/90 border border-primary/25 shadow-lg group hover:border-primary/60 transition-all flex flex-col justify-between min-w-0"
           >
             <Hover3DCard
               :href="photo.url"
@@ -473,7 +473,7 @@ const exportTechRiderAsTxt = () => {
               material="glossy"
               :aria-label="`${locale === 'en' ? photo.titleEn : photo.title} (${photo.resolution})`"
               class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-              inner-class="relative aspect-[4/3] overflow-hidden bg-black"
+              inner-class="relative aspect-[4/3] overflow-hidden rounded-t-2xl bg-black"
             >
               <NuxtImg
                 :src="photo.url"

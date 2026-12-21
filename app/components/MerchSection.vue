@@ -82,7 +82,7 @@ const displayedProducts = computed(() => {
       <div
         v-for="item in displayedProducts"
         :key="item.id"
-        class="stage-card rounded-xl overflow-hidden border border-primary/20 flex flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg"
+        class="stage-card rounded-xl border border-primary/20 flex flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg"
       >
         <!-- Product Photo from Spreadshop CDN with Direct Deep Link (anchor is the .hover-3d root so all 9 zones are clickable) -->
         <Hover3DCard
@@ -91,7 +91,7 @@ const displayedProducts = computed(() => {
           rel="noopener noreferrer"
           :aria-label="locale === 'en' ? `${item.typeEn} — ${item.price} (Spreadshop)` : `${item.typeSv} — ${item.price} (Spreadshop)`"
           class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-          inner-class="relative overflow-hidden aspect-square bg-[#1a1614] flex items-center justify-center p-2"
+          inner-class="relative overflow-hidden rounded-t-xl aspect-square bg-[#1a1614] flex items-center justify-center p-2"
           @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
         >
           <NuxtImg
@@ -108,7 +108,7 @@ const displayedProducts = computed(() => {
         </Hover3DCard>
 
         <!-- Product Info & Direct Shop Button -->
-        <div class="p-2.5 sm:p-3 flex items-center justify-between gap-1.5 border-t border-primary/10 bg-base-200/40">
+        <div class="p-2.5 sm:p-3 rounded-b-xl flex items-center justify-between gap-1.5 border-t border-primary/10 bg-base-200/40">
           <div class="truncate pr-0.5 min-w-0">
             <span
               v-if="item.categorySv"

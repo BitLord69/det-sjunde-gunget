@@ -520,12 +520,12 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
         </div>
 
         <!-- UPPER GLASS DOME: TURNTABLE OR EMBED PLAYER -->
-        <div class="mt-4 sm:mt-6 p-3 sm:p-8 rounded-2xl sm:rounded-3xl bg-linear-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
+        <div class="mt-4 sm:mt-6 p-3 sm:p-6 rounded-2xl sm:rounded-3xl bg-linear-to-b from-base-300/80 via-base-200/90 to-base-300/80 dark:from-[#0a0705] dark:to-[#17100b] border-2 border-primary/30 relative overflow-hidden shadow-inner">
           <!-- Glass reflection highlights -->
           <div class="absolute inset-0 bg-linear-to-tr from-white/5 via-transparent to-white/10 pointer-events-none" />
 
           <!-- VIEW A: VINTAGE VINYL TURNTABLE CONSOLE -->
-          <div v-if="playerDisplayMode === 'vinyl'" class="grid grid-cols-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] gap-5 sm:gap-8 items-center relative z-10 min-w-0">
+          <div v-if="playerDisplayMode === 'vinyl'" class="grid grid-cols-1 md:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] gap-4 sm:gap-5 items-center relative z-10 min-w-0">
             <!-- Left: Rotating Vinyl Record Player Console Deck -->
             <MusicVinylTurntableDeck
               :is-playing="isAudioPlaying"
@@ -534,7 +534,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             />
 
             <!-- Right: Digital / Analog Track Status & Equalizer / Lyrics Prompter Display -->
-            <div class="space-y-4 bg-base-200/90 dark:bg-neutral/80 p-3.5 sm:p-7 pb-5 sm:pb-6 rounded-2xl border border-primary/30 shadow-xl min-w-0 w-full">
+            <div class="space-y-4 bg-base-200/90 dark:bg-neutral/80 p-3.5 sm:p-5 pb-5 rounded-2xl border border-primary/30 shadow-xl min-w-0 w-full">
               <!-- Digital Track Code Screen -->
               <div class="bg-base-300/90 dark:bg-black/90 p-4 rounded-xl border border-primary/40 font-mono text-center space-y-1 shadow-inner relative">
                 <div class="flex items-center justify-between text-[11px] text-secondary font-bold">
@@ -634,7 +634,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <div class="join gunget-join" role="group" :aria-label="locale === 'en' ? 'Display view' : 'Visningsläge'">
                   <button
                     type="button"
-                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono"
+                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono whitespace-nowrap"
                     :class="playerViewTab === 'equalizer' ? 'gunget-join-active' : ''"
                     :aria-pressed="playerViewTab === 'equalizer'"
                     @click="playerViewTab = 'equalizer'"
@@ -643,7 +643,7 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   </button>
                   <button
                     type="button"
-                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono flex items-center gap-1"
+                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono flex items-center gap-1 whitespace-nowrap"
                     :class="playerViewTab === 'lyrics' ? 'gunget-join-active' : ''"
                     :aria-pressed="playerViewTab === 'lyrics'"
                     @click="playerViewTab = 'lyrics'"

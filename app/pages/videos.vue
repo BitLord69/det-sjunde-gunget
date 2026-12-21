@@ -60,16 +60,31 @@ const filteredVideos = computed(() => {
       </div>
     </div>
 
+    <!-- Loading Skeleton Grid -->
+    <div v-if="isLoading && filteredVideos.length === 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-busy="true">
+      <div v-for="n in 6" :key="n" class="stage-card rounded-2xl border border-primary/20 overflow-hidden p-0 space-y-4">
+        <div class="skeleton gunget-skeleton aspect-video w-full rounded-none" />
+        <div class="p-5 space-y-3">
+          <div class="skeleton gunget-skeleton h-5 w-4/5 rounded" />
+          <div class="skeleton gunget-skeleton h-3 w-full rounded" />
+          <div class="skeleton gunget-skeleton h-3 w-2/3 rounded" />
+        </div>
+      </div>
+    </div>
+
     <!-- Videos Grid -->
-    <div v-if="filteredVideos.length > 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
+    <div v-else-if="filteredVideos.length > 0" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
       <div
         v-for="video in filteredVideos"
         :key="video.id"
         class="stage-card rounded-2xl border border-primary/25 overflow-hidden flex flex-col bg-base-100/95 hover:border-primary/60 transition-all shadow-lg hover:shadow-2xl group cursor-pointer"
         @click="playVideo(video)"
       >
-        <!-- Video Thumbnail Container -->
-        <div class="relative aspect-video bg-black/80 overflow-hidden">
+        <!-- Video Thumbnail Container with Warm Champagne Hover 3D -->
+        <Hover3DCard
+          material="glossy"
+          inner-class="relative aspect-video bg-black/80 overflow-hidden"
+        >
           <img
             :src="video.thumbnailUrl || `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`"
             :alt="video.title"
@@ -77,17 +92,17 @@ const filteredVideos = computed(() => {
             loading="lazy"
           >
           <!-- Play Overlay Button -->
-          <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-all">
+          <div class="absolute inset-0 bg-black/30 group-hover:bg-black/15 flex items-center justify-center transition-all pointer-events-none">
             <div class="w-14 h-14 rounded-full bg-red-600/90 group-hover:bg-red-600 text-white flex items-center justify-center shadow-2xl transform group-hover:scale-115 transition-transform">
               <span class="text-2xl ml-1">▶</span>
             </div>
           </div>
 
           <!-- Video Duration / YouTube Label -->
-          <div class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm font-mono text-[11px] text-white/95 font-semibold">
+          <div class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm font-mono text-[11px] text-white/95 font-semibold pointer-events-none">
             YouTube
           </div>
-        </div>
+        </Hover3DCard>
 
         <!-- Video Details -->
         <div class="p-5 flex flex-col grow justify-between space-y-3">

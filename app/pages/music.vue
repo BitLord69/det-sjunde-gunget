@@ -61,29 +61,10 @@ const quickSelectId = useId()
 const songFilter = ref<'all' | 'original' | 'cover'>('all')
 const playerDisplayMode = ref<'vinyl' | 'embed'>('vinyl')
 
-// Assign classic 45 RPM Jukebox single pair codes (2 sides per single: A1/A2, B1/B2, C1/C2...)
-// Originals sorted first, followed by "Songs we love"
-const songsWithCodes = computed<SongWithCode[]>(() => {
-  const list = [...(songsData.value || [])]
-  const sorted = list.sort((a, b) => {
-    if (a.isOriginal !== b.isOriginal) {
-      return a.isOriginal ? -1 : 1
-    }
-    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-  })
-
-  return sorted.map((song, index): SongWithCode => {
-    const letter = String.fromCharCode(65 + Math.floor(index / 2)) // A, B, C, D...
-    const num = (index % 2) + 1 // 1 = Side A, 2 = Side B of that 45 RPM single
-    const code = `${letter}${num}`
-    const side: 'A' | 'B' = num === 1 ? 'A' : 'B'
-    return {
-      ...song,
-      code,
-      side,
-    }
-  })
-})
+// Assign independent jukebox codes per category:
+// A1, A2, A3... for original songs (Side A), B1, B2, B3... for covers ("Låtar vi älskar", Side B).
+// Computed on the full catalogue so applying a display filter never renumbers songs.
+const songsWithCodes = computed<SongWithCode[]>(() => assignJukeboxCodes(songsData.value))
 
 const filteredSongs = computed(() => {
   const list = songsWithCodes.value
@@ -471,12 +452,13 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               Hi-Fi Stereophonic Sound • 45 R.P.M.
             </span>
 
-            <!-- Mode Switcher: Black Vinyl vs Embed Player with Tooltips -->
-            <div class="flex items-center gap-1.5 bg-base-300/90 dark:bg-black/75 p-1 rounded-full border border-primary/40 shadow-inner mx-auto sm:mx-0">
+            <!-- Mode Switcher: Vintage Mechanical Join Pushbuttons (Vinyl vs Embed Player) -->
+            <div class="join gunget-join mx-auto sm:mx-0" role="group" :aria-label="locale === 'en' ? 'Playback mode' : 'Uppspelningsläge'">
               <button
                 type="button"
-                class="tooltip tooltip-bottom px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                :class="playerDisplayMode === 'vinyl' ? 'bg-primary text-neutral shadow-md shadow-primary/30 font-black' : 'text-base-content/75 hover:text-primary hover:bg-base-200'"
+                class="join-item gunget-join-btn tooltip tooltip-bottom px-3.5 py-1.5 text-xs flex items-center gap-1.5"
+                :class="playerDisplayMode === 'vinyl' ? 'gunget-join-active' : ''"
+                :aria-pressed="playerDisplayMode === 'vinyl'"
                 :data-tip="t('music.mode_vinyl_tooltip')"
                 @click="playerDisplayMode = 'vinyl'"
               >
@@ -492,8 +474,9 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
               </button>
               <button
                 type="button"
-                class="tooltip tooltip-bottom px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                :class="playerDisplayMode === 'embed' ? 'bg-primary text-neutral shadow-md shadow-primary/30 font-black' : 'text-base-content/75 hover:text-primary hover:bg-base-200'"
+                class="join-item gunget-join-btn tooltip tooltip-bottom px-3.5 py-1.5 text-xs flex items-center gap-1.5"
+                :class="playerDisplayMode === 'embed' ? 'gunget-join-active' : ''"
+                :aria-pressed="playerDisplayMode === 'embed'"
                 :data-tip="t('music.mode_embed_tooltip')"
                 @click="playerDisplayMode = 'embed'"
               >
@@ -648,23 +631,27 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 </div>
               </div>
               <div v-if="currentSong?.lyrics" class="flex flex-wrap items-center justify-center gap-2 pt-0.5">
-                <button
-                  type="button"
-                  class="px-3 py-1 rounded-full text-xs font-mono font-bold transition-all cursor-pointer"
-                  :class="playerViewTab === 'equalizer' ? 'bg-primary text-neutral font-black shadow' : 'bg-base-300/80 text-base-content/70 hover:text-primary'"
-                  @click="playerViewTab = 'equalizer'"
-                >
-                  📊 {{ t('music.equalizer_tab') }}
-                </button>
-                <button
-                  type="button"
-                  class="px-3 py-1 rounded-full text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1"
-                  :class="playerViewTab === 'lyrics' ? 'bg-secondary text-secondary-content font-black shadow' : 'bg-base-300/80 text-base-content/70 hover:text-secondary'"
-                  @click="playerViewTab = 'lyrics'"
-                >
-                  <span>📜 {{ t('music.rolling_lyrics_tab') }}</span>
-                  <span v-if="isAudioPlaying" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                </button>
+                <div class="join gunget-join" role="group" :aria-label="locale === 'en' ? 'Display view' : 'Visningsläge'">
+                  <button
+                    type="button"
+                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono"
+                    :class="playerViewTab === 'equalizer' ? 'gunget-join-active' : ''"
+                    :aria-pressed="playerViewTab === 'equalizer'"
+                    @click="playerViewTab = 'equalizer'"
+                  >
+                    📊 {{ t('music.equalizer_tab') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="join-item gunget-join-btn px-3 py-1 text-xs font-mono flex items-center gap-1"
+                    :class="playerViewTab === 'lyrics' ? 'gunget-join-active' : ''"
+                    :aria-pressed="playerViewTab === 'lyrics'"
+                    @click="playerViewTab = 'lyrics'"
+                  >
+                    <span>📜 {{ t('music.rolling_lyrics_tab') }}</span>
+                    <span v-if="isAudioPlaying" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  </button>
+                </div>
                 <NuxtLink
                   :to="localePath('/lyrics#' + currentSong.id)"
                   class="tooltip tooltip-top text-[11px] font-mono text-primary hover:underline ml-1"
@@ -782,13 +769,15 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                 <div class="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    class="tooltip tooltip-top btn btn-circle btn-xs btn-ghost text-secondary hover:bg-base-300 cursor-pointer"
+                    class="tooltip tooltip-top btn btn-circle btn-xs btn-ghost text-secondary hover:bg-base-300 cursor-pointer swap swap-rotate"
+                    :class="isMuted ? 'swap-active' : ''"
                     :data-tip="isMuted ? t('music.sound_on') : t('music.sound_off')"
                     :aria-label="isMuted ? t('music.sound_on') : t('music.sound_off')"
                     :aria-pressed="isMuted"
                     @click="toggleMute"
                   >
-                    <span>{{ isMuted ? '🔇' : volume > 0.5 ? '🔊' : '🔉' }}</span>
+                    <span class="swap-on" aria-hidden="true">🔇</span>
+                    <span class="swap-off" aria-hidden="true">{{ volume > 0.5 ? '🔊' : '🔉' }}</span>
                   </button>
                   <input
                     type="range"
@@ -817,13 +806,15 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
                   <button
                     ref="playButtonRef"
                     type="button"
-                    class="tooltip tooltip-top btn btn-circle btn-primary font-bold text-xl shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                    class="tooltip tooltip-top btn btn-circle btn-primary font-bold text-xl shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform cursor-pointer swap swap-rotate"
+                    :class="isAudioPlaying ? 'swap-active' : ''"
                     :data-tip="isAudioPlaying ? t('music.pause') : t('music.play')"
                     :aria-label="isAudioPlaying ? t('music.pause') : t('music.play')"
                     :aria-pressed="isAudioPlaying"
                     @click="togglePlay()"
                   >
-                    {{ isAudioPlaying ? '⏸' : '▶' }}
+                    <span class="swap-on" aria-hidden="true">⏸</span>
+                    <span class="swap-off" aria-hidden="true">▶</span>
                   </button>
 
                   <button
@@ -905,33 +896,49 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             </div>
           </div>
 
-          <!-- VIEW B: EMBEDDED STREAMING PLAYER (SPOTIFY / YOUTUBE / BANDCAMP) -->
+          <!-- VIEW B: EMBEDDED STREAMING PLAYER WITH STATIONARY VINYL COMPANION (PHASE 1B OPTION A) -->
           <div v-else class="relative z-10 space-y-4">
-            <div class="flex items-center justify-between border-b border-primary/20 pb-3">
-              <div class="flex items-center gap-2">
-                <span class="badge badge-primary font-mono font-bold">{{ currentSong?.code || 'A1' }}</span>
-                <span class="font-heading font-bold text-primary text-lg">{{ currentSong?.title }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-primary/20 pb-3">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="badge badge-primary font-mono font-bold shrink-0">{{ currentSong?.code || 'A1' }}</span>
+                <span class="font-heading font-bold text-primary text-lg truncate">{{ currentSong?.title }}</span>
                 <span v-if="currentExternalLink.providerLabel" class="text-xs text-base-content/60 hidden sm:inline">({{ currentExternalLink.providerLabel }})</span>
               </div>
               <button
                 type="button"
-                class="btn btn-xs btn-outline btn-secondary rounded-full cursor-pointer"
+                class="btn btn-xs btn-outline btn-secondary rounded-full cursor-pointer shrink-0"
                 @click="playerDisplayMode = 'vinyl'"
               >
-                ← Tillbaka till skivtallrik
+                ← {{ locale === 'en' ? 'Back to turntable' : 'Tillbaka till skivtallrik' }}
               </button>
             </div>
 
-            <!-- Gated Iframe Container -->
-            <MediaEmbedGated
-              v-if="formattedEmbedUrl"
-              :src="formattedEmbedUrl"
-              :title="currentSong?.title"
-              :provider="currentExternalLink.providerLabel || undefined"
-              :direct-url="currentExternalLink.href || undefined"
-            />
-            <div v-else class="w-full rounded-2xl bg-base-300/80 dark:bg-black/80 border border-primary/30 shadow-2xl text-center py-12 text-base-content/60 text-xs">
-              Ingen inbäddningslänk tillgänglig för denna låt.
+            <div class="grid grid-cols-1 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-5 sm:gap-7 items-center min-w-0">
+              <!-- Left: Stationary Companion Vinyl (parked tonearm, honest non-simulated state) -->
+              <div class="flex flex-col items-center gap-2 min-w-0">
+                <MusicVinylTurntableDeck
+                  :is-playing="false"
+                  :needle-angle="0"
+                  :song="currentSong"
+                />
+                <span class="text-[11px] font-mono text-base-content/60 text-center">
+                  {{ locale === 'en' ? '45 RPM vinyl on standby • Official player active' : '45 RPM-skiva i vila • Officiell spelare aktiv' }}
+                </span>
+              </div>
+
+              <!-- Right: Official Unobstructed Gated Embed Player -->
+              <div class="min-w-0 w-full">
+                <MediaEmbedGated
+                  v-if="formattedEmbedUrl"
+                  :src="formattedEmbedUrl"
+                  :title="currentSong?.title"
+                  :provider="currentExternalLink.providerLabel || undefined"
+                  :direct-url="currentExternalLink.href || undefined"
+                />
+                <div v-else class="w-full rounded-2xl bg-base-300/80 dark:bg-black/80 border border-primary/30 shadow-2xl text-center py-12 px-4 text-base-content/60 text-xs">
+                  {{ locale === 'en' ? 'No embedded player link available for this song.' : 'Ingen inbäddningslänk tillgänglig för denna låt.' }}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -971,7 +978,10 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             <button
               type="button"
               class="btn btn-secondary btn-sm rounded-full font-bold shadow hover:scale-105 active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer"
-              :class="coinAnimation ? 'ring-4 ring-secondary animate-bounce' : ''"
+              :class="[
+                coinAnimation ? 'ring-4 ring-secondary animate-bounce' : '',
+                !isAudioPlaying && !coinAnimation ? 'gunget-amber-aura' : '',
+              ]"
               @click="insertCoin"
             >
               <span>🪙</span>

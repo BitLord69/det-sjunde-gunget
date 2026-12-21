@@ -601,3 +601,195 @@ body.reading-glasses-mode .badge {
   font-style: italic !important;
   font-weight: 400 !important;
 }
+
+/* =========================================================
+   Vintage Mechanical Pushbutton Join Controls (DaisyUI Join)
+   ========================================================= */
+.gunget-join {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0.1875rem;
+  border-radius: 0.875rem;
+  background: color-mix(in oklch, var(--color-base-300) 88%, black 12%);
+  border: 1px solid color-mix(in oklch, var(--color-primary) 32%, transparent);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.gunget-join-btn {
+  position: relative;
+  border: 1px solid color-mix(in oklch, var(--color-primary) 22%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--color-base-200) 88%, white 12%) 0%,
+    color-mix(in oklch, var(--color-base-300) 92%, black 8%) 100%
+  );
+  color: color-mix(in oklch, var(--color-base-content) 82%, transparent);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.gunget-join-btn:hover:not(.gunget-join-active) {
+  color: var(--color-primary);
+  border-color: color-mix(in oklch, var(--color-primary) 50%, transparent);
+}
+
+.gunget-join-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+.gunget-join-btn.gunget-join-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--color-primary) 94%, white 6%) 0%,
+    color-mix(in oklch, var(--color-secondary) 82%, var(--color-primary) 18%) 100%
+  );
+  color: var(--color-primary-content);
+  border-color: color-mix(in oklch, var(--color-primary) 85%, white 15%);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.3),
+    0 0 12px color-mix(in oklch, var(--color-primary) 42%, transparent);
+  font-weight: 800;
+  z-index: 1;
+}
+
+[data-theme='light'] .gunget-join {
+  background: color-mix(in oklch, var(--color-base-300) 82%, #7a5a3a 18%);
+  box-shadow: inset 0 2px 4px rgba(60, 35, 15, 0.2);
+}
+
+/* =========================================================
+   Warm Champagne Stage-Light Hover 3D Presets (DaisyUI 5.8.3)
+   ========================================================= */
+.hover-3d {
+  --h3d-deg: 9deg;
+  --h3d-scale: 1.03;
+}
+
+.hover-3d > :first-child {
+  transform: rotate3d(var(--transform), 0, var(--h3d-deg));
+}
+
+.hover-3d:hover > :first-child {
+  scale: var(--h3d-scale);
+}
+
+/* Tighter, focused warm champagne stage spotlight instead of harsh white wash */
+.hover-3d > :first-child::before {
+  width: 24%;
+  height: 24%;
+  scale: 3.1;
+  filter: blur(0.55rem);
+  background-image: radial-gradient(
+    circle,
+    rgba(246, 224, 173, 0.38) 0%,
+    rgba(235, 200, 128, 0.16) 36%,
+    rgba(0, 0, 0, 0) 64%
+  );
+}
+
+/* Light/paper surface visibility (concert tickets, Polaroids, light cards) */
+.hover-3d.hover-3d-light > :first-child::before,
+.hover-3d.hover-3d-ticket > :first-child::before {
+  background-image: radial-gradient(
+    circle,
+    rgba(212, 152, 52, 0.32) 0%,
+    rgba(255, 246, 214, 0.44) 26%,
+    rgba(184, 120, 32, 0.12) 48%,
+    rgba(0, 0, 0, 0) 66%
+  );
+}
+
+.hover-3d.hover-3d-glossy {
+  --h3d-deg: 9deg;
+  --h3d-scale: 1.03;
+}
+
+.hover-3d.hover-3d-vinyl {
+  --h3d-deg: 12deg;
+  --h3d-scale: 1.04;
+}
+
+.hover-3d.hover-3d-ticket {
+  --h3d-deg: 5deg;
+  --h3d-scale: 1.015;
+}
+
+.hover-3d.hover-3d-pinned {
+  --h3d-deg: 7deg;
+  --h3d-scale: 1.02;
+}
+
+.hover-3d.hover-3d-pinned > :first-child {
+  transform-origin: 50% 6%;
+}
+
+/* Disable hover tilt on touchscreens & reduced motion */
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .hover-3d > :first-child {
+    transform: none !important;
+    scale: 1 !important;
+  }
+  .hover-3d > :first-child::before {
+    opacity: 0 !important;
+  }
+}
+
+/* =========================================================
+   Restrained Amber Stage Aura (Playing Vinyl, Next Gig, Coin Slot)
+   ========================================================= */
+@keyframes gungetAmberAura {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--color-primary) 45%, transparent),
+      0 0 16px color-mix(in oklch, var(--color-secondary) 30%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--color-primary) 72%, transparent),
+      0 0 26px color-mix(in oklch, var(--color-primary) 44%, transparent);
+  }
+}
+
+.gunget-amber-aura {
+  animation: gungetAmberAura 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gunget-amber-aura {
+    animation: none;
+    box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--color-primary) 55%, transparent);
+  }
+}
+
+/* =========================================================
+   Warm Vintage Skeleton & Developing Polaroid Effect
+   ========================================================= */
+.gunget-skeleton {
+  background-color: color-mix(in oklch, var(--color-base-300) 85%, var(--color-primary) 15%);
+}
+
+.polaroid-developing {
+  filter: sepia(0.75) contrast(0.75) brightness(0.55);
+  opacity: 0.45;
+  transition: filter 0.7s ease-out, opacity 0.7s ease-out;
+}
+
+.polaroid-developed {
+  filter: none;
+  opacity: 1;
+  transition: filter 0.7s ease-out, opacity 0.7s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .polaroid-developing,
+  .polaroid-developed {
+    transition: none;
+    filter: none;
+    opacity: 1;
+  }
+}

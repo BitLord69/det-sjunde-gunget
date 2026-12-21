@@ -276,27 +276,29 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <!-- Mobile / Tablet Two-Tier Timeline Quick-Jump: Years above, Months wrapped cleanly below (< lg) -->
-      <div v-if="allTimelineGroups.length > 1" class="lg:hidden space-y-2 bg-base-200/50 p-3 rounded-2xl border border-primary/15">
-        <div class="flex flex-wrap items-center gap-1.5">
+      <!-- Mobile / Tablet Two-Tier Timeline Quick-Jump: Mechanical Join for Years & Months (< lg) -->
+      <div v-if="allTimelineGroups.length > 1" class="lg:hidden space-y-2.5 bg-base-200/50 p-3 rounded-2xl border border-primary/15">
+        <div class="join gunget-join flex-wrap" role="group" :aria-label="locale === 'en' ? 'Filter by year' : 'Välj år'">
           <button
             v-for="year in timelineYears"
             :key="`mob-yr-${year}`"
             type="button"
-            class="btn btn-xs rounded-full font-mono px-3"
-            :class="selectedMobileYear === year ? 'btn-primary font-bold' : 'btn-outline border-primary/30'"
+            class="join-item gunget-join-btn font-mono text-xs px-3 py-1"
+            :class="selectedMobileYear === year ? 'gunget-join-active' : ''"
+            :aria-pressed="selectedMobileYear === year"
             @click="selectMobileYear(year)"
           >
             {{ year }}
           </button>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="join gunget-join flex-wrap" role="group" :aria-label="locale === 'en' ? 'Jump to month' : 'Hoppa till månad'">
           <button
             v-for="group in monthsForSelectedYear"
             :key="`mob-${group.key}`"
             type="button"
-            class="btn btn-xs rounded-full font-mono px-2.5"
-            :class="activeMonthKey === group.key ? 'btn-secondary font-bold' : 'btn-ghost border border-primary/20 text-base-content/80'"
+            class="join-item gunget-join-btn font-mono text-xs px-2.5 py-1"
+            :class="activeMonthKey === group.key ? 'gunget-join-active' : ''"
+            :aria-pressed="activeMonthKey === group.key"
             @click="scrollToMonth(group.key)"
           >
             {{ group.monthOnlyLabel }}
@@ -336,9 +338,13 @@ onBeforeUnmount(() => {
                 highlightedPostId === post.id ? 'border-primary ring-2 ring-primary/60 shadow-primary/20' : 'border-primary/25',
               ]"
             >
-              <div
+              <Hover3DCard
                 v-if="post.coverImageUrl"
-                class="aspect-video bg-base-300/60 overflow-hidden border-b border-primary/15 cursor-pointer group"
+                as="button"
+                material="glossy"
+                :aria-label="getNewsTitle(post, locale)"
+                class="cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                inner-class="aspect-video bg-base-300/60 overflow-hidden border-b border-primary/15"
                 @click="selectedLightbox = { id: post.id, mediaUrl: post.coverImageUrl, altTextSv: getNewsTitle(post, locale), captionSv: getNewsTitle(post, locale) }"
               >
                 <NuxtImg
@@ -349,7 +355,7 @@ onBeforeUnmount(() => {
                   loading="lazy"
                   class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-102"
                 />
-              </div>
+              </Hover3DCard>
 
               <div class="p-5 sm:p-6 space-y-3 flex-1 flex flex-col">
                 <div class="flex items-center justify-between gap-2 text-xs font-mono text-base-content/65">

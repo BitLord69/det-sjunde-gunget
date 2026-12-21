@@ -47,19 +47,24 @@ const effectiveRotation = computed(() => {
     :style="{ transform: `rotate(${effectiveRotation}deg)` }"
     @click="$emit('click')"
   >
-    <!-- 3D Pushpin fastener or tape -->
+    <!-- 3D Pushpin fastener or tape (stays visually anchored while photo lifts) -->
     <PhotoFastener
       :type="photo.fastenerType || 'pin'"
       :color="photo.pinColor || 'gold'"
       :seed="photo.id"
       position="top-center"
       :size="size === 'sm' ? 'sm' : 'md'"
+      class="relative z-20 pointer-events-none"
     />
 
-    <!-- Vintage Polaroid style paper card -->
-    <div
-      class="bg-[#f9f6ee] dark:bg-[#f2eee3] text-neutral-900 rounded-sm shadow-[0_12px_24px_rgba(0,0,0,0.5),0_3px_6px_rgba(0,0,0,0.4)] border border-neutral-300 flex flex-col justify-between transition-all group-hover:shadow-[0_20px_35px_rgba(0,0,0,0.65)]"
-      :class="size === 'sm' ? 'p-2.5 pb-4' : 'p-3 pb-5'"
+    <!-- Vintage Polaroid style paper card (Hover 3D Pinned lift from corkboard) -->
+    <Hover3DCard
+      material="pinned"
+      light-surface
+      :inner-class="[
+        'bg-[#f9f6ee] dark:bg-[#f2eee3] text-neutral-900 rounded-sm shadow-[0_12px_24px_rgba(0,0,0,0.5),0_3px_6px_rgba(0,0,0,0.4)] border border-neutral-300 flex flex-col justify-between transition-all group-hover:shadow-[0_20px_35px_rgba(0,0,0,0.65)]',
+        size === 'sm' ? 'p-2.5 pb-4' : 'p-3 pb-5',
+      ].join(' ')"
     >
       <!-- Photo inside Polaroid card -->
       <div class="relative overflow-hidden rounded-xs aspect-[4/3] bg-neutral-800">
@@ -95,6 +100,6 @@ const effectiveRotation = computed(() => {
           </span>
         </div>
       </div>
-    </div>
+    </Hover3DCard>
   </component>
 </template>

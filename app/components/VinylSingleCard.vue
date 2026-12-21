@@ -81,14 +81,19 @@ const getSongCover = (song: Song) => {
       </div>
     </div>
 
-    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Cover Artwork, z-10) -->
-    <div
-      class="relative z-10 w-full aspect-square rounded-md border border-amber-900/40 shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer bg-[#140e0a]"
-      :class="[
+    <!-- 2. Authentic Square 7" Cardboard Single Jacket (Hover 3D Vinyl Pickup + Playing Amber Aura) -->
+    <Hover3DCard
+      as="button"
+      material="vinyl"
+      :aria-label="`${song.title} — ${isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')}`"
+      :aria-pressed="isPlaying"
+      class="relative z-10 w-full cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
+      :inner-class="[
+        'relative w-full aspect-square rounded-md border shadow-2xl transition-all duration-500 overflow-hidden bg-[#140e0a]',
         isPlaying
-          ? 'ring-4 ring-primary shadow-primary/40 shadow-2xl scale-102'
-          : 'hover:shadow-2xl hover:scale-102 border-primary/20',
-      ]"
+          ? 'ring-4 ring-primary shadow-primary/40 gunget-amber-aura border-primary/80'
+          : 'border-amber-900/40 hover:shadow-2xl border-primary/20',
+      ].join(' ')"
       @click="$emit('togglePlay', song)"
     >
       <!-- A. Custom Full-Bleed Artwork Image -->
@@ -162,33 +167,30 @@ const getSongCover = (song: Song) => {
       <div class="absolute inset-0 bg-radial from-transparent via-black/5 to-black/35 pointer-events-none rounded-md" />
       <div class="absolute left-1.5 top-0 bottom-0 w-px bg-black/30 pointer-events-none" />
 
-      <!-- Tactile Retro Play Badge / Center Hole Interactive Trigger -->
-      <div class="absolute inset-0 flex items-center justify-center">
-        <button
-          type="button"
-          class="w-14 h-14 sm:w-16 sm:h-16 rounded-full shadow-2xl flex items-center justify-center font-bold text-xl transition-all duration-300 cursor-pointer border-2 z-20 backdrop-blur-sm"
+      <!-- Tactile Retro Play Badge (visual indicator; entire Hover3DCard button is the accessible trigger) -->
+      <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <span
+          aria-hidden="true"
+          class="w-14 h-14 sm:w-16 sm:h-16 rounded-full shadow-2xl flex items-center justify-center font-bold text-xl transition-all duration-300 border-2 z-20 backdrop-blur-sm swap swap-rotate"
           :class="[
             isPlaying
-              ? 'bg-primary text-neutral border-white ring-4 ring-primary/60 scale-105'
-              : 'bg-black/70 hover:bg-primary text-amber-200 hover:text-neutral border-primary/60 hover:scale-110 opacity-90 group-hover:opacity-100',
-            'tooltip tooltip-top',
+              ? 'swap-active bg-primary text-neutral border-white ring-4 ring-primary/60 scale-105'
+              : 'bg-black/70 group-hover:bg-primary text-amber-200 group-hover:text-neutral border-primary/60 group-hover:scale-110 opacity-90 group-hover:opacity-100',
           ]"
-          :data-tip="isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')"
-          :aria-label="isPlaying ? (locale === 'en' ? 'Pause' : 'Pausa') : (locale === 'en' ? 'Preview' : 'Provlyssna')"
-          @click.stop="$emit('togglePlay', song)"
         >
-          <span class="drop-shadow-md">{{ isPlaying ? '⏸' : '▶' }}</span>
-        </button>
+          <span class="swap-on drop-shadow-md">⏸</span>
+          <span class="swap-off drop-shadow-md">▶</span>
+        </span>
       </div>
 
       <!-- "Spelar nu" Live Indicator Pill -->
       <div
         v-if="isPlaying"
-        class="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 badge badge-primary font-mono font-black text-[9px] uppercase px-2.5 py-0.5 shadow-lg animate-pulse"
+        class="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 badge badge-primary font-mono font-black text-[9px] uppercase px-2.5 py-0.5 shadow-lg animate-pulse pointer-events-none"
       >
         {{ locale === 'en' ? 'NOW PLAYING' : 'SPELAR NU' }}
       </div>
-    </div>
+    </Hover3DCard>
 
     <!-- Bottom Meta Links below the sleeve -->
     <div class="relative z-10 pt-2.5 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">

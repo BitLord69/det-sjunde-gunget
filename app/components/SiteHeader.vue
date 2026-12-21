@@ -2,6 +2,18 @@
 const { locale, setLocale, t } = useI18n()
 const localePath = useLocalePath()
 const colorMode = useColorMode()
+const { isSfxMuted, toggleSfxMute } = useMechanicalSwitchSfx()
+
+const sfxTooltip = computed(() => {
+  if (locale.value === 'en') {
+    return isSfxMuted.value
+      ? 'Switch clicks OFF — quiet as an unplugged amp (click to turn on)'
+      : 'Switch clicks ON — click to spare your ears (mute mechanical clicks)'
+  }
+  return isSfxMuted.value
+    ? 'Knappklick AV — tyst som en urkopplad rörstärkare (klicka för att slå på)'
+    : 'Knappklick PÅ — klicka för att skona öronen (tysta brytarna)'
+})
 
 const toggleColorMode = () => {
   colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
@@ -80,19 +92,41 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
         </div>
 
         <div class="flex items-center gap-1.5 min-[360px]:gap-3 sm:gap-4 shrink-0">
-          <!-- Light / Dark Mode Sun/Moon Toggle -->
+          <!-- Light / Dark Mode Sun/Moon Toggle (DaisyUI Swap) -->
           <ClientOnly>
             <button
               type="button"
-              class="tooltip tooltip-bottom flex items-center justify-center w-7 h-7 rounded-full transition-colors hover:text-primary hover:bg-base-200 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-sm"
+              class="tooltip tooltip-bottom swap swap-rotate flex items-center justify-center w-7 h-7 rounded-full transition-colors hover:text-primary hover:bg-base-200 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-sm"
+              :class="colorMode.value === 'dark' ? 'swap-active' : ''"
               :data-tip="colorMode.value === 'dark' ? t('common.toggle_light_mode') : t('common.toggle_dark_mode')"
               :aria-label="colorMode.value === 'dark' ? t('common.toggle_light_mode') : t('common.toggle_dark_mode')"
+              :aria-pressed="colorMode.value === 'dark'"
               @click="toggleColorMode"
             >
-              <span aria-hidden="true">{{ colorMode.value === 'dark' ? '🌙' : '☀️' }}</span>
+              <span class="swap-on" aria-hidden="true">🌙</span>
+              <span class="swap-off" aria-hidden="true">☀️</span>
             </button>
             <template #fallback>
               <div class="w-7 h-7 flex items-center justify-center text-sm">🌙</div>
+            </template>
+          </ClientOnly>
+
+          <!-- Mechanical Switch Click SFX Mute Toggle -->
+          <ClientOnly>
+            <button
+              type="button"
+              class="tooltip tooltip-bottom swap swap-rotate flex items-center justify-center w-7 h-7 rounded-full transition-colors hover:text-primary hover:bg-base-200 focus-visible:ring-2 focus-visible:ring-primary focus:outline-none cursor-pointer text-sm"
+              :class="isSfxMuted ? 'swap-active opacity-65' : ''"
+              :data-tip="sfxTooltip"
+              :aria-label="sfxTooltip"
+              :aria-pressed="isSfxMuted"
+              @click="toggleSfxMute"
+            >
+              <span class="swap-off" aria-hidden="true">🎛️</span>
+              <span class="swap-on" aria-hidden="true">🔇</span>
+            </button>
+            <template #fallback>
+              <div class="w-7 h-7 flex items-center justify-center text-sm">🎛️</div>
             </template>
           </ClientOnly>
 
@@ -121,23 +155,24 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             <span class="hidden sm:inline">Admin</span>
           </NuxtLink>
 
-          <!-- Language Switcher -->
-          <div class="flex items-center gap-1 font-mono text-[11px]">
+          <!-- Language Switcher (Compact Mechanical Join) -->
+          <div class="join gunget-join font-mono text-[11px] p-0.5!" role="group" :aria-label="locale === 'en' ? 'Language' : 'Språk'">
             <button
               type="button"
-              class="tooltip tooltip-bottom px-1.5 py-0.5 rounded transition-colors cursor-pointer"
-              :class="locale === 'sv' ? 'bg-primary text-primary-content font-bold' : 'text-base-content/60 hover:text-primary'"
+              class="join-item gunget-join-btn tooltip tooltip-bottom px-2 py-0.5 text-[11px] leading-tight"
+              :class="locale === 'sv' ? 'gunget-join-active' : ''"
+              :aria-pressed="locale === 'sv'"
               data-tip="Byt till svenska"
               aria-label="Byt till svenska"
               @click="setLocale('sv')"
             >
               SV
             </button>
-            <span class="text-base-content/30">/</span>
             <button
               type="button"
-              class="tooltip tooltip-left px-1.5 py-0.5 rounded transition-colors cursor-pointer"
-              :class="locale === 'en' ? 'bg-primary text-primary-content font-bold' : 'text-base-content/60 hover:text-primary'"
+              class="join-item gunget-join-btn tooltip tooltip-left px-2 py-0.5 text-[11px] leading-tight"
+              :class="locale === 'en' ? 'gunget-join-active' : ''"
+              :aria-pressed="locale === 'en'"
               data-tip="Switch to English"
               aria-label="Switch to English"
               @click="setLocale('en')"
@@ -285,16 +320,17 @@ const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
             {{ t('nav.book') }}
           </NuxtLink>
 
-          <!-- Mobile Hamburger Toggle Button -->
+          <!-- Mobile Hamburger Toggle Button (DaisyUI Swap) -->
           <button
             type="button"
-            class="p-2 rounded-lg bg-base-200 text-primary border border-primary/30 hover:bg-base-300 dark:bg-neutral dark:hover:bg-neutral/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden flex items-center justify-center cursor-pointer shrink-0"
+            class="swap swap-rotate p-2 rounded-lg bg-base-200 text-primary border border-primary/30 hover:bg-base-300 dark:bg-neutral dark:hover:bg-neutral/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden flex items-center justify-center cursor-pointer shrink-0 w-9 h-9"
+            :class="isMobileMenuOpen ? 'swap-active' : ''"
             aria-label="Meny"
             :aria-expanded="isMobileMenuOpen"
             @click="isMobileMenuOpen = !isMobileMenuOpen"
           >
-            <span v-if="!isMobileMenuOpen" class="text-lg leading-none">☰</span>
-            <span v-else class="text-lg leading-none font-bold">✕</span>
+            <span class="swap-off text-lg leading-none" aria-hidden="true">☰</span>
+            <span class="swap-on text-lg leading-none font-bold" aria-hidden="true">✕</span>
           </button>
         </div>
       </div>

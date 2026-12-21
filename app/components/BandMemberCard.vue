@@ -29,8 +29,8 @@ defineProps<Props>()
 <template>
   <div class="stage-card rounded-2xl p-5 flex flex-col justify-between hover:border-primary/50 transition-all hover:-translate-y-1.5 shadow-xl bg-base-200/80">
     <div>
-      <!-- Member Photo in Polaroid Frame -->
-      <div class="frame-polaroid mb-6 overflow-hidden rounded">
+      <!-- Member Photo in Polaroid Frame (Warm Champagne Hover 3D Glossy Portrait) -->
+      <Hover3DCard material="glossy" light-surface class="mb-6" inner-class="frame-polaroid overflow-hidden rounded">
         <NuxtImg
           :src="member.photoUrl || '/media/brand/Logotyp_mini.webp'"
           :provider="resolveNuxtImgProvider(member.photoUrl)"
@@ -41,7 +41,7 @@ defineProps<Props>()
         <div class="text-center font-heading text-xs font-bold text-neutral mt-2">
           {{ member.name }} • {{ locale === 'en' && member.roleEn ? member.roleEn : member.role }}
         </div>
-      </div>
+      </Hover3DCard>
 
       <h3 class="font-heading text-2xl text-primary font-bold">{{ member.name }}</h3>
       <span class="text-xs font-bold uppercase tracking-wider text-secondary block mb-3 font-sans">

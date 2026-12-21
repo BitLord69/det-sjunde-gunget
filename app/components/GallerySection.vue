@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { GalleryItem } from '~/types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 const { data: galleryItems } = await useFetch<GalleryItem[]>('/api/gallery', {
@@ -25,22 +25,31 @@ const selectedImage = ref<GalleryItem | null>(null)
       :cta-to="localePath('/gallery')"
     />
 
-    <!-- Tactile Gallery Grid -->
+    <!-- Tactile Gallery Grid with Warm Champagne Hover 3D -->
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-      <FramedPhoto
+      <Hover3DCard
         v-for="item in visibleGalleryItems"
         :key="item.id"
-        :media-url="item.mediaUrl"
-        :alt-text-sv="item.altTextSv"
-        :alt-text-en="item.altTextEn"
-        :caption-sv="item.captionSv"
-        :caption-en="item.captionEn"
-        :frame-style="item.frameStyle || undefined"
-        :rotation="item.rotation ?? undefined"
-        :pin-color="'random'"
-        :clickable="true"
+        as="button"
+        :material="item.frameStyle === 'pinned' ? 'pinned' : 'glossy'"
+        :light-surface="item.frameStyle === 'polaroid'"
+        :aria-label="locale === 'en' ? (item.captionEn || item.altTextEn || item.altTextSv) : (item.captionSv || item.altTextSv)"
+        class="cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl"
+        inner-class="p-2"
         @click="selectedImage = item"
-      />
+      >
+        <FramedPhoto
+          :media-url="item.mediaUrl"
+          :alt-text-sv="item.altTextSv"
+          :alt-text-en="item.altTextEn"
+          :caption-sv="item.captionSv"
+          :caption-en="item.captionEn"
+          :frame-style="item.frameStyle || undefined"
+          :rotation="item.rotation ?? undefined"
+          :pin-color="'random'"
+          :clickable="true"
+        />
+      </Hover3DCard>
     </div>
 
     <PhotoLightboxModal v-model="selectedImage" :photos="visibleGalleryItems" />

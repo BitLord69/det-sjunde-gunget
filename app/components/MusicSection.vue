@@ -103,28 +103,31 @@ onUnmounted(() => {
       :cta-to="localePath('/music')"
     >
       <template #actions>
-        <!-- Filter tabs -->
-        <div class="flex items-center gap-2 bg-base-200 p-1 rounded-full border border-primary/20 text-xs font-bold">
+        <!-- Filter tabs: Vintage Mechanical Join Pushbuttons -->
+        <div class="join gunget-join text-xs font-bold" role="group" :aria-label="t('music.title')">
           <button
             type="button"
-            class="px-4 py-1.5 rounded-full transition-colors"
-            :class="songFilter === 'all' ? 'bg-primary text-primary-content font-bold' : 'text-base-content/70 hover:text-primary'"
+            class="join-item gunget-join-btn px-3.5 py-1.5"
+            :class="songFilter === 'all' ? 'gunget-join-active' : ''"
+            :aria-pressed="songFilter === 'all'"
             @click="songFilter = 'all'"
           >
             {{ t('music.all') }}
           </button>
           <button
             type="button"
-            class="px-4 py-1.5 rounded-full transition-colors"
-            :class="songFilter === 'original' ? 'bg-primary text-primary-content font-bold' : 'text-base-content/70 hover:text-primary'"
+            class="join-item gunget-join-btn px-3.5 py-1.5"
+            :class="songFilter === 'original' ? 'gunget-join-active' : ''"
+            :aria-pressed="songFilter === 'original'"
             @click="songFilter = 'original'"
           >
             {{ t('music.original') }}
           </button>
           <button
             type="button"
-            class="px-4 py-1.5 rounded-full transition-colors"
-            :class="songFilter === 'cover' ? 'bg-primary text-primary-content font-bold' : 'text-base-content/70 hover:text-primary'"
+            class="join-item gunget-join-btn px-3.5 py-1.5"
+            :class="songFilter === 'cover' ? 'gunget-join-active' : ''"
+            :aria-pressed="songFilter === 'cover'"
             @click="songFilter = 'cover'"
           >
             {{ t('music.cover') }}

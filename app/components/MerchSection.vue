@@ -16,8 +16,29 @@ const landingMerchCount = computed(() => {
   return Number(settingsData.value?.landingMerchCount) || 4
 })
 
+const selectedCategory = ref<string>('all')
+
+const merchCategories = computed(() => {
+  const seen = new Map<string, { sv: string; en: string }>()
+  for (const p of products.value || []) {
+    const sv = (p.categorySv || '').trim()
+    if (sv && !seen.has(sv)) {
+      seen.set(sv, { sv, en: (p.categoryEn || sv).trim() })
+    }
+  }
+  return Array.from(seen.values())
+})
+
+const showCategoryFilter = computed(() =>
+  (products.value?.length || 0) > landingMerchCount.value && merchCategories.value.length > 1,
+)
+
 const displayedProducts = computed(() => {
-  return (products.value || []).slice(0, landingMerchCount.value)
+  const list = products.value || []
+  const filtered = selectedCategory.value === 'all'
+    ? list
+    : list.filter((p) => (p.categorySv || '').trim() === selectedCategory.value)
+  return filtered.slice(0, landingMerchCount.value)
 })
 </script>
 
@@ -29,7 +50,32 @@ const displayedProducts = computed(() => {
       :cta-label="locale === 'en' ? 'Visit shop' : 'Besök butiken'"
       cta-href="https://det-7e-gunget.myspreadshop.se"
       external
-    />
+    >
+      <template v-if="showCategoryFilter" #actions>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="locale === 'en' ? 'Product categories' : 'Produktkategorier'">
+          <button
+            type="button"
+            class="btn btn-xs rounded-full font-bold cursor-pointer"
+            :class="selectedCategory === 'all' ? 'btn-primary' : 'btn-outline border-primary/30 text-base-content/75'"
+            :aria-pressed="selectedCategory === 'all'"
+            @click="selectedCategory = 'all'"
+          >
+            {{ locale === 'en' ? 'All' : 'Alla' }}
+          </button>
+          <button
+            v-for="cat in merchCategories"
+            :key="cat.sv"
+            type="button"
+            class="btn btn-xs rounded-full font-bold cursor-pointer"
+            :class="selectedCategory === cat.sv ? 'btn-primary' : 'btn-outline border-primary/30 text-base-content/75'"
+            :aria-pressed="selectedCategory === cat.sv"
+            @click="selectedCategory = cat.sv"
+          >
+            {{ locale === 'en' ? cat.en : cat.sv }}
+          </button>
+        </div>
+      </template>
+    </SectionHeader>
 
     <!-- Dynamic Single-Row Grid of Products (Always exactly 1 row on desktop/tablet) -->
     <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-3.5 lg:gap-4 w-full overflow-hidden">
@@ -38,27 +84,27 @@ const displayedProducts = computed(() => {
         :key="item.id"
         class="stage-card rounded-xl overflow-hidden border border-primary/20 flex flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg"
       >
-        <!-- Product Photo from Spreadshop CDN with Direct Deep Link -->
-        <Hover3DCard>
-          <a
-            :href="item.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="relative overflow-hidden aspect-square bg-[#1a1614] flex items-center justify-center p-2 block cursor-pointer"
-            @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
-          >
-            <NuxtImg
-              :src="item.image"
-              :provider="resolveNuxtImgProvider(item.image)"
-              :alt="locale === 'en' ? item.typeEn : item.typeSv"
-              class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-              loading="lazy"
-            />
-            <!-- Price pill -->
-            <div class="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
-              {{ item.price }}
-            </div>
-          </a>
+        <!-- Product Photo from Spreadshop CDN with Direct Deep Link (anchor is the .hover-3d root so all 9 zones are clickable) -->
+        <Hover3DCard
+          :href="item.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="locale === 'en' ? `${item.typeEn} — ${item.price} (Spreadshop)` : `${item.typeSv} — ${item.price} (Spreadshop)`"
+          class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+          inner-class="relative overflow-hidden aspect-square bg-[#1a1614] flex items-center justify-center p-2"
+          @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
+        >
+          <NuxtImg
+            :src="item.image"
+            :provider="resolveNuxtImgProvider(item.image)"
+            :alt="locale === 'en' ? item.typeEn : item.typeSv"
+            class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+            loading="lazy"
+          />
+          <!-- Price pill -->
+          <div class="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
+            {{ item.price }}
+          </div>
         </Hover3DCard>
 
         <!-- Product Info & Direct Shop Button -->
@@ -66,7 +112,7 @@ const displayedProducts = computed(() => {
           <div class="truncate pr-0.5 min-w-0">
             <span
               v-if="item.categorySv"
-              class="inline-block text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-secondary/90 mb-0.5 truncate block"
+              class="block text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-secondary/90 mb-0.5 truncate"
             >
               {{ locale === 'en' ? item.categoryEn : item.categorySv }}
             </span>

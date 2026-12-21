@@ -75,6 +75,11 @@ const resolvedRotation = computed(() => {
   }
   return dynamicTilt.value
 })
+
+const isImageLoaded = ref(false)
+watch(() => props.mediaUrl, () => {
+  isImageLoaded.value = false
+})
 </script>
 
 <template>
@@ -99,14 +104,28 @@ const resolvedRotation = computed(() => {
       position="top-center"
     />
 
-    <NuxtImg
-      :src="mediaUrl"
-      :provider="resolveNuxtImgProvider(mediaUrl)"
-      :alt="locale === 'en' && altTextEn ? altTextEn : (altTextSv || captionSv || 'Foto')"
-      sizes="xs:100vw sm:50vw lg:420px"
-      :class="['w-full object-cover rounded', aspectRatio]"
-      loading="lazy"
-    />
+    <div :class="['relative overflow-hidden rounded bg-base-300/70', aspectRatio]">
+      <div
+        v-if="!isImageLoaded"
+        aria-hidden="true"
+        class="skeleton gunget-skeleton absolute inset-0 rounded"
+      />
+      <NuxtImg
+        :src="mediaUrl"
+        :provider="resolveNuxtImgProvider(mediaUrl)"
+        :alt="locale === 'en' && altTextEn ? altTextEn : (altTextSv || captionSv || 'Foto')"
+        sizes="xs:100vw sm:50vw lg:420px"
+        :class="[
+          'w-full h-full object-cover rounded',
+          resolvedFrameStyle === 'polaroid'
+            ? (isImageLoaded ? 'polaroid-developed' : 'polaroid-developing')
+            : '',
+        ]"
+        loading="lazy"
+        @load="isImageLoaded = true"
+        @error="isImageLoaded = true"
+      />
+    </div>
 
     <!-- Caption area: vit text mot mörk/svart bakgrund (oberoende av light/dark mode), mörk text mot ljus Polaroid -->
     <p

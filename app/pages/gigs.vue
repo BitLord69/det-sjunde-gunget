@@ -21,15 +21,48 @@ interface Gig {
   status: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed' | null
   notesSv: string | null
   notesEn: string | null
+  posterUrl?: string | null
   setlist: string | null
 }
 
 const { data: gigsData } = await useFetch<{ upcoming: Gig[]; past: Gig[]; all: Gig[] }>('/api/gigs')
 
 const currentTab = ref<'upcoming' | 'past'>('upcoming')
+const selectedPastYear = ref<string>('all')
+const selectedPastCity = ref<string>('all')
 
 const upcomingGigs = computed(() => gigsData.value?.upcoming || [])
 const pastGigs = computed(() => gigsData.value?.past || [])
+
+const pastYears = computed(() => {
+  const years = new Set<number>()
+  for (const g of pastGigs.value) {
+    const y = new Date(g.date).getFullYear()
+    if (!Number.isNaN(y)) years.add(y)
+  }
+  return Array.from(years).sort((a, b) => b - a)
+})
+
+const pastCities = computed(() => {
+  const cities = new Set<string>()
+  for (const g of pastGigs.value) {
+    const c = (g.city || '').trim()
+    if (c) cities.add(c)
+  }
+  return Array.from(cities).sort((a, b) => a.localeCompare(b, locale.value === 'en' ? 'en' : 'sv'))
+})
+
+const filteredPastGigs = computed(() => {
+  return pastGigs.value.filter((g) => {
+    if (selectedPastYear.value !== 'all' && String(new Date(g.date).getFullYear()) !== selectedPastYear.value) {
+      return false
+    }
+    if (selectedPastCity.value !== 'all' && (g.city || '').trim() !== selectedPastCity.value) {
+      return false
+    }
+    return true
+  })
+})
 
 // Vintage Poster Studio Modal State
 const selectedPosterGig = ref<GigItem | null>(null)
@@ -216,32 +249,28 @@ const formatGigDate = (dateVal: number | string | Date) => {
             </div>
           </div>
 
-          <!-- Tab Switcher (Upcoming / Past) -->
-          <div class="flex items-center justify-center gap-3 mb-8">
-            <button
-              type="button"
-              class="px-6 py-2.5 rounded-full font-bold text-sm transition-all border-2 cursor-pointer"
-              :class="
-                currentTab === 'upcoming'
-                  ? 'bg-primary text-neutral border-primary shadow-lg shadow-primary/30 font-black'
-                  : 'bg-base-200/90 text-base-content border-primary/30 hover:border-primary hover:bg-base-300'
-              "
-              @click="currentTab = 'upcoming'"
-            >
-              🎤 {{ t('gigs.upcoming_tab') }} ({{ upcomingGigs.length }})
-            </button>
-            <button
-              type="button"
-              class="px-6 py-2.5 rounded-full font-bold text-sm transition-all border-2 cursor-pointer"
-              :class="
-                currentTab === 'past'
-                  ? 'bg-primary text-neutral border-primary shadow-lg shadow-primary/30 font-black'
-                  : 'bg-base-200/90 text-base-content border-primary/30 hover:border-primary hover:bg-base-300'
-              "
-              @click="currentTab = 'past'"
-            >
-              📜 {{ t('gigs.past_tab') }} ({{ pastGigs.length }})
-            </button>
+          <!-- Tab Switcher (Upcoming / Past): Vintage Mechanical Join Pushbuttons -->
+          <div class="flex items-center justify-center mb-8">
+            <div class="join gunget-join" role="group" :aria-label="t('gigs.ticket_booth')">
+              <button
+                type="button"
+                class="join-item gunget-join-btn px-5 py-2.5 text-sm"
+                :class="currentTab === 'upcoming' ? 'gunget-join-active' : ''"
+                :aria-pressed="currentTab === 'upcoming'"
+                @click="currentTab = 'upcoming'"
+              >
+                🎤 {{ t('gigs.upcoming_tab') }} ({{ upcomingGigs.length }})
+              </button>
+              <button
+                type="button"
+                class="join-item gunget-join-btn px-5 py-2.5 text-sm"
+                :class="currentTab === 'past' ? 'gunget-join-active' : ''"
+                :aria-pressed="currentTab === 'past'"
+                @click="currentTab = 'past'"
+              >
+                📜 {{ t('gigs.past_tab') }} ({{ pastGigs.length }})
+              </button>
+            </div>
           </div>
 
           <!-- ======================= -->
@@ -295,90 +324,175 @@ const formatGigDate = (dateVal: number | string | Date) => {
           </div>
 
           <!-- ======================= -->
-          <!-- PAST GIGS ARCHIVE -->
+          <!-- PAST GIGS CHRONOLOGICAL TIMELINE ARCHIVE -->
           <!-- ======================= -->
-          <div v-else class="space-y-4">
-            <div v-if="pastGigs.length > 0" class="space-y-3">
-              <div
-                v-for="gig in pastGigs"
-                :key="gig.id"
-                class="rounded-xl border border-base-content/10 bg-base-200/50 hover:bg-base-200/80 transition-colors p-4 space-y-3"
-              >
-                <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                  <!-- Faded date stub -->
-                  <div class="bg-base-300 text-base-content/70 text-center px-4 py-2 rounded-lg font-mono text-xs font-bold min-w-22.5 border border-base-content/10">
-                    <div class="text-lg font-heading font-black">{{ formatGigDate(gig.date).day }}</div>
-                    <div class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }} {{ formatGigDate(gig.date).year }}</div>
-                  </div>
+          <div v-else class="space-y-5">
+            <!-- Discoverable Year & City Filters (generated from real past gig data; shown only when >1 option exists) -->
+            <div
+              v-if="pastGigs.length > 0 && (pastYears.length > 1 || pastCities.length > 1)"
+              class="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-base-200/60 border border-primary/20"
+            >
+              <div v-if="pastYears.length > 1" class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="locale === 'en' ? 'Filter by year' : 'Filtrera efter år'">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold mr-1">
+                  {{ locale === 'en' ? 'Year:' : 'År:' }}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-xs rounded-full font-mono cursor-pointer"
+                  :class="selectedPastYear === 'all' ? 'btn-primary font-bold' : 'btn-outline border-primary/30'"
+                  :aria-pressed="selectedPastYear === 'all'"
+                  @click="selectedPastYear = 'all'"
+                >
+                  {{ locale === 'en' ? 'All' : 'Alla' }}
+                </button>
+                <button
+                  v-for="yr in pastYears"
+                  :key="yr"
+                  type="button"
+                  class="btn btn-xs rounded-full font-mono cursor-pointer"
+                  :class="selectedPastYear === String(yr) ? 'btn-primary font-bold' : 'btn-outline border-primary/30'"
+                  :aria-pressed="selectedPastYear === String(yr)"
+                  @click="selectedPastYear = String(yr)"
+                >
+                  {{ yr }}
+                </button>
+              </div>
 
-                  <div class="grow">
-                    <h3 class="font-heading text-lg text-primary font-bold">{{ gig.venue }}</h3>
-                    <span class="text-xs text-base-content/60">{{ gig.city }}</span>
-                  </div>
+              <div v-if="pastCities.length > 1" class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="locale === 'en' ? 'Filter by city' : 'Filtrera efter stad'">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold mr-1">
+                  {{ locale === 'en' ? 'City:' : 'Stad:' }}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-xs rounded-full font-mono cursor-pointer"
+                  :class="selectedPastCity === 'all' ? 'btn-secondary font-bold' : 'btn-outline border-secondary/30'"
+                  :aria-pressed="selectedPastCity === 'all'"
+                  @click="selectedPastCity = 'all'"
+                >
+                  {{ locale === 'en' ? 'All' : 'Alla' }}
+                </button>
+                <button
+                  v-for="city in pastCities"
+                  :key="city"
+                  type="button"
+                  class="btn btn-xs rounded-full font-mono cursor-pointer"
+                  :class="selectedPastCity === city ? 'btn-secondary font-bold' : 'btn-outline border-secondary/30'"
+                  :aria-pressed="selectedPastCity === city"
+                  @click="selectedPastCity = city"
+                >
+                  {{ city }}
+                </button>
+              </div>
+            </div>
 
-                  <div class="text-xs text-base-content/60 italic sm:text-right max-w-xs">
-                    "{{ locale === 'en' && gig.notesEn ? gig.notesEn : gig.notesSv }}"
-                  </div>
-
-                  <div class="flex items-center gap-2">
-                    <button
-                      v-if="parseGigSetlist(gig.setlist).length > 0"
-                      type="button"
-                      class="btn btn-xs btn-outline btn-secondary rounded-full font-bold"
-                      @click="toggleGigSetlist(gig.id)"
-                    >
-                      🎵 {{ expandedSetlists.has(gig.id) ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}
-                    </button>
-
-                    <!-- "Played" stamp -->
-                    <div class="font-mono font-black text-[10px] uppercase text-base-content/40 border-2 border-base-content/20 px-3 py-1 rounded-full transform -rotate-6">
-                      ✓ {{ t('gigs.played') }}
-                    </div>
-                  </div>
+            <ul v-if="filteredPastGigs.length > 0" class="timeline timeline-vertical timeline-compact">
+              <li v-for="(gig, idx) in filteredPastGigs" :key="gig.id">
+                <hr v-if="idx > 0" class="bg-primary/40">
+                <div class="timeline-middle">
+                  <span class="flex items-center justify-center w-4 h-4 rounded-full bg-linear-to-br from-amber-200 via-primary to-secondary border-2 border-base-100 shadow-[0_0_10px_rgba(235,210,156,0.55)]" />
                 </div>
 
-                <!-- Expandable Past Gig Setlist -->
-                <div
-                  v-if="expandedSetlists.has(gig.id) && parseGigSetlist(gig.setlist).length > 0"
-                  class="p-4 rounded-xl bg-base-300/60 border border-primary/20 space-y-3 select-text"
-                >
-                  <div class="text-xs font-mono font-bold text-secondary uppercase flex items-center justify-between">
-                    <span>📋 {{ t('gigs.played_setlist', { venue: gig.venue }) }}</span>
-                    <span>{{ t('gigs.total_songs', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                <div class="timeline-end timeline-box w-full rounded-xl border border-primary/20 bg-base-200/60 hover:bg-base-200/85 transition-colors p-4 mb-3 space-y-3 shadow-sm">
+                  <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                    <!-- Faded date stub -->
+                    <div class="bg-base-300 text-base-content/75 text-center px-3.5 py-2 rounded-lg font-mono text-xs font-bold min-w-22 border border-primary/15 shrink-0">
+                      <div class="text-lg font-heading font-black text-primary">{{ formatGigDate(gig.date).day }}</div>
+                      <div class="text-[10px] tracking-wider">{{ formatGigDate(gig.date).month }} {{ formatGigDate(gig.date).year }}</div>
+                    </div>
+
+                    <!-- Optional Poster Thumbnail -->
+                    <button
+                      v-if="gig.posterUrl"
+                      type="button"
+                      class="w-12 h-16 rounded-md overflow-hidden border border-primary/35 shadow shrink-0 cursor-pointer hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      :aria-label="locale === 'en' ? `View poster for ${gig.venue}` : `Visa affisch för ${gig.venue}`"
+                      @click="openPoster(gig as unknown as GigItem)"
+                    >
+                      <NuxtImg
+                        :src="gig.posterUrl"
+                        :provider="resolveNuxtImgProvider(gig.posterUrl)"
+                        :alt="gig.venue"
+                        width="96"
+                        height="128"
+                        class="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </button>
+
+                    <div class="grow min-w-0">
+                      <h3 class="font-heading text-lg text-primary font-bold">{{ gig.venue }}</h3>
+                      <span class="text-xs font-mono text-secondary font-semibold">{{ gig.city }}</span>
+                      <p v-if="gig.notesSv || gig.notesEn" class="text-xs text-base-content/65 italic mt-1">
+                        "{{ locale === 'en' && gig.notesEn ? gig.notesEn : gig.notesSv }}"
+                      </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        v-if="parseGigSetlist(gig.setlist).length > 0"
+                        type="button"
+                        class="btn btn-xs btn-outline btn-secondary rounded-full font-bold inline-flex items-center gap-1 cursor-pointer"
+                        :aria-expanded="expandedSetlists.has(gig.id)"
+                        @click="toggleGigSetlist(gig.id)"
+                      >
+                        <span class="swap swap-rotate" :class="expandedSetlists.has(gig.id) ? 'swap-active' : ''" aria-hidden="true">
+                          <span class="swap-on">▴</span>
+                          <span class="swap-off">▾</span>
+                        </span>
+                        <span>{{ expandedSetlists.has(gig.id) ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                      </button>
+
+                      <!-- "Played" stamp -->
+                      <div class="font-mono font-black text-[10px] uppercase text-base-content/45 border-2 border-base-content/20 px-3 py-1 rounded-full transform -rotate-6">
+                        ✓ {{ t('gigs.played') }}
+                      </div>
+                    </div>
                   </div>
 
-                  <div class="space-y-3">
-                    <div
-                      v-for="(setTracks, sName) in groupGigSetlist(gig.setlist)"
-                      :key="sName"
-                      class="space-y-1.5"
-                    >
-                      <div class="text-[11px] font-mono font-bold text-primary border-b border-primary/15 pb-0.5">
-                        ▶ {{ sName }} {{ t('gigs.songs_count', { count: setTracks.length }) }}
-                      </div>
-                      <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono">
-                        <div
-                          v-for="(track, tIdx) in setTracks"
-                          :key="tIdx"
-                          class="flex items-center justify-between p-1.5 rounded bg-base-100/70"
-                        >
-                          <span class="truncate">{{ tIdx + 1 }}. {{ track.title }}</span>
-                          <NuxtLink
-                            v-if="track.isOriginal"
-                            :to="localePath('/lyrics')"
-                            class="badge badge-xs badge-primary font-bold"
+                  <!-- Expandable Past Gig Setlist -->
+                  <div
+                    v-if="expandedSetlists.has(gig.id) && parseGigSetlist(gig.setlist).length > 0"
+                    class="p-4 rounded-xl bg-base-300/60 border border-primary/20 space-y-3 select-text"
+                  >
+                    <div class="text-xs font-mono font-bold text-secondary uppercase flex items-center justify-between">
+                      <span>📋 {{ t('gigs.played_setlist', { venue: gig.venue }) }}</span>
+                      <span>{{ t('gigs.total_songs', { count: parseGigSetlist(gig.setlist).length }) }}</span>
+                    </div>
+
+                    <div class="space-y-3">
+                      <div
+                        v-for="(setTracks, sName) in groupGigSetlist(gig.setlist)"
+                        :key="sName"
+                        class="space-y-1.5"
+                      >
+                        <div class="text-[11px] font-mono font-bold text-primary border-b border-primary/15 pb-0.5">
+                          ▶ {{ sName }} {{ t('gigs.songs_count', { count: setTracks.length }) }}
+                        </div>
+                        <div class="grid sm:grid-cols-2 gap-2 text-xs font-mono">
+                          <div
+                            v-for="(track, tIdx) in setTracks"
+                            :key="tIdx"
+                            class="flex items-center justify-between p-1.5 rounded bg-base-100/70"
                           >
-                            Text
-                          </NuxtLink>
+                            <span class="truncate">{{ tIdx + 1 }}. {{ track.title }}</span>
+                            <NuxtLink
+                              v-if="track.isOriginal"
+                              :to="localePath('/lyrics')"
+                              class="badge badge-xs badge-primary font-bold"
+                            >
+                              Text
+                            </NuxtLink>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+                <hr v-if="idx < filteredPastGigs.length - 1" class="bg-primary/40">
+              </li>
+            </ul>
             <div v-else class="p-8 text-center text-sm text-base-content/60">
-              {{ t('gigs.no_past') }}
+              {{ pastGigs.length > 0 ? (locale === 'en' ? 'No past gigs match the selected filter.' : 'Inga tidigare spelningar matchar valt filter.') : t('gigs.no_past') }}
             </div>
           </div>
         </div>

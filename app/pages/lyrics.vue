@@ -41,7 +41,18 @@ const activeSongId = ref<string>('')
 const showChords = ref(true)
 const showEnglish = ref(false)
 const searchQuery = ref('')
+const lyricsCategoryFilter = ref<'all' | 'original' | 'cover'>('all')
+const onlyWithChords = ref(false)
+const onlyWithEnglish = ref(false)
 const isMobileMenuOpen = useState('mobile-menu-open', () => false)
+
+const hasOriginals = computed(() => songsWithLyrics.value.some((s) => s.isOriginal))
+const hasCovers = computed(() => songsWithLyrics.value.some((s) => !s.isOriginal))
+const hasAnyChords = computed(() => songsWithLyrics.value.some((s) => Boolean(s.chords && s.chords.trim())))
+const hasAnyEnglish = computed(() => songsWithLyrics.value.some((s) => Boolean(s.lyricsEn && s.lyricsEn.trim())))
+const showLyricsFilters = computed(() =>
+  (hasOriginals.value && hasCovers.value) || hasAnyChords.value || hasAnyEnglish.value,
+)
 
 const scrollToIndex = () => {
   const el = document.getElementById('lyrics-index')
@@ -91,13 +102,18 @@ const selectSong = (id: string) => {
 
 const filteredSongs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return songsWithLyrics.value
-  return songsWithLyrics.value.filter(
-    (s) =>
+  return songsWithLyrics.value.filter((s) => {
+    if (lyricsCategoryFilter.value === 'original' && !s.isOriginal) return false
+    if (lyricsCategoryFilter.value === 'cover' && s.isOriginal) return false
+    if (onlyWithChords.value && !(s.chords && s.chords.trim())) return false
+    if (onlyWithEnglish.value && !(s.lyricsEn && s.lyricsEn.trim())) return false
+    if (!q) return true
+    return (
       s.title.toLowerCase().includes(q) ||
       (s.lyrics && s.lyrics.toLowerCase().includes(q)) ||
-      (s.originalArtist && s.originalArtist.toLowerCase().includes(q)),
-  )
+      (s.originalArtist && s.originalArtist.toLowerCase().includes(q))
+    )
+  })
 })
 
 const activeSong = computed(() => {
@@ -214,34 +230,102 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
       />
 
       <!-- Quick Filter / Search Bar -->
-      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mb-6 sm:mb-8">
-        <div class="relative w-full max-w-md">
-          <input
-            v-model="searchQuery"
-            type="text"
-            :placeholder="t('lyrics.search_placeholder')"
-            class="input input-bordered input-sm sm:input-md w-full rounded-full pl-10 pr-4 bg-base-200/90 text-xs sm:text-sm border-primary/30 focus:border-primary"
-          >
-          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 pointer-events-none">🔍</span>
+      <div class="space-y-3 mb-6 sm:mb-8">
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div class="relative w-full max-w-md">
+            <input
+              v-model="searchQuery"
+              type="text"
+              :placeholder="t('lyrics.search_placeholder')"
+              class="input input-bordered input-sm sm:input-md w-full rounded-full pl-10 pr-4 bg-base-200/90 text-xs sm:text-sm border-primary/30 focus:border-primary"
+            >
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 pointer-events-none">🔍</span>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              class="btn btn-sm rounded-full text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              :class="showChords ? 'btn-primary shadow-sm' : 'btn-outline border-primary/30 text-base-content/70'"
+              :aria-pressed="showChords"
+              @click="showChords = !showChords"
+            >
+              <span class="swap swap-rotate" :class="showChords ? 'swap-active' : ''" aria-hidden="true">
+                <span class="swap-on">🎸</span>
+                <span class="swap-off opacity-70">🎵</span>
+              </span>
+              <span>{{ showChords ? t('lyrics.hide_chords') : t('lyrics.show_chords') }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-sm rounded-full text-xs font-bold border transition-colors cursor-pointer"
+              :class="showEnglish ? 'btn-secondary shadow-sm' : 'btn-outline border-secondary/30 text-base-content/70'"
+              :aria-pressed="showEnglish"
+              @click="showEnglish = !showEnglish"
+            >
+              🇬🇧 {{ showEnglish ? t('lyrics.view_swedish') : t('lyrics.view_english') }}
+            </button>
+          </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <!-- Discoverable Lyrics Filter Pills (only shown when relevant metadata exists) -->
+        <div
+          v-if="showLyricsFilters"
+          class="flex flex-wrap items-center justify-center gap-2"
+          role="group"
+          :aria-label="locale === 'en' ? 'Filter songs' : 'Filtrera låtar'"
+        >
+          <div v-if="hasOriginals && hasCovers" class="join gunget-join text-xs">
+            <button
+              type="button"
+              class="join-item gunget-join-btn px-3 py-1"
+              :class="lyricsCategoryFilter === 'all' ? 'gunget-join-active' : ''"
+              :aria-pressed="lyricsCategoryFilter === 'all'"
+              @click="lyricsCategoryFilter = 'all'"
+            >
+              {{ t('music.all') }}
+            </button>
+            <button
+              type="button"
+              class="join-item gunget-join-btn px-3 py-1"
+              :class="lyricsCategoryFilter === 'original' ? 'gunget-join-active' : ''"
+              :aria-pressed="lyricsCategoryFilter === 'original'"
+              @click="lyricsCategoryFilter = 'original'"
+            >
+              {{ locale === 'en' ? 'Originals' : 'Våra egna' }}
+            </button>
+            <button
+              type="button"
+              class="join-item gunget-join-btn px-3 py-1"
+              :class="lyricsCategoryFilter === 'cover' ? 'gunget-join-active' : ''"
+              :aria-pressed="lyricsCategoryFilter === 'cover'"
+              @click="lyricsCategoryFilter = 'cover'"
+            >
+              {{ locale === 'en' ? 'Songs we love' : 'Låtar vi älskar' }}
+            </button>
+          </div>
+
           <button
+            v-if="hasAnyChords"
             type="button"
-            class="btn btn-sm rounded-full text-xs font-bold border transition-colors cursor-pointer"
-            :class="showChords ? 'btn-primary shadow-sm' : 'btn-outline border-primary/30 text-base-content/70'"
-            @click="showChords = !showChords"
+            class="btn btn-xs rounded-full font-bold cursor-pointer"
+            :class="onlyWithChords ? 'btn-primary' : 'btn-outline border-primary/30 text-base-content/75'"
+            :aria-pressed="onlyWithChords"
+            @click="onlyWithChords = !onlyWithChords"
           >
-            🎸 {{ showChords ? t('lyrics.hide_chords') : t('lyrics.show_chords') }}
+            🎸 {{ locale === 'en' ? 'With chords' : 'Med ackord' }}
           </button>
 
           <button
+            v-if="hasAnyEnglish"
             type="button"
-            class="btn btn-sm rounded-full text-xs font-bold border transition-colors cursor-pointer"
-            :class="showEnglish ? 'btn-secondary shadow-sm' : 'btn-outline border-secondary/30 text-base-content/70'"
-            @click="showEnglish = !showEnglish"
+            class="btn btn-xs rounded-full font-bold cursor-pointer"
+            :class="onlyWithEnglish ? 'btn-secondary' : 'btn-outline border-secondary/30 text-base-content/75'"
+            :aria-pressed="onlyWithEnglish"
+            @click="onlyWithEnglish = !onlyWithEnglish"
           >
-            🇬🇧 {{ showEnglish ? t('lyrics.view_swedish') : t('lyrics.view_english') }}
+            🇬🇧 {{ locale === 'en' ? 'English translation' : 'Engelsk översättning' }}
           </button>
         </div>
       </div>

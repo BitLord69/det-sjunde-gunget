@@ -152,21 +152,25 @@ const exportGigSetlistAsTxt = () => {
 <template>
   <div
     class="relative rounded-2xl sm:rounded-3xl border-2 transition-all duration-300 overflow-hidden shadow-xl"
-    :class="
+    :class="[
       isTorn
         ? 'border-accent/40 bg-base-200/90 shadow-accent/10 translate-x-1'
-        : 'border-[#c89d5c] bg-[#fbf8f1] hover:border-primary hover:shadow-2xl hover:-translate-y-0.5'
-    "
+        : 'border-[#c89d5c] bg-[#fbf8f1] hover:border-primary hover:shadow-2xl hover:-translate-y-0.5',
+      index === 0 && !isTorn ? 'gunget-amber-aura' : '',
+    ]"
   >
     <div class="flex flex-col md:flex-row items-stretch">
-      <!-- LEFT STUB: Date Perforation & Calendar Stamp -->
-      <div
-        class="w-full md:w-36 shrink-0 p-5 sm:p-6 flex flex-col items-center justify-center text-center relative border-b-2 md:border-b-0 md:border-r-2 border-dashed select-none"
-        :class="
+      <!-- LEFT STUB: Date Perforation & Calendar Stamp (subtle printed-ticket cardboard Hover 3D) -->
+      <Hover3DCard
+        material="ticket"
+        light-surface
+        class="w-full md:w-36 shrink-0"
+        :inner-class="[
+          'w-full h-full p-5 sm:p-6 flex flex-col items-center justify-center text-center relative border-b-2 md:border-b-0 md:border-r-2 border-dashed select-none',
           isTorn
             ? 'border-accent/30 bg-accent/10'
-            : 'border-primary/30 bg-linear-to-b from-primary via-primary/90 to-amber-700'
-        "
+            : 'border-primary/30 bg-linear-to-b from-primary via-primary/90 to-amber-700',
+        ].join(' ')"
       >
         <!-- Perforation holes -->
         <div class="absolute right-0 top-0 bottom-0 flex flex-col justify-between py-3">
@@ -193,7 +197,7 @@ const exportGigSetlistAsTxt = () => {
           <span class="text-2xl">✅</span>
           <span class="text-[10px] font-mono font-bold text-accent mt-1">{{ t('gigs.saved') }}</span>
         </template>
-      </div>
+      </Hover3DCard>
 
       <!-- RIGHT STUB: Venue, Details, Actions -->
       <div
@@ -274,9 +278,13 @@ const exportGigSetlistAsTxt = () => {
                   ? 'bg-secondary text-secondary-content shadow'
                   : 'btn-outline border-primary/30 hover:bg-primary/20 text-stone-800'
               "
+              :aria-expanded="isSetlistOpen"
               @click="toggleSetlist"
             >
-              <span>🎵</span>
+              <span class="swap swap-rotate" :class="isSetlistOpen ? 'swap-active' : ''" aria-hidden="true">
+                <span class="swap-on">▴</span>
+                <span class="swap-off">▾</span>
+              </span>
               <span>{{ isSetlistOpen ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}</span>
             </button>
 

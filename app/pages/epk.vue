@@ -466,7 +466,15 @@ const exportTechRiderAsTxt = () => {
             data-epk-photo-card
             class="@container stage-card rounded-2xl overflow-hidden bg-base-200/90 border border-primary/25 shadow-lg group hover:border-primary/60 transition-all flex flex-col justify-between min-w-0"
           >
-            <div class="relative aspect-[4/3] overflow-hidden bg-black">
+            <Hover3DCard
+              :href="photo.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              material="glossy"
+              :aria-label="`${locale === 'en' ? photo.titleEn : photo.title} (${photo.resolution})`"
+              class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+              inner-class="relative aspect-[4/3] overflow-hidden bg-black"
+            >
               <NuxtImg
                 :src="photo.url"
                 :provider="resolveNuxtImgProvider(photo.url)"
@@ -474,10 +482,10 @@ const exportTechRiderAsTxt = () => {
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter contrast-105"
                 loading="lazy"
               />
-              <span class="absolute top-2 right-2 badge badge-neutral text-[10px] font-mono border-primary/30 shadow">
+              <span class="absolute top-2 right-2 badge badge-neutral text-[10px] font-mono border-primary/30 shadow pointer-events-none">
                 {{ photo.resolution }}
               </span>
-            </div>
+            </Hover3DCard>
 
             <div class="p-4 space-y-3 min-w-0">
               <div class="min-w-0">

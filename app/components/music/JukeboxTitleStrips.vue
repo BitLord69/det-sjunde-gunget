@@ -38,28 +38,31 @@ const localePath = useLocalePath()
         </span>
       </div>
 
-      <!-- Filter Tabs -->
-      <div class="flex flex-wrap items-center justify-center gap-1.5 bg-base-200/90 dark:bg-neutral p-1 rounded-2xl sm:rounded-full border border-primary/20 text-xs font-bold">
+      <!-- Filter Tabs: Vintage Mechanical Join Pushbuttons -->
+      <div class="join gunget-join text-xs font-bold" role="group" :aria-label="locale === 'en' ? 'Song category' : 'Låtkategori'">
         <button
           type="button"
-          class="px-3.5 py-1 rounded-full transition-colors cursor-pointer"
-          :class="songFilter === 'all' ? 'bg-primary text-neutral font-bold shadow' : 'text-base-content/70 hover:text-primary'"
+          class="join-item gunget-join-btn px-3.5 py-1.5"
+          :class="songFilter === 'all' ? 'gunget-join-active' : ''"
+          :aria-pressed="songFilter === 'all'"
           @click="emit('update:songFilter', 'all')"
         >
           {{ t('music.all') }}
         </button>
         <button
           type="button"
-          class="px-3.5 py-1 rounded-full transition-colors cursor-pointer"
-          :class="songFilter === 'original' ? 'bg-primary text-neutral font-bold shadow' : 'text-base-content/70 hover:text-primary'"
+          class="join-item gunget-join-btn px-3.5 py-1.5"
+          :class="songFilter === 'original' ? 'gunget-join-active' : ''"
+          :aria-pressed="songFilter === 'original'"
           @click="emit('update:songFilter', 'original')"
         >
           {{ locale === 'en' ? 'Originals' : 'Våra egna' }}
         </button>
         <button
           type="button"
-          class="px-3.5 py-1 rounded-full transition-colors cursor-pointer"
-          :class="songFilter === 'cover' ? 'bg-primary text-neutral font-bold shadow' : 'text-base-content/70 hover:text-primary'"
+          class="join-item gunget-join-btn px-3.5 py-1.5"
+          :class="songFilter === 'cover' ? 'gunget-join-active' : ''"
+          :aria-pressed="songFilter === 'cover'"
           @click="emit('update:songFilter', 'cover')"
         >
           {{ locale === 'en' ? 'Songs we love' : 'Låtar vi älskar' }}
@@ -97,7 +100,7 @@ const localePath = useLocalePath()
 
         <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
           <div
-            class="w-8 h-8 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border"
+            class="min-w-8 h-8 px-1.5 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border tabular-nums"
             :class="song.isOriginal ? 'stamp-badge-a' : 'stamp-badge-b'"
           >
             {{ song.code }}

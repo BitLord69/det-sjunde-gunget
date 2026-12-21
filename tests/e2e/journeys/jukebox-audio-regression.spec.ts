@@ -236,7 +236,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
 
     await openFixtureJukebox(page, { demo: true })
     await dismissCookieBannerNecessaryOnly(page)
-    await expect(page.locator('button:has-text("C1")').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('button:has-text("B3")').first()).toBeVisible({ timeout: 10_000 })
 
     const cabinet = page.getByTestId('jukebox-cabinet')
 
@@ -259,7 +259,7 @@ test.describe('Jukebox Audio & Bandwidth Regression Suite (JB-01..JB-27, BW-01..
     await expect(page.getByTestId('jukebox-audio-error')).toBeHidden()
 
     // JB-12: Missing recording shows friendly unavailable message with NO Retry button
-    await page.locator('button:has-text("C1")').first().click()
+    await page.locator('button:has-text("B3")').first().click()
     await expect(cabinet).toHaveAttribute('data-audio-status', 'unavailable')
     await expect(cabinet).toHaveAttribute('data-audio-playing', 'false')
     await expect(page.getByTestId('jukebox-audio-unavailable')).toContainText('Den här låten finns inte på skiva ännu.')

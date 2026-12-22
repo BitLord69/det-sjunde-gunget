@@ -24,6 +24,28 @@ export interface SouvenirTicketRenderOptions {
   includePoster?: boolean
   serialNumber?: string
   imageCache?: Map<string, HTMLImageElement>
+  isCancelled?: () => boolean
+  imageTimeoutMs?: number
+}
+
+function loadImageWithTimeout(
+  url: string,
+  cache?: Map<string, HTMLImageElement>,
+  timeoutMs = 4000,
+): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Image load timed out')), timeoutMs)
+    loadCrossOriginImage(url, cache).then(
+      (img) => {
+        clearTimeout(timer)
+        resolve(img)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
 }
 
 export const SOUVENIR_CANVAS_WIDTH = 1600
@@ -145,7 +167,7 @@ function drawQrOnCanvas(
 export async function renderSouvenirTicketToCanvas(
   canvas: HTMLCanvasElement,
   options: SouvenirTicketRenderOptions,
-): Promise<{ serial: string; deepLinkUrl: string }> {
+): Promise<{ serial: string; deepLinkUrl: string } | null> {
   const { gig, theme, locale, deepLinkUrl, includePoster = false, imageCache } = options
   const isEn = locale === 'en'
   const isCream = theme === 'cream'
@@ -164,6 +186,7 @@ export async function renderSouvenirTicketToCanvas(
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))])
   }
+  if (options.isCancelled?.()) return null
 
   const W = SOUVENIR_CANVAS_WIDTH
   const H = SOUVENIR_CANVAS_HEIGHT
@@ -267,11 +290,12 @@ export async function renderSouvenirTicketToCanvas(
     ctx.fill()
   }
 
-  // 6. Optional official poster inset (cross-origin safe, aspect-ratio preserved)
+  // 6. Optional official poster inset (cross-origin safe, bounded timeout, aspect-ratio preserved)
   let contentLeftX = mainX + 46
   if (includePoster && gig.posterUrl) {
     try {
-      const posterImg = await loadCrossOriginImage(gig.posterUrl, imageCache)
+      const posterImg = await loadImageWithTimeout(gig.posterUrl, imageCache, options.imageTimeoutMs ?? 4000)
+      if (options.isCancelled?.()) return null
       const pW = 152
       const pH = 212
       const pX = mainX + 40
@@ -301,7 +325,8 @@ export async function renderSouvenirTicketToCanvas(
   const logoX = mainX + 46
   const logoY = 44
   try {
-    const logoImg = await loadCrossOriginImage('/media/brand/Logotyp_mini.webp', imageCache)
+    const logoImg = await loadImageWithTimeout('/media/brand/Logotyp_mini.webp', imageCache, options.imageTimeoutMs ?? 4000)
+    if (options.isCancelled?.()) return null
     ctx.save()
     ctx.beginPath()
     ctx.arc(logoX + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2)

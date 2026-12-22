@@ -11,6 +11,14 @@
  * - RFC 5545 §3.1 UTF-8 octet-safe line folding at 75 octets and §3.3.11 text escaping
  */
 
+import {
+  escapeIcsText,
+  foldIcsLine,
+  formatGigAdmissionLines,
+  formatIcsUtcDateTime,
+  isGigCancelled,
+} from '../../shared/utils/icsSerializer'
+
 export interface CalendarFeedGig {
   id: string
   date: Date | number | string
@@ -33,57 +41,6 @@ const DEFAULT_GIG_DURATION_MS = 3 * 60 * 60 * 1000
 const UPCOMING_GRACE_WINDOW_MS = 24 * 60 * 60 * 1000
 const CANCELLED_RETENTION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const DEFAULT_SITE_URL = 'https://www.sjundegunget.se'
-
-export function escapeIcsText(raw: string): string {
-  return raw
-    .replace(/\\/g, '\\\\')
-    .replace(/\r\n|\r|\n/g, '\\n')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-}
-
-/**
- * Folds a single iCalendar content line to <= 75 UTF-8 octets per RFC 5545 §3.1
- * without splitting multi-byte UTF-8 characters (Å/Ä/Ö, emojis).
- */
-export function foldIcsLine(line: string, maxOctets = 75): string {
-  const encoder = new TextEncoder()
-  if (encoder.encode(line).length <= maxOctets) return line
-
-  const out: string[] = []
-  let current = ''
-  let currentBytes = 0
-  let limit = maxOctets
-
-  for (const ch of line) {
-    const chBytes = encoder.encode(ch).length
-    if (currentBytes + chBytes > limit && current.length > 0) {
-      out.push(current)
-      current = ` ${ch}`
-      currentBytes = 1 + chBytes
-      limit = maxOctets
-    } else {
-      current += ch
-      currentBytes += chBytes
-    }
-  }
-  if (current.length > 0) out.push(current)
-  return out.join('\r\n')
-}
-
-export function formatIcsUtcDateTime(value: Date | number | string): string {
-  const d = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(d.getTime())) {
-    throw new Error('Invalid date supplied to formatIcsUtcDateTime')
-  }
-  const yyyy = String(d.getUTCFullYear()).padStart(4, '0')
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
-  const dd = String(d.getUTCDate()).padStart(2, '0')
-  const hh = String(d.getUTCHours()).padStart(2, '0')
-  const min = String(d.getUTCMinutes()).padStart(2, '0')
-  const ss = String(d.getUTCSeconds()).padStart(2, '0')
-  return `${yyyy}${mm}${dd}T${hh}${min}${ss}Z`
-}
 
 export function computeEventSequence(updatedAt: Date | number | string | null | undefined): number {
   if (updatedAt === null || updatedAt === undefined) return 0
@@ -138,9 +95,7 @@ export function buildGigsCalendarFeed(
   for (const gig of eligible) {
     const startDate = gig.date instanceof Date ? gig.date : new Date(gig.date)
     const endDate = new Date(startDate.getTime() + DEFAULT_GIG_DURATION_MS)
-    const isCancelled = gig.status === 'cancelled'
-    const isSoldOut = gig.status === 'sold_out'
-    const isFree = Boolean(gig.isFree || gig.status === 'free')
+    const isCancelled = isGigCancelled(gig)
 
     const gigUrl = `${siteUrl}/gigs?gig=${encodeURIComponent(gig.id)}`
     const summaryPrefix = isCancelled ? '[INSTÄLLT] ' : ''
@@ -148,14 +103,7 @@ export function buildGigsCalendarFeed(
     const location = `${gig.venue}, ${gig.city}`
 
     const descParts: string[] = ['Det 7:e Gunget — Blues & Rock live']
-    if (isCancelled) {
-      descParts.push('OBS: Denna spelning är inställd.')
-    } else {
-      if (isSoldOut) descParts.push('Status: Utsålt')
-      if (isFree) descParts.push('Entré: Fri entré')
-      else if (gig.ticketUrl && gig.ticketUrl !== '#') descParts.push(`Biljetter: ${gig.ticketUrl}`)
-      else descParts.push('Entré: Biljetter i dörren')
-    }
+    descParts.push(...formatGigAdmissionLines(gig, 'sv'))
 
     const notes = (gig.notesSv || gig.notesEn || '').trim()
     if (notes) {

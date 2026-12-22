@@ -10,6 +10,7 @@ interface Gig {
   ticketUrl?: string | null
   posterUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed' | string | null
+  isFree?: boolean | null
   notesSv?: string | null
   notesEn?: string | null
 }
@@ -19,8 +20,13 @@ interface Props {
   pastGigs?: Gig[]
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   pastGigs: () => [],
+})
+
+const featuredGigId = computed(() => {
+  const firstActive = props.upcomingGigs.find((g) => g.status !== 'cancelled')
+  return firstActive?.id ?? null
 })
 
 const selectedPosterGig = ref<Gig | null>(null)
@@ -48,10 +54,10 @@ const openPoster = (gig: Gig) => {
 
       <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         <GigCard
-          v-for="(gig, index) in upcomingGigs"
+          v-for="gig in upcomingGigs"
           :key="gig.id"
           :gig="gig"
-          :featured="index === 0"
+          :featured="gig.id === featuredGigId"
           @open-poster="openPoster"
         />
       </div>

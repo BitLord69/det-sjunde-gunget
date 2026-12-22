@@ -5,6 +5,8 @@ export type PublicAnalyticsEventType =
   | 'gig_ticket_click'
   | 'gig_calendar_export'
   | 'gig_poster_view'
+  | 'gig_souvenir_download'
+  | 'gig_souvenir_share'
   | 'epk_zip_download'
   | 'epk_rider_download'
   | 'epk_copy_bio'

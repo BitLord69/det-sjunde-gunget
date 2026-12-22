@@ -14,6 +14,14 @@ export type MilestoneCategory =
   | 'release_anniversary'
   | 'first_gig_anniversary'
 
+export const ALL_MILESTONE_CATEGORIES: readonly MilestoneCategory[] = [
+  'completed_gigs',
+  'unique_venues',
+  'published_photos',
+  'release_anniversary',
+  'first_gig_anniversary',
+] as const
+
 export type MilestoneDeliveryStatus =
   | 'suppressed_baseline'
   | 'pending_delivery'
@@ -26,6 +34,7 @@ export interface BandMilestonesConfig {
   enabled: boolean
   baselineInitializedAt: number | null
   categories: Record<MilestoneCategory, boolean>
+  categoryBaselines: Record<MilestoneCategory, number | null>
   thresholds: {
     completed_gigs: number[]
     unique_venues: number[]
@@ -89,6 +98,13 @@ export const DEFAULT_MILESTONES_CONFIG: BandMilestonesConfig = {
     published_photos: true,
     release_anniversary: true,
     first_gig_anniversary: true,
+  },
+  categoryBaselines: {
+    completed_gigs: null,
+    unique_venues: null,
+    published_photos: null,
+    release_anniversary: null,
+    first_gig_anniversary: null,
   },
   thresholds: {
     completed_gigs: [25, 50, 100, 150, 200],
@@ -189,16 +205,48 @@ export function normalizeMilestonesConfig(raw: unknown): BandMilestonesConfig {
   const baselineInitializedAt =
     typeof baselineRaw === 'number' && Number.isFinite(baselineRaw) && baselineRaw > 0 ? baselineRaw : null
 
+  const categories: Record<MilestoneCategory, boolean> = {
+    completed_gigs: cats.completed_gigs !== false,
+    unique_venues: cats.unique_venues !== false,
+    published_photos: cats.published_photos !== false,
+    release_anniversary: cats.release_anniversary !== false,
+    first_gig_anniversary: cats.first_gig_anniversary !== false,
+  }
+
+  const hasExplicitCategoryBaselines =
+    input.categoryBaselines !== undefined &&
+    input.categoryBaselines !== null &&
+    typeof input.categoryBaselines === 'object'
+  const rawCatBaselines = (hasExplicitCategoryBaselines ? input.categoryBaselines : {}) as Record<
+    string,
+    unknown
+  >
+
+  const normalizeCategoryBaseline = (cat: MilestoneCategory): number | null => {
+    // A disabled category never retains an active baseline timestamp so re-enabling it
+    // always requires fresh historical suppression before dispatch.
+    if (!categories[cat]) return null
+    if (!hasExplicitCategoryBaselines) {
+      // Backward compatibility for legacy stored configs that predate per-category baselines.
+      return baselineInitializedAt
+    }
+    const rawVal = rawCatBaselines[cat]
+    return typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0 ? rawVal : null
+  }
+
+  const categoryBaselines: Record<MilestoneCategory, number | null> = {
+    completed_gigs: normalizeCategoryBaseline('completed_gigs'),
+    unique_venues: normalizeCategoryBaseline('unique_venues'),
+    published_photos: normalizeCategoryBaseline('published_photos'),
+    release_anniversary: normalizeCategoryBaseline('release_anniversary'),
+    first_gig_anniversary: normalizeCategoryBaseline('first_gig_anniversary'),
+  }
+
   return {
     enabled: input.enabled === true,
     baselineInitializedAt,
-    categories: {
-      completed_gigs: cats.completed_gigs !== false,
-      unique_venues: cats.unique_venues !== false,
-      published_photos: cats.published_photos !== false,
-      release_anniversary: cats.release_anniversary !== false,
-      first_gig_anniversary: cats.first_gig_anniversary !== false,
-    },
+    categories,
+    categoryBaselines,
     thresholds: {
       completed_gigs: normalizeThresholdList(thresh.completed_gigs, DEFAULT_MILESTONES_CONFIG.thresholds.completed_gigs),
       unique_venues: normalizeThresholdList(thresh.unique_venues, DEFAULT_MILESTONES_CONFIG.thresholds.unique_venues),

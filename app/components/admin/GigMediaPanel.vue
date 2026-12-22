@@ -11,7 +11,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  updated: [payload: { photoCount: number; videoCount: number; updatedAt: string }]
+  updated: [payload: {
+    gigId: string
+    photoCount: number
+    videoCount: number
+    previousUpdatedAt: string | null
+    updatedAt: string
+  }]
 }>()
 
 const { showToast } = useAdminToast()
@@ -50,6 +56,8 @@ const videoCategoryFilter = ref('all')
 const selectedVideoIdsToAdd = ref<Set<string>>(new Set())
 
 const isDirty = ref(false)
+let loadSeq = 0
+let draftMutationVersion = 0
 
 const linkedPhotoIdSet = computed(() => new Set(linkedPhotos.value.map((p) => p.id)))
 const linkedVideoIdSet = computed(() => new Set(linkedVideos.value.map((v) => v.id)))
@@ -95,13 +103,15 @@ const filteredSuggestedVideos = computed(() =>
 )
 
 const loadGigMedia = async () => {
-  if (!props.gigId || props.gigId === 'new') return
+  const targetGigId = props.gigId
+  if (!targetGigId || targetGigId === 'new') return
+  const seq = ++loadSeq
   isLoading.value = true
   loadError.value = null
   conflictMessage.value = null
   try {
     const [mediaRes, galleryRes, videosRes] = await Promise.all([
-      $fetch<AdminGigMediaResponse>(`/api/admin/gigs/${encodeURIComponent(props.gigId)}/media`, {
+      $fetch<AdminGigMediaResponse>(`/api/admin/gigs/${encodeURIComponent(targetGigId)}/media`, {
         headers: { 'Cache-Control': 'no-cache' },
       }),
       $fetch<GalleryItem[]>('/api/gallery?category=photo', {
@@ -111,6 +121,7 @@ const loadGigMedia = async () => {
         headers: { 'Cache-Control': 'no-cache' },
       }),
     ])
+    if (seq !== loadSeq || props.gigId !== targetGigId) return
     linkedPhotos.value = mediaRes.photos || []
     linkedVideos.value = mediaRes.videos || []
     suggestedPhotos.value = mediaRes.suggestions?.photos || []
@@ -120,11 +131,15 @@ const loadGigMedia = async () => {
     allVideos.value = videosRes || []
     selectedPhotoIdsToAdd.value = new Set()
     selectedVideoIdsToAdd.value = new Set()
+    draftMutationVersion++
     isDirty.value = false
   } catch (err) {
+    if (seq !== loadSeq || props.gigId !== targetGigId) return
     loadError.value = getErrorMessage(err, 'Kunde inte hämta mediakopplingar för spelningen.')
   } finally {
-    isLoading.value = false
+    if (seq === loadSeq) {
+      isLoading.value = false
+    }
   }
 }
 
@@ -144,7 +159,13 @@ watch(
   },
 )
 
+const markDraftMutated = () => {
+  draftMutationVersion++
+  isDirty.value = true
+}
+
 const movePhoto = (index: number, delta: -1 | 1) => {
+  if (isSaving.value) return
   const target = index + delta
   if (target < 0 || target >= linkedPhotos.value.length) return
   const next = [...linkedPhotos.value]
@@ -152,15 +173,17 @@ const movePhoto = (index: number, delta: -1 | 1) => {
   if (!moved) return
   next.splice(target, 0, moved)
   linkedPhotos.value = next
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const removePhotoLink = (photoId: string) => {
+  if (isSaving.value) return
   linkedPhotos.value = linkedPhotos.value.filter((p) => p.id !== photoId)
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const moveVideo = (index: number, delta: -1 | 1) => {
+  if (isSaving.value) return
   const target = index + delta
   if (target < 0 || target >= linkedVideos.value.length) return
   const next = [...linkedVideos.value]
@@ -168,12 +191,13 @@ const moveVideo = (index: number, delta: -1 | 1) => {
   if (!moved) return
   next.splice(target, 0, moved)
   linkedVideos.value = next
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const removeVideoLink = (videoId: string) => {
+  if (isSaving.value) return
   linkedVideos.value = linkedVideos.value.filter((v) => v.id !== videoId)
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const toggleSelectPhotoToAdd = (id: string) => {
@@ -206,7 +230,7 @@ const commitSelectedPhotos = () => {
   }
   if (toAdd.length > 0) {
     linkedPhotos.value = [...linkedPhotos.value, ...toAdd]
-    isDirty.value = true
+    markDraftMutated()
   }
   selectedPhotoIdsToAdd.value = new Set()
   pickerTab.value = 'none'
@@ -248,49 +272,60 @@ const commitSelectedVideos = () => {
   }
   if (toAdd.length > 0) {
     linkedVideos.value = [...linkedVideos.value, ...toAdd]
-    isDirty.value = true
+    markDraftMutated()
   }
   selectedVideoIdsToAdd.value = new Set()
   pickerTab.value = 'none'
 }
 
 const addSuggestedPhoto = (photo: Omit<GigLinkedPhoto, 'sortOrder'>) => {
-  if (linkedPhotoIdSet.value.has(photo.id)) return
+  if (isSaving.value || linkedPhotoIdSet.value.has(photo.id)) return
   linkedPhotos.value = [...linkedPhotos.value, { ...photo, sortOrder: linkedPhotos.value.length }]
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const addSuggestedVideo = (video: Omit<GigLinkedVideo, 'sortOrder'>) => {
-  if (linkedVideoIdSet.value.has(video.id)) return
+  if (isSaving.value || linkedVideoIdSet.value.has(video.id)) return
   linkedVideos.value = [...linkedVideos.value, { ...video, sortOrder: linkedVideos.value.length }]
-  isDirty.value = true
+  markDraftMutated()
 }
 
 const saveMediaLinks = async () => {
   if (isSaving.value) return
+  const targetGigId = props.gigId
+  const targetVenue = props.gigVenue
+  const submittedUpdatedAt = currentUpdatedAt.value
+  const submittedDraftVersion = draftMutationVersion
   isSaving.value = true
   conflictMessage.value = null
   try {
     const res = await $fetch<{ success: boolean; photoCount: number; videoCount: number; updatedAt: string }>(
-      `/api/admin/gigs/${encodeURIComponent(props.gigId)}/media`,
+      `/api/admin/gigs/${encodeURIComponent(targetGigId)}/media`,
       {
         method: 'PUT',
         body: {
           galleryItemIds: linkedPhotos.value.map((p) => p.id),
           videoIds: linkedVideos.value.map((v) => v.id),
-          expectedUpdatedAt: currentUpdatedAt.value,
+          expectedUpdatedAt: submittedUpdatedAt,
         },
       },
     )
-    currentUpdatedAt.value = res.updatedAt
-    isDirty.value = false
+    if (props.gigId === targetGigId) {
+      currentUpdatedAt.value = res.updatedAt
+      if (draftMutationVersion === submittedDraftVersion) {
+        isDirty.value = false
+      }
+    }
     emit('updated', {
+      gigId: targetGigId,
       photoCount: res.photoCount,
       videoCount: res.videoCount,
+      previousUpdatedAt: submittedUpdatedAt,
       updatedAt: res.updatedAt,
     })
-    showToast(`✓ Sparade ${res.photoCount} bilder och ${res.videoCount} videor för ${props.gigVenue}!`)
+    showToast(`✓ Sparade ${res.photoCount} bilder och ${res.videoCount} videor för ${targetVenue}!`)
   } catch (err: unknown) {
+    if (props.gigId !== targetGigId) return
     const status = (err as { statusCode?: number; status?: number })?.statusCode ?? (err as { status?: number })?.status
     if (status === 409) {
       conflictMessage.value = 'Spelningen har ändrats av en annan administratör. Ladda om mediakopplingarna innan du sparar.'

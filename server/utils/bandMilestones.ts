@@ -1,14 +1,17 @@
 import crypto from 'node:crypto'
-import { desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { db as defaultDb } from '../db/client'
 import { bandMilestones, galleryItems, gigs, siteSettings, songs } from '../db/schema'
 import {
+  ALL_MILESTONE_CATEGORIES,
   DEFAULT_MILESTONES_CONFIG,
   evaluateMilestoneCandidates,
   formatStockholmIsoDate,
   normalizeMilestonesConfig,
   type BandMilestonesConfig,
   type CurrentMilestoneMetrics,
+  type EvaluatedMilestoneCandidate,
+  type MilestoneCategory,
   type MilestoneDeliveryStatus,
 } from './bandMilestonesLogic'
 
@@ -16,7 +19,20 @@ export const SETTINGS_KEY_MILESTONES_CONFIG = 'milestones_config'
 export const SETTINGS_KEY_MILESTONES_LOCK = 'milestones_sync_lock'
 const LOCK_TTL_MS = 120_000
 const DISCORD_TIMEOUT_MS = 10_000
+export const STALE_PENDING_LEASE_MS = 5 * 60 * 1000
 const DEFAULT_AVATAR = 'https://sjundegunget.se/favicon.ico'
+
+const EMPTY_MILESTONE_METRICS: CurrentMilestoneMetrics = {
+  completedGigCount: 0,
+  cancelledGigCount: 0,
+  uniqueVenueCount: 0,
+  publishedPhotoCount: 0,
+  firstGigDate: null,
+  firstGigVenue: null,
+  firstGigCity: null,
+  firstGigId: null,
+  songsWithReleaseDateCount: 0,
+}
 
 export type DiscordDispatchOutcome =
   | { status: 'delivered' }
@@ -122,43 +138,95 @@ export async function dispatchMilestoneToDiscord(
   }
 }
 
-export async function readMilestonesConfig(dbInstance: typeof defaultDb = defaultDb): Promise<BandMilestonesConfig> {
-  const [row] = await dbInstance
-    .select({ value: siteSettings.value })
+type MilestonesDbExecutor = Pick<typeof defaultDb, 'select' | 'insert'>
+
+function parseMilestonesConfigValue(rawValue: string | null | undefined): BandMilestonesConfig {
+  if (!rawValue) return { ...DEFAULT_MILESTONES_CONFIG }
+  try {
+    return normalizeMilestonesConfig(JSON.parse(rawValue))
+  } catch {
+    return { ...DEFAULT_MILESTONES_CONFIG }
+  }
+}
+
+async function readMilestonesConfigRow(
+  executor: MilestonesDbExecutor,
+): Promise<{ value: string; updatedAt: Date } | null> {
+  const [row] = await executor
+    .select({ value: siteSettings.value, updatedAt: siteSettings.updatedAt })
     .from(siteSettings)
     .where(eq(siteSettings.key, SETTINGS_KEY_MILESTONES_CONFIG))
     .limit(1)
 
-  if (!row?.value) return { ...DEFAULT_MILESTONES_CONFIG }
-  try {
-    return normalizeMilestonesConfig(JSON.parse(row.value))
-  } catch {
-    return { ...DEFAULT_MILESTONES_CONFIG }
+  return row ?? null
+}
+
+async function upsertMilestonesConfigInTx(
+  executor: MilestonesDbExecutor,
+  config: BandMilestonesConfig,
+  now: Date,
+  existingUpdatedAtMs: number | null,
+): Promise<BandMilestonesConfig> {
+  const normalized = normalizeMilestonesConfig(config)
+  const serialized = JSON.stringify(normalized)
+  // Monotonically advance updatedAt so even same-millisecond concurrent saves
+  // are deterministically detected by optimistic concurrency checks.
+  const nextUpdatedAt = new Date(
+    existingUpdatedAtMs !== null ? Math.max(now.getTime(), existingUpdatedAtMs + 1) : now.getTime(),
+  )
+
+  await executor
+    .insert(siteSettings)
+    .values({
+      key: SETTINGS_KEY_MILESTONES_CONFIG,
+      value: serialized,
+      createdAt: nextUpdatedAt,
+      updatedAt: nextUpdatedAt,
+    })
+    .onConflictDoUpdate({
+      target: siteSettings.key,
+      set: { value: serialized, updatedAt: nextUpdatedAt },
+    })
+
+  return normalized
+}
+
+function areThresholdsCoveredBySeed(
+  category: MilestoneCategory,
+  latestConfig: BandMilestonesConfig,
+  seededConfig: BandMilestonesConfig,
+): boolean {
+  if (
+    category === 'completed_gigs' ||
+    category === 'unique_venues' ||
+    category === 'published_photos'
+  ) {
+    const seededSet = new Set(seededConfig.thresholds[category])
+    return latestConfig.thresholds[category].every((t) => seededSet.has(t))
   }
+  return true
+}
+
+export async function readMilestonesConfig(dbInstance: typeof defaultDb = defaultDb): Promise<BandMilestonesConfig> {
+  const row = await readMilestonesConfigRow(dbInstance)
+  return parseMilestonesConfigValue(row?.value)
 }
 
 export async function writeMilestonesConfig(
   config: BandMilestonesConfig,
   dbInstance: typeof defaultDb = defaultDb,
 ): Promise<BandMilestonesConfig> {
-  const normalized = normalizeMilestonesConfig(config)
-  const serialized = JSON.stringify(normalized)
-  const now = new Date()
-
-  await dbInstance
-    .insert(siteSettings)
-    .values({
-      key: SETTINGS_KEY_MILESTONES_CONFIG,
-      value: serialized,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: siteSettings.key,
-      set: { value: serialized, updatedAt: now },
-    })
-
-  return normalized
+  let saved: BandMilestonesConfig = normalizeMilestonesConfig(config)
+  await dbInstance.transaction(async (tx) => {
+    const existingRow = await readMilestonesConfigRow(tx)
+    saved = await upsertMilestonesConfigInTx(
+      tx,
+      config,
+      new Date(),
+      existingRow?.updatedAt ? existingRow.updatedAt.getTime() : null,
+    )
+  })
+  return saved
 }
 
 async function acquireMilestoneLock(
@@ -197,6 +265,372 @@ async function releaseMilestoneLock(dbInstance: typeof defaultDb, runId: string)
     .catch(() => {})
 }
 
+export async function markMilestonesBaselineInitialized(
+  baselineTimestampMs: number,
+  dbInstance: typeof defaultDb = defaultDb,
+  baselinedCategories?: readonly MilestoneCategory[],
+): Promise<BandMilestonesConfig> {
+  let result: BandMilestonesConfig = { ...DEFAULT_MILESTONES_CONFIG }
+  await dbInstance.transaction(async (tx) => {
+    const row = await readMilestonesConfigRow(tx)
+    const current = parseMilestonesConfigValue(row?.value)
+
+    const targetCategories = baselinedCategories ?? ALL_MILESTONE_CATEGORIES
+    const nextCategoryBaselines: Record<MilestoneCategory, number | null> = {
+      ...current.categoryBaselines,
+    }
+    let changed = false
+
+    for (const cat of targetCategories) {
+      // Only mark categories that are STILL enabled in DB; never clobber a concurrent disable.
+      if (current.categories[cat] && nextCategoryBaselines[cat] === null) {
+        nextCategoryBaselines[cat] = baselineTimestampMs
+        changed = true
+      }
+    }
+
+    const nextBaselineInitializedAt = current.baselineInitializedAt ?? baselineTimestampMs
+    if (nextBaselineInitializedAt !== current.baselineInitializedAt) {
+      changed = true
+    }
+
+    if (!changed) {
+      result = current
+      return
+    }
+
+    const updated: BandMilestonesConfig = {
+      ...current,
+      baselineInitializedAt: nextBaselineInitializedAt,
+      categoryBaselines: nextCategoryBaselines,
+    }
+    result = await upsertMilestonesConfigInTx(
+      tx,
+      updated,
+      new Date(),
+      row?.updatedAt ? row.updatedAt.getTime() : null,
+    )
+  })
+  return result
+}
+
+function getUnbaselinedEnabledCategories(config: BandMilestonesConfig): MilestoneCategory[] {
+  return ALL_MILESTONE_CATEGORIES.filter(
+    (cat) =>
+      config.categories[cat] &&
+      (config.baselineInitializedAt === null || config.categoryBaselines[cat] === null),
+  )
+}
+
+function mergeAdminMilestonesPatch(
+  current: BandMilestonesConfig,
+  rawPatch: unknown,
+): BandMilestonesConfig {
+  const patchObj = (rawPatch && typeof rawPatch === 'object' ? rawPatch : {}) as Record<string, unknown>
+  const requested = normalizeMilestonesConfig({
+    ...current,
+    ...patchObj,
+    // Never accept client-supplied baseline markers
+    baselineInitializedAt: current.baselineInitializedAt,
+    categoryBaselines: current.categoryBaselines,
+  })
+
+  const mergedCategoryBaselines: Record<MilestoneCategory, number | null> = {
+    completed_gigs: null,
+    unique_venues: null,
+    published_photos: null,
+    release_anniversary: null,
+    first_gig_anniversary: null,
+  }
+
+  for (const cat of ALL_MILESTONE_CATEGORIES) {
+    if (!requested.categories[cat]) {
+      mergedCategoryBaselines[cat] = null
+    } else if (!current.categories[cat]) {
+      // Newly enabled category MUST undergo baseline suppression before any dispatch
+      mergedCategoryBaselines[cat] = null
+    } else {
+      mergedCategoryBaselines[cat] = current.categoryBaselines[cat]
+    }
+  }
+
+  return {
+    ...requested,
+    baselineInitializedAt: current.baselineInitializedAt,
+    categoryBaselines: mergedCategoryBaselines,
+  }
+}
+
+async function insertSuppressedBaselineCandidates(
+  dbInstance: typeof defaultDb,
+  candidates: EvaluatedMilestoneCandidate[],
+  existingKeys: Set<string>,
+  stockholmToday: string,
+  now: Date,
+): Promise<{ suppressedBaseline: number; alreadyRecorded: number }> {
+  let suppressedBaseline = 0
+  let alreadyRecorded = 0
+
+  for (const c of candidates) {
+    if (existingKeys.has(c.milestoneKey)) {
+      alreadyRecorded++
+      continue
+    }
+    const inserted = await dbInstance
+      .insert(bandMilestones)
+      .values({
+        id: crypto.randomUUID(),
+        milestoneKey: c.milestoneKey,
+        category: c.category,
+        thresholdOrYear: c.thresholdOrYear,
+        subjectId: c.subjectId,
+        title: c.title,
+        message: c.message,
+        deliveryStatus: 'suppressed_baseline',
+        statusReason: 'Historisk milstolpe registrerad vid aktivering — skickas ej retroaktivt',
+        evaluatedDate: stockholmToday,
+        attemptCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing({ target: bandMilestones.milestoneKey })
+      .returning({ id: bandMilestones.id })
+
+    if (inserted.length > 0) {
+      suppressedBaseline++
+      existingKeys.add(c.milestoneKey)
+    } else {
+      alreadyRecorded++
+    }
+  }
+
+  return { suppressedBaseline, alreadyRecorded }
+}
+
+export interface SaveMilestonesConfigResult {
+  config: BandMilestonesConfig
+  baselineSeeded: number
+  baselineDeferred: boolean
+}
+
+/**
+ * Atomically saves admin milestone settings while guaranteeing that historical
+ * baseline suppression completes BEFORE newly enabled categories (or first global
+ * activation) are persisted as baselined/active.
+ *
+ * If another worker currently holds the distributed milestone execution lock, the
+ * settings are persisted with `categoryBaselines[cat] = null` for every unbaselined
+ * enabled category (`baselineDeferred: true`), so neither the active worker nor the
+ * next cron run can ever dispatch historical milestones for those categories.
+ */
+export async function saveMilestonesConfigAndSuppressBaselines(
+  patch: unknown,
+  options?: {
+    db?: typeof defaultDb
+    now?: Date
+    onBeforeBaselineComplete?: () => Promise<void>
+  },
+): Promise<SaveMilestonesConfigResult> {
+  const dbInstance = options?.db ?? defaultDb
+  const now = options?.now ?? new Date()
+  const nowMs = now.getTime()
+  const runId = crypto.randomUUID()
+
+  let inProcessAcquired = false
+  let dbLockAcquired = false
+
+  if (!inProcessMilestoneLocks.has(dbInstance)) {
+    inProcessMilestoneLocks.add(dbInstance)
+    inProcessAcquired = true
+  }
+
+  try {
+    if (inProcessAcquired) {
+      dbLockAcquired = await acquireMilestoneLock(dbInstance, runId, nowMs)
+    }
+
+    if (dbLockAcquired) {
+      const initialRow = await readMilestonesConfigRow(dbInstance)
+      const current = parseMilestonesConfigValue(initialRow?.value)
+      const candidateNext = mergeAdminMilestonesPatch(current, patch)
+      const categoriesNeedingBaseline = candidateNext.enabled
+        ? getUnbaselinedEnabledCategories(candidateNext)
+        : []
+
+      let baselineSeeded = 0
+
+      if (candidateNext.enabled && categoriesNeedingBaseline.length > 0) {
+        const snapshot = await loadMilestoneSnapshot(dbInstance, now)
+        const { candidates: allCandidates } = evaluateMilestoneCandidates(snapshot, candidateNext)
+        const targetSet = new Set<MilestoneCategory>(categoriesNeedingBaseline)
+        const targetCandidates = allCandidates.filter((c) => targetSet.has(c.category))
+
+        const existingRows = await dbInstance
+          .select({ milestoneKey: bandMilestones.milestoneKey })
+          .from(bandMilestones)
+        const existingKeys = new Set(existingRows.map((r) => r.milestoneKey))
+
+        const res = await insertSuppressedBaselineCandidates(
+          dbInstance,
+          targetCandidates,
+          existingKeys,
+          snapshot.stockholmToday,
+          now,
+        )
+        baselineSeeded = res.suppressedBaseline
+
+        if (options?.onBeforeBaselineComplete) {
+          await options.onBeforeBaselineComplete()
+        }
+      }
+
+      // Atomically reconcile & commit inside a transaction so a stale snapshot
+      // can NEVER overwrite a newer concurrent admin save (e.g. disable, threshold,
+      // or category edit persisted via the lock-contention fallback).
+      let saved: BandMilestonesConfig = candidateNext
+      await dbInstance.transaction(async (tx) => {
+        const latestRow = await readMilestonesConfigRow(tx)
+        const initialRaw = initialRow?.value ?? null
+        const initialUpdatedAtMs = initialRow?.updatedAt ? initialRow.updatedAt.getTime() : null
+        const latestRaw = latestRow?.value ?? null
+        const latestUpdatedAtMs = latestRow?.updatedAt ? latestRow.updatedAt.getTime() : null
+        const concurrentlyModified =
+          latestRaw !== initialRaw || latestUpdatedAtMs !== initialUpdatedAtMs
+
+        if (!concurrentlyModified) {
+          const finalConfig: BandMilestonesConfig = {
+            ...candidateNext,
+            categoryBaselines: { ...candidateNext.categoryBaselines },
+          }
+          if (candidateNext.enabled && categoriesNeedingBaseline.length > 0) {
+            for (const cat of categoriesNeedingBaseline) {
+              finalConfig.categoryBaselines[cat] = nowMs
+            }
+            finalConfig.baselineInitializedAt = finalConfig.baselineInitializedAt ?? nowMs
+          }
+          saved = await upsertMilestonesConfigInTx(tx, finalConfig, now, latestUpdatedAtMs)
+          return
+        }
+
+        // A concurrent admin save persisted newer settings while we were seeding
+        // baselines: preserve those newer settings verbatim and only mark baseline
+        // completion for categories we actually seeded that remain enabled with
+        // compatible thresholds.
+        const latestConfig = parseMilestonesConfigValue(latestRaw)
+        const nextCategoryBaselines: Record<MilestoneCategory, number | null> = {
+          ...latestConfig.categoryBaselines,
+        }
+        let baselineChanged = false
+
+        if (latestConfig.enabled && categoriesNeedingBaseline.length > 0) {
+          for (const cat of categoriesNeedingBaseline) {
+            if (
+              latestConfig.categories[cat] &&
+              nextCategoryBaselines[cat] === null &&
+              areThresholdsCoveredBySeed(cat, latestConfig, candidateNext)
+            ) {
+              nextCategoryBaselines[cat] = nowMs
+              baselineChanged = true
+            }
+          }
+        }
+
+        const allEnabledCovered =
+          latestConfig.enabled &&
+          ALL_MILESTONE_CATEGORIES.every(
+            (cat) => !latestConfig.categories[cat] || nextCategoryBaselines[cat] !== null,
+          )
+        const nextBaselineInitializedAt =
+          latestConfig.baselineInitializedAt ??
+          (baselineChanged || allEnabledCovered ? nowMs : null)
+        if (nextBaselineInitializedAt !== latestConfig.baselineInitializedAt) {
+          baselineChanged = true
+        }
+
+        if (!baselineChanged) {
+          saved = latestConfig
+          return
+        }
+
+        const reconciled: BandMilestonesConfig = {
+          ...latestConfig,
+          baselineInitializedAt: nextBaselineInitializedAt,
+          categoryBaselines: nextCategoryBaselines,
+        }
+        saved = await upsertMilestonesConfigInTx(tx, reconciled, now, latestUpdatedAtMs)
+      })
+
+      const baselineDeferred =
+        saved.enabled && getUnbaselinedEnabledCategories(saved).length > 0
+
+      return {
+        config: saved,
+        baselineSeeded,
+        baselineDeferred,
+      }
+    }
+
+    // Lock is currently held by another worker (e.g. concurrent cron run or another
+    // admin seeding baselines): persist the requested config inside a transaction
+    // while keeping all newly enabled / unbaselined categories marked `null` in
+    // `categoryBaselines`. The active worker will detect the newer write and preserve
+    // it, and the next run will suppress any unbaselined historical thresholds as
+    // `suppressed_baseline` before dispatching anything.
+    let deferredConfig: BandMilestonesConfig = { ...DEFAULT_MILESTONES_CONFIG }
+    await dbInstance.transaction(async (tx) => {
+      const row = await readMilestonesConfigRow(tx)
+      const current = parseMilestonesConfigValue(row?.value)
+      const nextConfig = mergeAdminMilestonesPatch(current, patch)
+      deferredConfig = await upsertMilestonesConfigInTx(
+        tx,
+        nextConfig,
+        now,
+        row?.updatedAt ? row.updatedAt.getTime() : null,
+      )
+    })
+
+    const baselineDeferred =
+      deferredConfig.enabled && getUnbaselinedEnabledCategories(deferredConfig).length > 0
+
+    return {
+      config: deferredConfig,
+      baselineSeeded: 0,
+      baselineDeferred,
+    }
+  } finally {
+    if (dbLockAcquired) {
+      await releaseMilestoneLock(dbInstance, runId)
+    }
+    if (inProcessAcquired) {
+      inProcessMilestoneLocks.delete(dbInstance)
+    }
+  }
+}
+
+async function reconcileStalePendingDeliveries(
+  dbInstance: typeof defaultDb,
+  now: Date,
+  leaseMs: number = STALE_PENDING_LEASE_MS,
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - leaseMs)
+  const updated = await dbInstance
+    .update(bandMilestones)
+    .set({
+      deliveryStatus: 'ambiguous_delivery',
+      statusReason:
+        'Arbetaren avbröts under Discord-utskick — kontrollera Discord manuellt (skickas ej om automatiskt)',
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(bandMilestones.deliveryStatus, 'pending_delivery'),
+        lte(bandMilestones.updatedAt, cutoff),
+      ),
+    )
+    .returning({ id: bandMilestones.id })
+  return updated.length
+}
+
 export async function loadMilestoneSnapshot(
   dbInstance: typeof defaultDb = defaultDb,
   now: Date = new Date(),
@@ -213,7 +647,10 @@ export async function loadMilestoneSnapshot(
         status: gigs.status,
       })
       .from(gigs),
-    dbInstance.select({ count: sql<number>`count(*)` }).from(galleryItems),
+    dbInstance
+      .select({ count: sql<number>`count(*)` })
+      .from(galleryItems)
+      .where(eq(galleryItems.category, 'photo')),
     dbInstance
       .select({
         id: songs.id,
@@ -240,20 +677,22 @@ export async function evaluateAndDispatchBandMilestones(options?: {
   db?: typeof defaultDb
   now?: Date
   trigger?: 'cron' | 'baseline'
+  onlyCategories?: MilestoneCategory[]
   dispatcher?: MilestoneDispatcherFn
   webhookUrlOverride?: string
+  stalePendingLeaseMs?: number
+  onBeforeBaselineWrite?: () => Promise<void>
 }): Promise<MilestoneEvaluationResult> {
   const dbInstance = options?.db ?? defaultDb
   const now = options?.now ?? new Date()
   const nowMs = now.getTime()
   const dispatcher = options?.dispatcher ?? dispatchMilestoneToDiscord
   const trigger = options?.trigger ?? 'cron'
+  const stockholmTodayFallback = formatStockholmIsoDate(now) || now.toISOString().slice(0, 10)
 
-  const config = await readMilestonesConfig(dbInstance)
-  const snapshot = await loadMilestoneSnapshot(dbInstance, now)
-  const { metrics, candidates } = evaluateMilestoneCandidates(snapshot, config)
-
-  if (!config.enabled) {
+  // Fast-path short-circuit BEFORE loading gigs/songs/photos when disabled (L03)
+  const initialConfig = await readMilestonesConfig(dbInstance)
+  if (!initialConfig.enabled) {
     return {
       skipped: true,
       reason: 'Automatiska milstolpar är avstängda i inställningar',
@@ -263,8 +702,8 @@ export async function evaluateAndDispatchBandMilestones(options?: {
       failed: 0,
       ambiguous: 0,
       alreadyRecorded: 0,
-      evaluatedDate: snapshot.stockholmToday,
-      metrics,
+      evaluatedDate: stockholmTodayFallback,
+      metrics: { ...EMPTY_MILESTONE_METRICS },
     }
   }
 
@@ -278,8 +717,8 @@ export async function evaluateAndDispatchBandMilestones(options?: {
       failed: 0,
       ambiguous: 0,
       alreadyRecorded: 0,
-      evaluatedDate: snapshot.stockholmToday,
-      metrics,
+      evaluatedDate: stockholmTodayFallback,
+      metrics: { ...EMPTY_MILESTONE_METRICS },
     }
   }
 
@@ -299,10 +738,41 @@ export async function evaluateAndDispatchBandMilestones(options?: {
         failed: 0,
         ambiguous: 0,
         alreadyRecorded: 0,
-        evaluatedDate: snapshot.stockholmToday,
-        metrics,
+        evaluatedDate: stockholmTodayFallback,
+        metrics: { ...EMPTY_MILESTONE_METRICS },
       }
     }
+
+    // Re-read authoritative config AFTER lock acquisition (M09)
+    const config = await readMilestonesConfig(dbInstance)
+    if (!config.enabled) {
+      return {
+        skipped: true,
+        reason: 'Automatiska milstolpar är avstängda i inställningar',
+        delivered: 0,
+        suppressedBaseline: 0,
+        skippedCount: 0,
+        failed: 0,
+        ambiguous: 0,
+        alreadyRecorded: 0,
+        evaluatedDate: stockholmTodayFallback,
+        metrics: { ...EMPTY_MILESTONE_METRICS },
+      }
+    }
+
+    // Reconcile abandoned pending_delivery rows past the safe lease window to ambiguous_delivery (M10)
+    await reconcileStalePendingDeliveries(
+      dbInstance,
+      now,
+      options?.stalePendingLeaseMs ?? STALE_PENDING_LEASE_MS,
+    )
+
+    const snapshot = await loadMilestoneSnapshot(dbInstance, now)
+    const { metrics, candidates: allCandidates } = evaluateMilestoneCandidates(snapshot, config)
+    const categoryFilter = options?.onlyCategories ? new Set(options.onlyCategories) : null
+    const candidates = categoryFilter
+      ? allCandidates.filter((c) => categoryFilter.has(c.category))
+      : allCandidates
 
     const existingRows = await dbInstance
       .select({
@@ -320,45 +790,32 @@ export async function evaluateAndDispatchBandMilestones(options?: {
     let ambiguous = 0
     let alreadyRecorded = 0
 
-    // First-activation baseline suppression: record all currently achieved milestones
-    // without sending retroactive Discord notifications!
+    // First-activation or explicit baseline trigger:
+    // suppress all targeted enabled categories without dispatching anything.
+    const unbaselinedCategories = getUnbaselinedEnabledCategories(config)
     if (config.baselineInitializedAt === null || trigger === 'baseline') {
-      for (const c of candidates) {
-        if (existingKeys.has(c.milestoneKey)) {
-          alreadyRecorded++
-          continue
-        }
-        const inserted = await dbInstance
-          .insert(bandMilestones)
-          .values({
-            id: crypto.randomUUID(),
-            milestoneKey: c.milestoneKey,
-            category: c.category,
-            thresholdOrYear: c.thresholdOrYear,
-            subjectId: c.subjectId,
-            title: c.title,
-            message: c.message,
-            deliveryStatus: 'suppressed_baseline',
-            statusReason: 'Historisk milstolpe registrerad vid första aktivering — skickas ej retroaktivt',
-            evaluatedDate: snapshot.stockholmToday,
-            attemptCount: 0,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoNothing({ target: bandMilestones.milestoneKey })
-          .returning({ id: bandMilestones.id })
+      const targetCategories =
+        options?.onlyCategories ??
+        ALL_MILESTONE_CATEGORIES.filter((cat) => config.categories[cat])
+      const targetSet = new Set<MilestoneCategory>(targetCategories)
+      const baselineCandidates = candidates.filter((c) => targetSet.has(c.category))
 
-        if (inserted.length > 0) {
-          suppressedBaseline++
-          existingKeys.add(c.milestoneKey)
-        } else {
-          alreadyRecorded++
-        }
+      const baselineRes = await insertSuppressedBaselineCandidates(
+        dbInstance,
+        baselineCandidates,
+        existingKeys,
+        snapshot.stockholmToday,
+        now,
+      )
+      suppressedBaseline += baselineRes.suppressedBaseline
+      alreadyRecorded += baselineRes.alreadyRecorded
+
+      if (options?.onBeforeBaselineWrite) {
+        await options.onBeforeBaselineWrite()
       }
 
-      if (config.baselineInitializedAt === null) {
-        await writeMilestonesConfig({ ...config, baselineInitializedAt: nowMs }, dbInstance)
-      }
+      // Safely update ONLY baselineInitializedAt + baselined categories without clobbering concurrent admin saves (M09)
+      await markMilestonesBaselineInitialized(nowMs, dbInstance, targetCategories)
 
       return {
         skipped: false,
@@ -372,6 +829,30 @@ export async function evaluateAndDispatchBandMilestones(options?: {
         evaluatedDate: snapshot.stockholmToday,
         metrics,
       }
+    }
+
+    // Per-category baseline recovery during cron runs:
+    // if any enabled category still lacks a completed baseline (e.g. enabled while globally disabled,
+    // enabled while another worker held the lock, or recovered after an interrupted baseline),
+    // suppress its historical thresholds as suppressed_baseline BEFORE evaluating dispatches.
+    const unbaselinedSet = new Set<MilestoneCategory>(unbaselinedCategories)
+    if (unbaselinedCategories.length > 0) {
+      const catBaselineCandidates = candidates.filter((c) => unbaselinedSet.has(c.category))
+      const baselineRes = await insertSuppressedBaselineCandidates(
+        dbInstance,
+        catBaselineCandidates,
+        existingKeys,
+        snapshot.stockholmToday,
+        now,
+      )
+      suppressedBaseline += baselineRes.suppressedBaseline
+      alreadyRecorded += baselineRes.alreadyRecorded
+
+      if (options?.onBeforeBaselineWrite) {
+        await options.onBeforeBaselineWrite()
+      }
+
+      await markMilestonesBaselineInitialized(nowMs, dbInstance, unbaselinedCategories)
     }
 
     // Resolve Discord webhook URL (never returned to callers)
@@ -388,6 +869,9 @@ export async function evaluateAndDispatchBandMilestones(options?: {
     let dispatchedThisRun = 0
 
     for (const c of candidates) {
+      if (unbaselinedSet.has(c.category)) {
+        continue
+      }
       if (existingKeys.has(c.milestoneKey)) {
         alreadyRecorded++
         continue
@@ -477,6 +961,15 @@ export async function evaluateAndDispatchBandMilestones(options?: {
           skippedCount++
           existingKeys.add(c.milestoneKey)
         }
+        continue
+      }
+
+      // Re-check enabled flag and category baseline status before initiating any outbound Discord delivery (M09)
+      const latestConfig = await readMilestonesConfig(dbInstance)
+      if (!latestConfig.enabled) {
+        break
+      }
+      if (!latestConfig.categories[c.category] || latestConfig.categoryBaselines[c.category] === null) {
         continue
       }
 

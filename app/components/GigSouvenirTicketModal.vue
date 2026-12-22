@@ -28,9 +28,11 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const selectedTheme = ref<SouvenirTicketTheme>('cream')
 const includePoster = ref(true)
 const isRendering = ref(false)
+const hasValidRender = ref(false)
 const renderError = ref<string | null>(null)
 const shareFeedback = ref<string | null>(null)
 const imageCache = new Map<string, HTMLImageElement>()
+const renderedSnapshot = ref<{ gig: SouvenirTicketGig; locale: string } | null>(null)
 
 const isOpen = computed(() => props.modelValue && Boolean(props.gig))
 const disclaimerText = computed(() => getSouvenirDisclaimer(locale.value))
@@ -49,7 +51,11 @@ const canWebShareFiles = computed(() => {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 })
 
+let renderSeq = 0
+
 const close = () => {
+  renderSeq++
+  isRendering.value = false
   emit('update:modelValue', false)
 }
 
@@ -58,24 +64,52 @@ useModalFocusTrap(isOpen, dialogRef, {
   initialFocusRef: closeBtnRef,
 })
 
-let renderSeq = 0
+onBeforeUnmount(() => {
+  renderSeq++
+})
+
 const redraw = async () => {
   if (!import.meta.client || !isOpen.value || !props.gig || !canvasRef.value) return
   const seq = ++renderSeq
+  const targetGig = props.gig
+  const targetTheme = selectedTheme.value
+  const targetLocale = locale.value
+  const targetDeepLink = gigDeepLinkUrl.value
+  const targetIncludePoster = includePoster.value && Boolean(targetGig.posterUrl)
+
   isRendering.value = true
+  hasValidRender.value = false
   renderError.value = null
   try {
-    await renderSouvenirTicketToCanvas(canvasRef.value, {
-      gig: props.gig,
-      theme: selectedTheme.value,
-      locale: locale.value,
-      deepLinkUrl: gigDeepLinkUrl.value,
-      includePoster: includePoster.value && Boolean(props.gig.posterUrl),
+    // Render into an isolated offscreen canvas so slow/stale requests can never
+    // overwrite the visible canvas after the user changes theme or poster options.
+    const offscreen = document.createElement('canvas')
+    const completed = await renderSouvenirTicketToCanvas(offscreen, {
+      gig: targetGig,
+      theme: targetTheme,
+      locale: targetLocale,
+      deepLinkUrl: targetDeepLink,
+      includePoster: targetIncludePoster,
       imageCache,
+      isCancelled: () => seq !== renderSeq,
     })
+    if (!completed || seq !== renderSeq || !isOpen.value || !canvasRef.value) return
+
+    const targetCanvas = canvasRef.value
+    targetCanvas.width = offscreen.width
+    targetCanvas.height = offscreen.height
+    const targetCtx = targetCanvas.getContext('2d')
+    if (!targetCtx) {
+      throw new Error('Could not initialize target 2D canvas context.')
+    }
+    targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height)
+    targetCtx.drawImage(offscreen, 0, 0)
+    renderedSnapshot.value = { gig: targetGig, locale: targetLocale }
+    hasValidRender.value = true
   } catch (err) {
     if (seq !== renderSeq) return
     console.warn('[SouvenirTicket] Render failed:', err)
+    hasValidRender.value = false
     renderError.value = t('gigs.souvenir_render_error')
   } finally {
     if (seq === renderSeq) {
@@ -102,51 +136,73 @@ const selectTheme = (theme: SouvenirTicketTheme) => {
 }
 
 const exportPngBlob = async (): Promise<Blob | null> => {
-  if (!canvasRef.value) return null
-  return await new Promise((resolve) => {
-    canvasRef.value?.toBlob((blob) => resolve(blob), 'image/png', 1.0)
-  })
+  if (!canvasRef.value || !hasValidRender.value) return null
+  try {
+    return await new Promise((resolve) => {
+      canvasRef.value?.toBlob((blob) => resolve(blob), 'image/png', 1.0)
+    })
+  } catch {
+    return null
+  }
 }
 
 const downloadSouvenirPng = async () => {
-  if (!props.gig || !canvasRef.value) return
+  const snap = renderedSnapshot.value
+  if (!snap || !canvasRef.value || !hasValidRender.value || isRendering.value) return
+  renderError.value = null
   const blob = await exportPngBlob()
-  if (!blob) return
+  if (!blob) {
+    renderError.value = t('gigs.souvenir_render_error')
+    return
+  }
 
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = buildSouvenirFilename(props.gig, locale.value)
+  link.download = buildSouvenirFilename(snap.gig, snap.locale)
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 
-  trackPublicEvent('gig_poster_view', {
-    targetId: props.gig.id,
-    targetLabel: `Souvenir: ${props.gig.venue}, ${props.gig.city}`,
+  trackPublicEvent('gig_souvenir_download', {
+    targetId: snap.gig.id,
+    targetLabel: `${snap.gig.venue}, ${snap.gig.city}`,
   })
   shareFeedback.value = t('gigs.souvenir_downloaded')
 }
 
 const shareSouvenir = async () => {
-  if (!props.gig || !canvasRef.value) return
+  const snap = renderedSnapshot.value
+  if (!snap || !canvasRef.value || !hasValidRender.value || isRendering.value) return
+  renderError.value = null
   const blob = await exportPngBlob()
-  if (!blob) return
+  if (!blob) {
+    renderError.value = t('gigs.souvenir_render_error')
+    return
+  }
 
-  const filename = buildSouvenirFilename(props.gig, locale.value)
+  const filename = buildSouvenirFilename(snap.gig, snap.locale)
   const file = new File([blob], filename, { type: 'image/png' })
-  const title = `Det 7:e Gunget @ ${props.gig.venue}`
+  const title = `Det 7:e Gunget @ ${snap.gig.venue}`
   const text = `${title} — ${disclaimerText.value}`
 
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title, text, url: gigDeepLinkUrl.value })
+      trackPublicEvent('gig_souvenir_share', {
+        targetId: snap.gig.id,
+        targetLabel: `${snap.gig.venue}, ${snap.gig.city}`,
+      })
       shareFeedback.value = t('gigs.souvenir_shared')
       return
     }
     if (typeof navigator.share === 'function') {
       await navigator.share({ title, text, url: gigDeepLinkUrl.value })
+      trackPublicEvent('gig_souvenir_share', {
+        targetId: snap.gig.id,
+        targetLabel: `${snap.gig.venue}, ${snap.gig.city}`,
+      })
       shareFeedback.value = t('gigs.souvenir_shared')
       return
     }
@@ -258,7 +314,7 @@ const shareSouvenir = async () => {
             <button
               type="button"
               class="btn btn-primary btn-sm rounded-full font-bold px-5 cursor-pointer flex-1 sm:flex-initial"
-              :disabled="isRendering"
+              :disabled="isRendering || Boolean(renderError) || !hasValidRender"
               data-testid="souvenir-download-btn"
               @click="downloadSouvenirPng"
             >
@@ -268,7 +324,7 @@ const shareSouvenir = async () => {
               v-if="canWebShareFiles"
               type="button"
               class="btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 cursor-pointer flex-1 sm:flex-initial"
-              :disabled="isRendering"
+              :disabled="isRendering || Boolean(renderError) || !hasValidRender"
               data-testid="souvenir-share-btn"
               @click="shareSouvenir"
             >

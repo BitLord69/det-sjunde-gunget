@@ -10,7 +10,12 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  updated: [payload: { gigIds: string[]; updatedAt: string }]
+  updated: [payload: {
+    entityId: string
+    gigIds: string[]
+    previousUpdatedAt: string | null
+    updatedAt: string
+  }]
 }>()
 
 const { showToast } = useAdminToast()
@@ -51,6 +56,7 @@ const sortedGigs = computed(() => {
 })
 
 const toggleGig = (gigId: string) => {
+  if (isSaving.value) return
   if (selectedGigIds.value.includes(gigId)) {
     selectedGigIds.value = selectedGigIds.value.filter((id) => id !== gigId)
   } else {
@@ -60,23 +66,33 @@ const toggleGig = (gigId: string) => {
 
 const saveLinks = async () => {
   if (isSaving.value) return
+  const targetEntityId = props.entityId
+  const submittedUpdatedAt = localUpdatedAt.value
   isSaving.value = true
   conflictMessage.value = null
   const endpoint = props.entityType === 'gallery'
-    ? `/api/admin/gallery/${encodeURIComponent(props.entityId)}/gigs`
-    : `/api/admin/videos/${encodeURIComponent(props.entityId)}/gigs`
+    ? `/api/admin/gallery/${encodeURIComponent(targetEntityId)}/gigs`
+    : `/api/admin/videos/${encodeURIComponent(targetEntityId)}/gigs`
   try {
     const res = await $fetch<{ success: boolean; gigIds: string[]; updatedAt: string }>(endpoint, {
       method: 'PUT',
       body: {
         gigIds: selectedGigIds.value,
-        expectedUpdatedAt: localUpdatedAt.value,
+        expectedUpdatedAt: submittedUpdatedAt,
       },
     })
-    localUpdatedAt.value = res.updatedAt
-    emit('updated', { gigIds: res.gigIds, updatedAt: res.updatedAt })
+    if (props.entityId === targetEntityId) {
+      localUpdatedAt.value = res.updatedAt
+    }
+    emit('updated', {
+      entityId: targetEntityId,
+      gigIds: res.gigIds,
+      previousUpdatedAt: submittedUpdatedAt,
+      updatedAt: res.updatedAt,
+    })
     showToast(`✓ Kopplingar sparade (${res.gigIds.length} spelningar).`)
   } catch (err: unknown) {
+    if (props.entityId !== targetEntityId) return
     const status = (err as { statusCode?: number; status?: number })?.statusCode ?? (err as { status?: number })?.status
     if (status === 409) {
       conflictMessage.value = 'Posten har ändrats av en annan administratör. Stäng och öppna igen för att ladda om.'
@@ -137,6 +153,7 @@ const saveLinks = async () => {
         <input
           type="checkbox"
           class="checkbox checkbox-xs checkbox-primary"
+          :disabled="isSaving"
           :checked="selectedGigIds.includes(gig.id)"
           @change="toggleGig(gig.id)"
         >

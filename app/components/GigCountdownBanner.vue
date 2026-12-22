@@ -12,7 +12,7 @@ const props = defineProps<{
   gigs?: BannerGig[]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 const now = ref(0)
@@ -29,13 +29,14 @@ onUnmounted(() => {
   if (timer) clearInterval(timer)
 })
 
-// Find next upcoming gig
+// Find next upcoming non-cancelled gig
 const nextGig = computed(() => {
   const list = props.gigs || []
   if (!list.length) return null
 
-  // Sort ascending by gig timestamp
+  // Sort ascending by gig timestamp, strictly excluding cancelled gigs
   const sorted = [...list]
+    .filter((g) => g.status !== 'cancelled')
     .map((g) => {
       const ts = new Date(g.date).getTime()
       return { ...g, timestamp: ts }
@@ -80,14 +81,14 @@ const countdown = computed(() => {
 })
 
 const formatGigDate = (dateVal: number | string | Date) =>
-  formatCalendarDate(dateVal, 'sv', {
+  formatCalendarDate(dateVal, locale.value, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   })
 
 const formatGigTime = (dateVal: number | string | Date) =>
-  formatGigDateInStockholm(dateVal, 'sv').time
+  formatGigDateInStockholm(dateVal, locale.value).time
 </script>
 
 <template>
@@ -118,7 +119,7 @@ const formatGigTime = (dateVal: number | string | Date) =>
             <span class="opacity-40">•</span>
             <span>{{ formatGigDate(nextGig.date) }}</span>
             <span class="opacity-40">•</span>
-            <span class="font-mono text-secondary font-bold">kl {{ formatGigTime(nextGig.date) }}</span>
+            <span class="font-mono text-secondary font-bold">{{ locale === 'en' ? '' : 'kl ' }}{{ formatGigTime(nextGig.date) }}</span>
           </p>
         </div>
 

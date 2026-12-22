@@ -42,10 +42,11 @@ export default defineEventHandler((event) =>
           .orderBy(desc(galleryItems.createdAt))
       }
 
-      const [items, linkedGigsMap] = await Promise.all([
-        fetchItems(),
-        getLinkedGigsByGalleryItemMap(db),
-      ])
+      const items = await fetchItems()
+      const linkedGigsMap = await getLinkedGigsByGalleryItemMap(
+        db,
+        items.map((item) => item.id),
+      )
 
       return items.map((item) => ({
         ...item,

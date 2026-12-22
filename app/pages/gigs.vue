@@ -201,38 +201,32 @@ const openSouvenir = (gig: GigItem) => {
 
 // Schema.org MusicEvents for Google Search Rich Results
 const eventsStructuredData = computed(() => {
-  return upcomingGigs.value.map(gig => ({
-    '@context': 'https://schema.org',
-    '@type': 'MusicEvent',
-    name: `Det 7:e Gunget live på ${gig.venue}`,
-    startDate: formatCalendarIsoDate(gig.date),
-    eventStatus: gig.status === 'cancelled' ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
-    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-    location: {
-      '@type': 'Place',
-      name: gig.venue,
-      address: {
-        '@type': 'PostalAddress',
-        addressLocality: gig.city,
-        addressCountry: 'SE',
+  return upcomingGigs.value.map((gig) => {
+    const offers = buildGigStructuredDataOffers(gig)
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'MusicEvent',
+      name: `Det 7:e Gunget live på ${gig.venue}`,
+      startDate: formatCalendarIsoDate(gig.date),
+      eventStatus: gig.status === 'cancelled' ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
+      eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      location: {
+        '@type': 'Place',
+        name: gig.venue,
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: gig.city,
+          addressCountry: 'SE',
+        },
       },
-    },
-    performer: {
-      '@type': 'MusicGroup',
-      name: 'Det 7:e Gunget',
-      url: 'https://det7egunget.se',
-    },
-    offers: gig.ticketUrl ? {
-      '@type': 'Offer',
-      url: gig.ticketUrl,
-      availability: gig.status === 'sold_out' ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
-    } : {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'SEK',
-      availability: 'https://schema.org/InStock',
-    },
-  }))
+      performer: {
+        '@type': 'MusicGroup',
+        name: 'Det 7:e Gunget',
+        url: 'https://det7egunget.se',
+      },
+      ...(offers ? { offers } : {}),
+    }
+  })
 })
 
 useHead({

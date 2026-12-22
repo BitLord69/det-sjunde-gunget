@@ -26,13 +26,30 @@ export function cycleRepeatMode(current: JukeboxRepeatMode): JukeboxRepeatMode {
   return 'off'
 }
 
+export interface EnqueueSongResult {
+  queue: string[]
+  accepted: boolean
+  reason?: 'not_playable' | 'queue_full'
+}
+
+export function enqueueSongWithStatus(
+  queue: readonly string[],
+  song: QueueCandidateSong | null | undefined,
+): EnqueueSongResult {
+  if (!isDirectPlayableSong(song) || !song) {
+    return { queue: [...queue], accepted: false, reason: 'not_playable' }
+  }
+  if (queue.length >= MAX_JUKEBOX_QUEUE_LENGTH) {
+    return { queue: [...queue], accepted: false, reason: 'queue_full' }
+  }
+  return { queue: [...queue, song.id], accepted: true }
+}
+
 export function enqueueSong(
   queue: readonly string[],
   song: QueueCandidateSong | null | undefined,
 ): string[] {
-  if (!isDirectPlayableSong(song) || !song) return [...queue]
-  if (queue.length >= MAX_JUKEBOX_QUEUE_LENGTH) return [...queue]
-  return [...queue, song.id]
+  return enqueueSongWithStatus(queue, song).queue
 }
 
 export function removeQueueIndex(queue: readonly string[], index: number): string[] {

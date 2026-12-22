@@ -170,7 +170,7 @@ export class JukeboxAudioController {
   }
 
   private attachAnalyserIfSupported(audioEl: HTMLAudioElement) {
-    if (typeof window === 'undefined' || !audioEl.crossOrigin) return
+    if ((typeof window === 'undefined' && !this.deps.createAudioContext) || !audioEl.crossOrigin) return
     const ctx = this.getAudioContext()
     if (!ctx || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createAnalyser !== 'function') return
     try {
@@ -198,7 +198,7 @@ export class JukeboxAudioController {
    */
   getAudioAmplitudeLevel(): number {
     if (this.state.status !== 'playing' || !this.htmlAudio) return 0
-    if (!this.analyserNode && this.htmlAudio) {
+    if (!this.attachedMediaElements.has(this.htmlAudio)) {
       this.attachAnalyserIfSupported(this.htmlAudio)
     }
     if (!this.analyserNode || !this.analyserBuffer) return 0
@@ -265,6 +265,15 @@ export class JukeboxAudioController {
     if (this.htmlAudio) {
       const oldAudio = this.htmlAudio
       this.htmlAudio = null
+      const attachedSource = this.attachedMediaElements.get(oldAudio)
+      if (attachedSource) {
+        try {
+          attachedSource.disconnect()
+        } catch {
+          // Ignore disconnect error on mock or already-disconnected node
+        }
+        this.attachedMediaElements.delete(oldAudio)
+      }
       try {
         oldAudio.pause()
       } catch {
@@ -894,6 +903,15 @@ export class JukeboxAudioController {
     this.playbackOpId++
     this.clearTimers()
     this.detachHtmlAudio()
+    if (this.analyserNode) {
+      try {
+        this.analyserNode.disconnect()
+      } catch {
+        // Ignore disconnect error on mock/closed node
+      }
+      this.analyserNode = null
+    }
+    this.analyserBuffer = null
     if (this.crackleAudio) {
       try {
         this.crackleAudio.pause()

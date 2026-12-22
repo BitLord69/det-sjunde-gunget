@@ -18,16 +18,24 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw createError({ statusCode: 400, statusMessage: 'Ogiltig förfrågan.' })
+  }
+
+  const payload = body as Record<string, unknown>
+  if (!Array.isArray(payload.galleryItemIds) || !Array.isArray(payload.videoIds)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Både galleryItemIds och videoIds måste skickas som listor.',
+    })
   }
 
   try {
     const result = await replaceGigMediaLinks(db, {
       gigId: id,
-      galleryItemIds: (body as Record<string, unknown>).galleryItemIds ?? [],
-      videoIds: (body as Record<string, unknown>).videoIds ?? [],
-      expectedUpdatedAt: (body as Record<string, unknown>).expectedUpdatedAt,
+      galleryItemIds: payload.galleryItemIds,
+      videoIds: payload.videoIds,
+      expectedUpdatedAt: payload.expectedUpdatedAt,
     })
 
     return {

@@ -63,8 +63,16 @@ watch(
   () => syncLoop(),
 )
 
+let reducedMotionQuery: MediaQueryList | null = null
+const onReducedMotionChange = (e: MediaQueryListEvent) => {
+  isReducedMotion = e.matches
+  syncLoop()
+}
+
 onMounted(() => {
-  isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  isReducedMotion = reducedMotionQuery.matches
+  reducedMotionQuery.addEventListener?.('change', onReducedMotionChange)
   document.addEventListener('visibilitychange', onVisibilityChange)
   syncLoop()
 })
@@ -73,6 +81,8 @@ onBeforeUnmount(() => {
   stopLoop()
   if (import.meta.client) {
     document.removeEventListener('visibilitychange', onVisibilityChange)
+    reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange)
+    reducedMotionQuery = null
   }
 })
 </script>

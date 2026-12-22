@@ -86,16 +86,31 @@ const formatGigDate = (dateVal: number | string | Date) => {
     <!-- Actions -->
     <div class="pt-4 border-t border-white/5 flex items-center justify-between flex-wrap gap-2">
       <div class="flex items-center gap-2">
+        <span v-if="gig.status === 'cancelled'" class="text-xs font-bold text-error">
+          ✕ {{ t('gigs.status_cancelled') }}
+        </span>
         <a
-          v-if="gig.ticketUrl && gig.ticketUrl !== '#'"
+          v-else-if="gig.ticketUrl && gig.ticketUrl !== '#'"
           :href="gig.ticketUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="group btn btn-primary btn-sm rounded-full font-bold px-4 text-xs inline-flex items-center gap-1.5"
+          class="group btn btn-sm rounded-full font-bold px-4 text-xs inline-flex items-center gap-1.5"
+          :class="gig.status === 'sold_out' ? 'btn-ghost border border-error/40 text-error' : 'btn-primary'"
         >
-          <span>{{ t('gigs.buy_ticket') }}</span>
+          <span>
+            {{
+              gig.status === 'sold_out'
+                ? t('gigs.sold_out_info')
+                : (gig.isFree || gig.status === 'free')
+                  ? t('gigs.free_registration')
+                  : t('gigs.buy_ticket')
+            }}
+          </span>
           <SectionArrow />
         </a>
+        <span v-else-if="gig.status === 'sold_out'" class="text-xs font-bold text-error">
+          {{ t('gigs.sold_out') }}
+        </span>
         <span v-else-if="gig.isFree || gig.status === 'free'" class="text-xs font-bold text-accent">
           {{ t('gigs.free_entry') }}
         </span>
@@ -126,8 +141,8 @@ const formatGigDate = (dateVal: number | string | Date) => {
           <span class="hidden sm:inline">{{ gig.posterUrl ? 'Egen' : (t('gigs.poster_btn') || 'Affisch') }}</span>
         </button>
 
-        <!-- Calendar Dropdown -->
-        <div class="dropdown dropdown-top sm:dropdown-end">
+        <!-- Calendar Dropdown (suppressed for cancelled gigs) -->
+        <div v-if="gig.status !== 'cancelled'" class="dropdown dropdown-top sm:dropdown-end">
           <button
             tabindex="0"
             role="button"

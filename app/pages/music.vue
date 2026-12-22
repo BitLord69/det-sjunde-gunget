@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {
   cycleRepeatMode,
-  enqueueSong,
-  isDirectPlayableSong,
+  enqueueSongWithStatus,
   moveQueueItem,
   pickShuffledSongId,
   pruneQueue,
@@ -189,16 +188,26 @@ const consumePlayfulCredit = () => {
   }
 }
 
+const queueFullNotice = ref(false)
+
 const addSongToQueue = (songId: string) => {
   const song = songsWithCodes.value.find((s) => s.id === songId)
-  if (!isDirectPlayableSong(song)) return
-  playQueue.value = enqueueSong(playQueue.value, song)
+  const result = enqueueSongWithStatus(playQueue.value, song)
+  if (!result.accepted) {
+    if (result.reason === 'queue_full') {
+      queueFullNotice.value = true
+    }
+    return
+  }
+  playQueue.value = result.queue
+  queueFullNotice.value = false
   confirmClearQueue.value = false
   consumePlayfulCredit()
 }
 
 const removeFromQueue = (index: number) => {
   playQueue.value = removeQueueIndex(playQueue.value, index)
+  queueFullNotice.value = false
   confirmClearQueue.value = false
 }
 
@@ -1180,6 +1189,15 @@ const cleanDisplayLine = (text: string | null | undefined): string => {
             ✕
           </button>
         </div>
+
+        <p
+          v-if="queueFullNotice"
+          role="status"
+          class="mt-3 px-3 py-1.5 rounded-lg bg-warning/15 border border-warning/40 text-warning text-xs font-mono font-bold"
+          data-testid="jukebox-queue-full-notice"
+        >
+          {{ locale === 'en' ? 'Queue is full (max 50 tracks). Remove a track to add more.' : 'Kön är full (max 50 låtar). Ta bort en låt för att lägga till fler.' }}
+        </p>
 
         <!-- COLLAPSIBLE VINTAGE SELECTION QUEUE (BookingForm collapse-arrow style) -->
         <div

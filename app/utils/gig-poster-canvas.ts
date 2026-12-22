@@ -6,8 +6,24 @@ export interface GigPosterItem {
   city: string
   date: string | number | Date
   status?: string | null
+  isFree?: boolean | null
   posterUrl?: string | null
   updatedAt?: string | number | Date | null
+}
+
+export function resolveGigPosterDefaultFooter(
+  gig: Pick<GigPosterItem, 'status' | 'isFree'>,
+  variant: 'sunburst' | 'classic',
+): string {
+  const isFree = Boolean(gig.isFree || gig.status === 'free')
+  if (variant === 'sunburst') {
+    if (gig.status === 'sold_out') return 'UTSÅLT • FULLSATT HUS!'
+    if (isFree) return 'FRI ENTRÉ • LIVE BLUES & ROCK'
+    return 'LIVE BLUES & SVÄNGIG ROCK'
+  }
+  if (gig.status === 'sold_out') return '★ UTSÅLT! (FULLSATT HUS) ★'
+  if (isFree) return '★ FRI ENTRÉ • ALLA ÄR VÄLKOMNA ★'
+  return 'BILJETTER & INFO PÅ WWW.SJUNDEGUNGET.SE'
 }
 
 export type PosterFontKey = 'poetsen' | 'righteous' | 'calistoga' | 'caprasimo' | 'oleo' | 'lemon' | 'rye'
@@ -598,11 +614,7 @@ export async function renderGigPosterToCanvas(
         botLine2 = options.includeBandMembers ? 'WWW.SJUNDEGUNGET.SE' : ''
       }
     } else {
-      botLine1 = gig.status === 'sold_out'
-        ? 'UTSÅLT • FULLSATT HUS!'
-        : gig.status === 'free'
-          ? 'FRI ENTRÉ • LIVE BLUES & ROCK'
-          : 'LIVE BLUES & SVÄNGIG ROCK'
+      botLine1 = resolveGigPosterDefaultFooter(gig, 'sunburst')
       botLine2 = options.includeBandMembers
         ? 'WWW.SJUNDEGUNGET.SE'
         : ''
@@ -898,12 +910,7 @@ export async function renderGigPosterToCanvas(
 
   currentY += Math.round(height * (hasPhoto ? 0.042 : 0.05))
   const infoText =
-    options.customNotes.trim() ||
-    (gig.status === 'sold_out'
-      ? '★ UTSÅLT! (FULLSATT HUS) ★'
-      : gig.status === 'free'
-        ? '★ FRI ENTRÉ • ALLA ÄR VÄLKOMNA ★'
-        : 'BILJETTER & INFO PÅ WWW.SJUNDEGUNGET.SE')
+    options.customNotes.trim() || resolveGigPosterDefaultFooter(gig, 'classic')
 
   ctx.save()
   ctx.textAlign = 'center'

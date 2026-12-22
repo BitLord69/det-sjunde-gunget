@@ -30,14 +30,21 @@ const { data: gigsListData } = await useFetch<GigsApiResponse>('/api/gigs', {
 })
 const allGigsList = computed(() => gigsListData.value?.all || [])
 
-const onVideoGigLinksUpdated = async (payload: { gigIds: string[]; updatedAt: string }) => {
+const onVideoGigLinksUpdated = async (payload: {
+  entityId: string
+  gigIds: string[]
+  previousUpdatedAt: string | null
+  updatedAt: string
+}) => {
   await refreshVideos()
-  const fresh = (videosList.value || []).find((v) => v.id === editingVideo.value?.id)
+  if (editingVideo.value?.id !== payload.entityId) return
+  const fresh = (videosList.value || []).find((v) => v.id === payload.entityId)
   if (fresh) {
     editingVideo.value = fresh
-    capture(fresh)
-  } else {
-    version.value = payload.updatedAt
+  }
+  if (payload.previousUpdatedAt !== null && payload.previousUpdatedAt === version.value) {
+    if (fresh) capture(fresh)
+    else version.value = payload.updatedAt
   }
 }
 const VIDEO_SUGGESTED_PRESETS = [
@@ -786,6 +793,7 @@ const filteredVideos = computed(() => {
           <!-- Linked Gigs (when editing an existing video) -->
           <AdminMediaGigLinker
             v-if="editingVideo"
+            :key="editingVideo.id"
             entity-type="video"
             :entity-id="editingVideo.id"
             :entity-updated-at="editingVideo.updatedAt"

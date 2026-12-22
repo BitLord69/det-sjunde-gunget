@@ -81,7 +81,7 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
       <div
         v-for="song in songs"
         :key="song.id"
-        class="vintage-title-strip relative rounded-md p-3 sm:p-3.5 transition-all duration-200 cursor-pointer select-none group border"
+        class="vintage-title-strip relative rounded-md p-3 sm:p-3.5 transition-all duration-200 select-none group border"
         :class="
           activeSongId === song.id
             ? 'vintage-strip-active ring-2 ring-primary/80 shadow-2xl scale-[1.01]'
@@ -89,7 +89,6 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
               ? 'vintage-strip-inactive vintage-strip-new gunget-amber-aura-new hover:brightness-105'
               : 'vintage-strip-inactive hover:brightness-105'
         "
-        @click="emit('select', song.id)"
       >
         <div class="strip-perf-left" />
         <div class="strip-perf-right" />
@@ -116,31 +115,52 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
         </div>
 
         <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
-          <div
-            class="min-w-8 h-8 px-1.5 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border tabular-nums"
-            :class="song.isOriginal ? 'stamp-badge-a' : 'stamp-badge-b'"
+          <button
+            type="button"
+            class="flex items-center gap-3 grow min-w-0 text-left rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            :aria-label="`${locale === 'en' ? 'Play' : 'Spela'} ${song.code}: ${song.title}`"
+            :aria-pressed="activeSongId === song.id"
+            data-testid="strip-select-btn"
+            @click="emit('select', song.id)"
           >
-            {{ song.code }}
-          </div>
+            <span
+              class="min-w-8 h-8 px-1.5 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border tabular-nums"
+              :class="song.isOriginal ? 'stamp-badge-a' : 'stamp-badge-b'"
+            >
+              {{ song.code }}
+            </span>
 
-          <div class="grow min-w-0">
-            <div class="font-heading font-black text-sm sm:text-base text-[#241a14] truncate group-hover:text-[#6e1e0a] leading-tight strip-title">
-              {{ song.title }}
-            </div>
-            <div class="text-[11px] font-mono font-semibold text-[#665243] truncate mt-0.5">
-              {{ song.isOriginal ? t('music.original_composition') : (song.originalArtist ? `${t('music.original_by')} ${song.originalArtist}` : t('music.side_b')) }}
-            </div>
-          </div>
+            <span class="grow min-w-0 block">
+              <span class="block font-heading font-black text-sm sm:text-base text-[#241a14] truncate group-hover:text-[#6e1e0a] leading-tight strip-title">
+                {{ song.title }}
+              </span>
+              <span class="block text-[11px] font-mono font-semibold text-[#665243] truncate mt-0.5">
+                {{ song.isOriginal ? t('music.original_composition') : (song.originalArtist ? `${t('music.original_by')} ${song.originalArtist}` : t('music.side_b')) }}
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30 shrink-0"
+              :class="
+                activeSongId === song.id
+                  ? 'bg-linear-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)] motion-safe:animate-pulse'
+                  : 'bg-[#d8caa8] text-[#4a3928] group-hover:bg-primary group-hover:text-neutral'
+              "
+            >
+              {{ activeSongId === song.id && isAudioPlaying ? '⏸' : '▶' }}
+            </span>
+          </button>
 
           <div class="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <button
               v-if="song.audioUrl && song.audioUrl.trim()"
               type="button"
-              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#3a2310] bg-[#e7d2af] hover:bg-primary hover:text-neutral border border-amber-900/25 transition-colors cursor-pointer"
+              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#3a2310] bg-[#e7d2af] hover:bg-primary hover:text-neutral border border-amber-900/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               :data-tip="t('music.queue_add_hint')"
               :aria-label="`${t('music.queue_add')} — ${song.title}`"
               data-testid="strip-enqueue-btn"
-              @click.stop="emit('enqueue', song.id)"
+              @click="emit('enqueue', song.id)"
             >
               + {{ t('music.queue_short') }}<span v-if="queuedCounts && queuedCounts[song.id]" class="ml-0.5">({{ queuedCounts[song.id] }})</span>
             </button>
@@ -148,23 +168,11 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
             <NuxtLink
               v-if="song.isOriginal || song.lyrics"
               :to="localePath('/lyrics#' + song.id)"
-              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1"
+              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               data-tip="Läs låttext & ackord"
-              @click.stop
             >
               <span>📜</span> Text
             </NuxtLink>
-
-            <span
-              class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30"
-              :class="
-                activeSongId === song.id
-                  ? 'bg-linear-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)] animate-pulse'
-                  : 'bg-[#d8caa8] text-[#4a3928] group-hover:bg-primary group-hover:text-neutral'
-              "
-            >
-              {{ activeSongId === song.id && isAudioPlaying ? '⏸' : '▶' }}
-            </span>
           </div>
         </div>
 

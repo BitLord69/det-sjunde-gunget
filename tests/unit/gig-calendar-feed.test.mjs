@@ -8,9 +8,11 @@ import * as schema from '../../server/db/schema.ts'
 import {
   buildGigsCalendarFeed,
   computeEventSequence,
+} from '../../server/utils/gigCalendarFeed.ts'
+import {
   escapeIcsText,
   foldIcsLine,
-} from '../../server/utils/gigCalendarFeed.ts'
+} from '../../shared/utils/icsSerializer.ts'
 import { loadDrizzleJournal, splitDrizzleSqlStatements } from '../../scripts/migrate-database.mjs'
 
 async function applyMigrationsUpTo(client, maxIdx) {

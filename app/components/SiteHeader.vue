@@ -63,11 +63,13 @@ const increaseVolume = () => {
 }
 
 const { data: gigsData } = await useFetch<{
-  upcoming: Array<{ venue?: string; city?: string; date: string }>
+  upcoming: Array<{ venue?: string; city?: string; date: string; status?: string | null }>
   past: unknown[]
   all: unknown[]
 }>('/api/gigs')
-const nextGig = computed(() => gigsData.value?.upcoming?.[0] || null)
+const nextGig = computed(
+  () => gigsData.value?.upcoming?.find((g) => (g.status || '').toLowerCase() !== 'cancelled') || null,
+)
 </script>
 
 <template>

@@ -43,7 +43,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const rawStatus = typeof body.status === 'string' ? body.status : 'upcoming'
-  const isFree = Boolean(body.isFree) || rawStatus === 'free'
+  const hasIsFree = Object.prototype.hasOwnProperty.call(body, 'isFree') && body.isFree !== undefined
+  if (hasIsFree && typeof body.isFree !== 'boolean') {
+    throw createError({ statusCode: 400, message: 'Ogiltigt värde för isFree (måste vara true eller false).' })
+  }
+  const isFree = (hasIsFree ? (body.isFree as boolean) : false) || rawStatus === 'free'
   const status: GigStatus = ALLOWED_GIG_STATUSES.has(rawStatus as GigStatus) ? (rawStatus as GigStatus) : 'upcoming'
 
   let parsedSetlist
@@ -66,6 +70,7 @@ export default defineEventHandler(async (event) => {
       ticketUrl: typeof body.ticketUrl === 'string' ? body.ticketUrl.trim() || null : null,
       status,
       isFree,
+      hasIsFree,
       notesSv: typeof body.notesSv === 'string' ? body.notesSv || null : null,
       notesEn: typeof body.notesEn === 'string' ? body.notesEn || null : null,
       posterUrl: typeof body.posterUrl === 'string' ? body.posterUrl || null : null,

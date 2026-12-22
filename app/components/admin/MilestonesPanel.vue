@@ -139,12 +139,14 @@ const statusBadgeMeta = (status: string) => {
   switch (status) {
     case 'delivered':
       return { label: 'Levererad', cls: 'badge-success text-success-content' }
+    case 'pending_delivery':
+      return { label: 'Skickar (pågår)', cls: 'badge-info text-info-content' }
     case 'suppressed_baseline':
       return { label: 'Baslinje (ej skickad)', cls: 'badge-ghost border-base-content/25 text-base-content/75' }
     case 'skipped':
       return { label: 'Överhoppad', cls: 'badge-warning text-warning-content' }
     case 'ambiguous_delivery':
-      return { label: 'Osäker leverans', cls: 'badge-warning text-warning-content' }
+      return { label: 'Osäker leverans (kontrollera)', cls: 'badge-warning text-warning-content' }
     case 'failed':
       return { label: 'Misslyckad', cls: 'badge-error text-error-content' }
     default:

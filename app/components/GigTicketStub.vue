@@ -286,16 +286,34 @@ const exportGigSetlistAsTxt = () => {
               <span>{{ isSetlistOpen ? t('gigs.hide_setlist') : t('gigs.show_setlist', { count: parseGigSetlist(gig.setlist).length }) }}</span>
             </button>
 
+            <span
+              v-if="gig.status === 'cancelled'"
+              class="text-xs font-bold text-rose-700 px-3 py-1 bg-rose-50 rounded-full border border-rose-200"
+            >
+              ✕ {{ t('gigs.status_cancelled') }}
+            </span>
             <a
-              v-if="gig.ticketUrl && gig.ticketUrl !== '#'"
+              v-else-if="gig.ticketUrl && gig.ticketUrl !== '#'"
               :href="gig.ticketUrl"
               target="_blank"
               rel="noopener noreferrer"
-              class="btn btn-primary btn-sm rounded-full font-bold px-5 shadow-md text-xs"
+              class="btn btn-sm rounded-full font-bold px-5 shadow-md text-xs"
+              :class="gig.status === 'sold_out' ? 'btn-ghost border border-rose-300 text-rose-700' : 'btn-primary'"
               @click="trackPublicEvent('gig_ticket_click', { targetId: gig.id, targetLabel: `${gig.venue}, ${gig.city}` })"
             >
-              🎫 {{ t('gigs.buy_ticket') }} →
+              <template v-if="gig.status === 'sold_out'">
+                {{ t('gigs.sold_out_info') }} →
+              </template>
+              <template v-else-if="gig.isFree || gig.status === 'free'">
+                ✓ {{ t('gigs.free_registration') }} →
+              </template>
+              <template v-else>
+                🎫 {{ t('gigs.buy_ticket') }} →
+              </template>
             </a>
+            <span v-else-if="gig.status === 'sold_out'" class="text-xs font-bold text-rose-700 px-3 py-1 bg-rose-50 rounded-full border border-rose-200">
+              {{ t('gigs.sold_out') }}
+            </span>
             <span v-else-if="gig.isFree || gig.status === 'free'" class="text-xs font-bold text-emerald-600 px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200">
               ✓ {{ t('gigs.free_entry') }}
             </span>
@@ -336,8 +354,8 @@ const exportGigSetlistAsTxt = () => {
               <span>{{ t('gigs.souvenir_btn') }}</span>
             </button>
 
-            <!-- Calendar Save Dropdown -->
-            <div class="dropdown dropdown-end">
+            <!-- Calendar Save Dropdown (suppressed for cancelled gigs) -->
+            <div v-if="gig.status !== 'cancelled'" class="dropdown dropdown-end">
               <button
                 tabindex="0"
                 role="button"

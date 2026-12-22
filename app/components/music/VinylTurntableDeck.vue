@@ -205,12 +205,25 @@ watch(
   },
 )
 
+let reducedMotionQuery: MediaQueryList | null = null
+const onReducedMotionChange = (e: MediaQueryListEvent) => {
+  isReducedMotion = e.matches
+  if (isReducedMotion) {
+    stopAnim()
+    runoutOverrideAngle.value = null
+  }
+}
+
 onMounted(() => {
-  isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  isReducedMotion = reducedMotionQuery.matches
+  reducedMotionQuery.addEventListener?.('change', onReducedMotionChange)
 })
 
 onBeforeUnmount(() => {
   stopAnim()
+  reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange)
+  reducedMotionQuery = null
 })
 </script>
 
@@ -222,7 +235,7 @@ onBeforeUnmount(() => {
         v-for="i in 3"
         :key="i"
         class="w-3.5 h-9 rounded-t-full bg-linear-to-t from-amber-600 via-amber-400 to-transparent border border-amber-400/40 transition-all duration-300 shadow-[0_0_12px_rgba(245,158,11,0.6)]"
-        :class="isPlaying ? 'animate-pulse' : 'opacity-40'"
+        :class="isPlaying ? 'motion-safe:animate-pulse' : 'opacity-40'"
       />
     </div>
 
@@ -255,7 +268,7 @@ onBeforeUnmount(() => {
             <!-- 45 RPM Vinyl Record -->
             <div
               class="w-full h-full rounded-full bg-[#0a0a0a] border-2 border-neutral-700/60 shadow-xl flex items-center justify-center relative transition-transform"
-              :class="isPlaying && !isChangingRecord ? 'animate-spin' : ''"
+              :class="isPlaying && !isChangingRecord ? 'motion-safe:animate-spin' : ''"
               :style="{ animationDuration: '3.5s' }"
             >
               <!-- Vinyl Grooves Rings -->
@@ -326,7 +339,7 @@ onBeforeUnmount(() => {
             <div class="w-4 h-5 -top-4 -left-1 absolute bg-linear-to-b from-stone-400 via-stone-600 to-stone-800 rounded-sm shadow border border-stone-500/40" />
             <div class="w-1.5 h-full mx-auto bg-linear-to-b from-stone-100 via-stone-400 to-stone-600 rounded-full shadow-lg" />
             <div class="w-4 h-6 bg-linear-to-b from-primary to-amber-700 rounded-sm -bottom-2 -left-1 absolute shadow-lg border border-black/60 flex items-center justify-center">
-              <div v-if="isPlaying && !isChangingRecord" class="w-1 h-1 rounded-full bg-amber-200 animate-ping opacity-60" />
+              <div v-if="isPlaying && !isChangingRecord" class="w-1 h-1 rounded-full bg-amber-200 motion-safe:animate-ping opacity-60" />
             </div>
           </div>
         </div>

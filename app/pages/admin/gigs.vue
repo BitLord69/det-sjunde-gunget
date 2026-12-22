@@ -24,8 +24,24 @@ const { data: hashtagsData } = await useFetch<SocialHashtag[]>('/api/admin/hasht
 const { data: galleryCategoriesData } = await useFetch<AdminCategoryItem[]>('/api/admin/gallery/categories', { default: () => [] })
 const { data: videoCategoriesData } = await useFetch<AdminCategoryItem[]>('/api/admin/videos/categories', { default: () => [] })
 
-const onGigMediaUpdated = async (payload: { photoCount: number; videoCount: number; updatedAt: string }) => {
-  editingGigExpectedUpdatedAt.value = payload.updatedAt
+const onGigMediaUpdated = async (payload: {
+  gigId: string
+  photoCount: number
+  videoCount: number
+  previousUpdatedAt: string | null
+  updatedAt: string
+}) => {
+  // Only advance the gig content form's concurrency token when the media save
+  // originated from the exact same gig AND the exact same pre-save revision.
+  // Otherwise an independently refreshed media token would silently bless a stale content draft.
+  if (
+    editingGig.value === payload.gigId
+    && gigForm.id === payload.gigId
+    && payload.previousUpdatedAt !== null
+    && payload.previousUpdatedAt === editingGigExpectedUpdatedAt.value
+  ) {
+    editingGigExpectedUpdatedAt.value = payload.updatedAt
+  }
   await refreshGigs()
 }
 
@@ -509,6 +525,7 @@ const getGigStatusBadgeClass = (status: string | null | undefined) => {
           <!-- Per-Gig Connected Photos & Videos -->
           <AdminGigMediaPanel
             v-if="editingGig && editingGig !== 'new' && gigForm.id"
+            :key="gigForm.id"
             :gig-id="gigForm.id"
             :gig-updated-at="editingGigExpectedUpdatedAt"
             :gig-venue="gigForm.venue || 'Spelning'"

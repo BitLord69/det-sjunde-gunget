@@ -35,11 +35,19 @@ const editingGalleryItemRecord = computed(() =>
     : null,
 )
 
-const onGalleryItemGigLinksUpdated = async (payload: { gigIds: string[]; updatedAt: string }) => {
+const onGalleryItemGigLinksUpdated = async (payload: {
+  entityId: string
+  gigIds: string[]
+  previousUpdatedAt: string | null
+  updatedAt: string
+}) => {
   await refreshGallery()
-  const fresh = (galleryItems.value || []).find((i) => i.id === editingGal.value)
-  if (fresh) capture(fresh)
-  else version.value = payload.updatedAt
+  if (editingGal.value !== payload.entityId) return
+  if (payload.previousUpdatedAt !== null && payload.previousUpdatedAt === version.value) {
+    const fresh = (galleryItems.value || []).find((i) => i.id === payload.entityId)
+    if (fresh) capture(fresh)
+    else version.value = payload.updatedAt
+  }
 }
 
 // ---------------- SAFE BULK GIG ASSOCIATION ----------------
@@ -893,6 +901,7 @@ const deleteGalleryItem = async (id: string) => {
           <!-- Kopplade spelningar (redigeringsläge) -->
           <div v-if="editingGalleryItemRecord && galForm.category === 'photo'" class="sm:col-span-2">
             <AdminMediaGigLinker
+              :key="editingGalleryItemRecord.id"
               entity-type="gallery"
               :entity-id="editingGalleryItemRecord.id"
               :entity-updated-at="editingGalleryItemRecord.updatedAt"

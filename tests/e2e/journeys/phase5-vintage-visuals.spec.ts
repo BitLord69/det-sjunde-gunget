@@ -68,7 +68,7 @@ test.describe('Phase 5 — Vintage Visual Enhancements (VU Meter, Turntable Chan
     await page.locator('[data-testid="jukebox-queue-toggle"]').click()
     await expect(page.locator('[data-testid="jukebox-queue-empty"] [data-testid="vintage-empty-state"]')).toBeVisible()
 
-    // Trigger record switch on turntable without JS errors
+    // Trigger record switch on turntable without JS errors (A2 starts changer + playback)
     await page.getByRole('button', { name: 'A2', exact: true }).click()
     await expect(page.locator('[data-testid="vinyl-turntable-deck"]')).toBeVisible()
   })

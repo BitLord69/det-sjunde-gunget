@@ -104,6 +104,29 @@ function dedupeStringIds(raw: unknown, fieldName: string): string[] {
   return result
 }
 
+function requireExpectedUpdatedAt(raw: unknown): { timestampMs: number; date: Date } {
+  const parsed = parseExpectedUpdatedAtStrict(raw)
+  if (parsed.mode === 'omitted') {
+    throw new ContentBadRequestError(
+      'Versionsstämpel (expectedUpdatedAt) krävs för att uppdatera mediakopplingar. Ladda om sidan och försök igen.',
+    )
+  }
+  return { timestampMs: parsed.timestampMs, date: parsed.date }
+}
+
+function symmetricDifference(a: Iterable<string>, b: Iterable<string>): string[] {
+  const setA = new Set(a)
+  const setB = new Set(b)
+  const diff: string[] = []
+  for (const id of setA) {
+    if (!setB.has(id)) diff.push(id)
+  }
+  for (const id of setB) {
+    if (!setA.has(id)) diff.push(id)
+  }
+  return diff
+}
+
 export async function getPublicGigMediaSummariesMap(
   dbInstance: typeof defaultDb,
 ): Promise<Map<string, GigMediaSummary>> {
@@ -382,7 +405,7 @@ export async function replaceGigMediaLinks(
 ): Promise<{ gigId: string; photoCount: number; videoCount: number; updatedAt: Date }> {
   const photoIds = dedupeStringIds(input.galleryItemIds, 'galleryItemIds')
   const videoIds = dedupeStringIds(input.videoIds, 'videoIds')
-  const parsedExpected = parseExpectedUpdatedAtStrict(input.expectedUpdatedAt)
+  const expected = requireExpectedUpdatedAt(input.expectedUpdatedAt)
   let nextUpdatedAt = clock()
 
   await dbInstance.transaction(async (tx) => {
@@ -397,14 +420,12 @@ export async function replaceGigMediaLinks(
       throw new ContentNotFoundError('Spelningen hittades inte.')
     }
 
-    if (parsedExpected.mode === 'expected') {
-      const currentMs = new Date(existing.updatedAt).getTime()
-      if (currentMs !== parsedExpected.timestampMs) {
-        throw new ContentConflictError(
-          'Spelningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
-          new Date(existing.updatedAt).toISOString(),
-        )
-      }
+    const currentMs = new Date(existing.updatedAt).getTime()
+    if (currentMs !== expected.timestampMs) {
+      throw new ContentConflictError(
+        'Spelningen har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        new Date(existing.updatedAt).toISOString(),
+      )
     }
 
     if (photoIds.length > 0) {
@@ -431,16 +452,22 @@ export async function replaceGigMediaLinks(
       }
     }
 
+    const existingPhotoLinks = await tx
+      .select({ galleryItemId: gigGalleryItems.galleryItemId })
+      .from(gigGalleryItems)
+      .where(eq(gigGalleryItems.gigId, input.gigId))
+
+    const existingVideoLinks = await tx
+      .select({ videoId: gigVideos.videoId })
+      .from(gigVideos)
+      .where(eq(gigVideos.gigId, input.gigId))
+
     nextUpdatedAt = computeNextUpdatedAt(existing.updatedAt, clock().getTime())
 
     const updated = await tx
       .update(gigs)
       .set({ updatedAt: nextUpdatedAt })
-      .where(
-        parsedExpected.mode === 'expected'
-          ? and(eq(gigs.id, input.gigId), eq(gigs.updatedAt, parsedExpected.date))
-          : eq(gigs.id, input.gigId),
-      )
+      .where(and(eq(gigs.id, input.gigId), eq(gigs.updatedAt, expected.date)))
       .returning({ id: gigs.id })
 
     if (updated.length === 0) {
@@ -474,6 +501,41 @@ export async function replaceGigMediaLinks(
         })),
       )
     }
+
+    // Invalidate optimistic-concurrency tokens on every photo & video whose link membership changed
+    const changedPhotoIds = symmetricDifference(
+      existingPhotoLinks.map((l) => l.galleryItemId),
+      photoIds,
+    )
+    if (changedPhotoIds.length > 0) {
+      const photoRows = await tx
+        .select({ id: galleryItems.id, updatedAt: galleryItems.updatedAt })
+        .from(galleryItems)
+        .where(inArray(galleryItems.id, changedPhotoIds))
+      for (const row of photoRows) {
+        await tx
+          .update(galleryItems)
+          .set({ updatedAt: computeNextUpdatedAt(row.updatedAt, nextUpdatedAt.getTime()) })
+          .where(eq(galleryItems.id, row.id))
+      }
+    }
+
+    const changedVideoIds = symmetricDifference(
+      existingVideoLinks.map((l) => l.videoId),
+      videoIds,
+    )
+    if (changedVideoIds.length > 0) {
+      const videoRows = await tx
+        .select({ id: videos.id, updatedAt: videos.updatedAt })
+        .from(videos)
+        .where(inArray(videos.id, changedVideoIds))
+      for (const row of videoRows) {
+        await tx
+          .update(videos)
+          .set({ updatedAt: computeNextUpdatedAt(row.updatedAt, nextUpdatedAt.getTime()) })
+          .where(eq(videos.id, row.id))
+      }
+    }
   })
 
   return {
@@ -486,9 +548,12 @@ export async function replaceGigMediaLinks(
 
 export async function getLinkedGigsByGalleryItemMap(
   dbInstance: typeof defaultDb,
+  galleryItemIds?: string[],
 ): Promise<Map<string, LinkedGigSummary[]>> {
   const map = new Map<string, LinkedGigSummary[]>()
-  const rows = await dbInstance
+  if (galleryItemIds && galleryItemIds.length === 0) return map
+
+  const baseQuery = dbInstance
     .select({
       galleryItemId: gigGalleryItems.galleryItemId,
       id: gigs.id,
@@ -499,7 +564,10 @@ export async function getLinkedGigsByGalleryItemMap(
     })
     .from(gigGalleryItems)
     .innerJoin(gigs, eq(gigGalleryItems.gigId, gigs.id))
-    .orderBy(desc(gigs.date))
+
+  const rows = galleryItemIds
+    ? await baseQuery.where(inArray(gigGalleryItems.galleryItemId, galleryItemIds)).orderBy(desc(gigs.date))
+    : await baseQuery.orderBy(desc(gigs.date))
 
   for (const row of rows) {
     const list = map.get(row.galleryItemId) ?? []
@@ -518,9 +586,12 @@ export async function getLinkedGigsByGalleryItemMap(
 
 export async function getLinkedGigsByVideoMap(
   dbInstance: typeof defaultDb,
+  videoIds?: string[],
 ): Promise<Map<string, LinkedGigSummary[]>> {
   const map = new Map<string, LinkedGigSummary[]>()
-  const rows = await dbInstance
+  if (videoIds && videoIds.length === 0) return map
+
+  const baseQuery = dbInstance
     .select({
       videoId: gigVideos.videoId,
       id: gigs.id,
@@ -531,7 +602,10 @@ export async function getLinkedGigsByVideoMap(
     })
     .from(gigVideos)
     .innerJoin(gigs, eq(gigVideos.gigId, gigs.id))
-    .orderBy(desc(gigs.date))
+
+  const rows = videoIds
+    ? await baseQuery.where(inArray(gigVideos.videoId, videoIds)).orderBy(desc(gigs.date))
+    : await baseQuery.orderBy(desc(gigs.date))
 
   for (const row of rows) {
     const list = map.get(row.videoId) ?? []
@@ -558,7 +632,7 @@ export async function replaceGalleryItemGigLinks(
   clock: () => Date = () => new Date(),
 ): Promise<{ galleryItemId: string; gigIds: string[]; updatedAt: Date }> {
   const targetGigIds = dedupeStringIds(input.gigIds, 'gigIds')
-  const parsedExpected = parseExpectedUpdatedAtStrict(input.expectedUpdatedAt)
+  const expected = requireExpectedUpdatedAt(input.expectedUpdatedAt)
   let nextUpdatedAt = clock()
 
   await dbInstance.transaction(async (tx) => {
@@ -576,14 +650,12 @@ export async function replaceGalleryItemGigLinks(
       throw new ContentBadRequestError('Endast galleribilder kan kopplas till spelningar.')
     }
 
-    if (parsedExpected.mode === 'expected') {
-      const currentMs = new Date(item.updatedAt).getTime()
-      if (currentMs !== parsedExpected.timestampMs) {
-        throw new ContentConflictError(
-          'Bilden har ändrats av en annan administratör. Ladda om sidan och försök igen.',
-          new Date(item.updatedAt).toISOString(),
-        )
-      }
+    const currentMs = new Date(item.updatedAt).getTime()
+    if (currentMs !== expected.timestampMs) {
+      throw new ContentConflictError(
+        'Bilden har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        new Date(item.updatedAt).toISOString(),
+      )
     }
 
     if (targetGigIds.length > 0) {
@@ -601,11 +673,7 @@ export async function replaceGalleryItemGigLinks(
     const updated = await tx
       .update(galleryItems)
       .set({ updatedAt: nextUpdatedAt })
-      .where(
-        parsedExpected.mode === 'expected'
-          ? and(eq(galleryItems.id, input.galleryItemId), eq(galleryItems.updatedAt, parsedExpected.date))
-          : eq(galleryItems.id, input.galleryItemId),
-      )
+      .where(and(eq(galleryItems.id, input.galleryItemId), eq(galleryItems.updatedAt, expected.date)))
       .returning({ id: galleryItems.id })
 
     if (updated.length === 0) {
@@ -622,7 +690,8 @@ export async function replaceGalleryItemGigLinks(
     const existingGigSet = new Set(existingLinks.map((l) => l.gigId))
     const targetSet = new Set(targetGigIds)
 
-    const toRemove = existingLinks.filter((l) => !targetSet.has(l.gigId)).map((l) => l.id)
+    const removedLinks = existingLinks.filter((l) => !targetSet.has(l.gigId))
+    const toRemove = removedLinks.map((l) => l.id)
     if (toRemove.length > 0) {
       await tx.delete(gigGalleryItems).where(inArray(gigGalleryItems.id, toRemove))
     }
@@ -641,6 +710,21 @@ export async function replaceGalleryItemGigLinks(
         sortOrder: nextSort,
         createdAt: nextUpdatedAt,
       })
+    }
+
+    // Invalidate optimistic-concurrency tokens on every affected gig (added & removed)
+    const changedGigIds = Array.from(new Set([...removedLinks.map((l) => l.gigId), ...toAdd]))
+    if (changedGigIds.length > 0) {
+      const gigRows = await tx
+        .select({ id: gigs.id, updatedAt: gigs.updatedAt })
+        .from(gigs)
+        .where(inArray(gigs.id, changedGigIds))
+      for (const row of gigRows) {
+        await tx
+          .update(gigs)
+          .set({ updatedAt: computeNextUpdatedAt(row.updatedAt, nextUpdatedAt.getTime()) })
+          .where(eq(gigs.id, row.id))
+      }
     }
   })
 
@@ -661,7 +745,7 @@ export async function replaceVideoGigLinks(
   clock: () => Date = () => new Date(),
 ): Promise<{ videoId: string; gigIds: string[]; updatedAt: Date }> {
   const targetGigIds = dedupeStringIds(input.gigIds, 'gigIds')
-  const parsedExpected = parseExpectedUpdatedAtStrict(input.expectedUpdatedAt)
+  const expected = requireExpectedUpdatedAt(input.expectedUpdatedAt)
   let nextUpdatedAt = clock()
 
   await dbInstance.transaction(async (tx) => {
@@ -676,14 +760,12 @@ export async function replaceVideoGigLinks(
       throw new ContentNotFoundError('Videon hittades inte.')
     }
 
-    if (parsedExpected.mode === 'expected') {
-      const currentMs = new Date(video.updatedAt).getTime()
-      if (currentMs !== parsedExpected.timestampMs) {
-        throw new ContentConflictError(
-          'Videon har ändrats av en annan administratör. Ladda om sidan och försök igen.',
-          new Date(video.updatedAt).toISOString(),
-        )
-      }
+    const currentMs = new Date(video.updatedAt).getTime()
+    if (currentMs !== expected.timestampMs) {
+      throw new ContentConflictError(
+        'Videon har ändrats av en annan administratör. Ladda om sidan och försök igen.',
+        new Date(video.updatedAt).toISOString(),
+      )
     }
 
     if (targetGigIds.length > 0) {
@@ -701,11 +783,7 @@ export async function replaceVideoGigLinks(
     const updated = await tx
       .update(videos)
       .set({ updatedAt: nextUpdatedAt })
-      .where(
-        parsedExpected.mode === 'expected'
-          ? and(eq(videos.id, input.videoId), eq(videos.updatedAt, parsedExpected.date))
-          : eq(videos.id, input.videoId),
-      )
+      .where(and(eq(videos.id, input.videoId), eq(videos.updatedAt, expected.date)))
       .returning({ id: videos.id })
 
     if (updated.length === 0) {
@@ -722,7 +800,8 @@ export async function replaceVideoGigLinks(
     const existingGigSet = new Set(existingLinks.map((l) => l.gigId))
     const targetSet = new Set(targetGigIds)
 
-    const toRemove = existingLinks.filter((l) => !targetSet.has(l.gigId)).map((l) => l.id)
+    const removedLinks = existingLinks.filter((l) => !targetSet.has(l.gigId))
+    const toRemove = removedLinks.map((l) => l.id)
     if (toRemove.length > 0) {
       await tx.delete(gigVideos).where(inArray(gigVideos.id, toRemove))
     }
@@ -741,6 +820,21 @@ export async function replaceVideoGigLinks(
         sortOrder: nextSort,
         createdAt: nextUpdatedAt,
       })
+    }
+
+    // Invalidate optimistic-concurrency tokens on every affected gig (added & removed)
+    const changedGigIds = Array.from(new Set([...removedLinks.map((l) => l.gigId), ...toAdd]))
+    if (changedGigIds.length > 0) {
+      const gigRows = await tx
+        .select({ id: gigs.id, updatedAt: gigs.updatedAt })
+        .from(gigs)
+        .where(inArray(gigs.id, changedGigIds))
+      for (const row of gigRows) {
+        await tx
+          .update(gigs)
+          .set({ updatedAt: computeNextUpdatedAt(row.updatedAt, nextUpdatedAt.getTime()) })
+          .where(eq(gigs.id, row.id))
+      }
     }
   })
 
@@ -782,7 +876,7 @@ export async function bulkAssociateGalleryItemsToGig(
     }
 
     const validPhotos = await tx
-      .select({ id: galleryItems.id, category: galleryItems.category })
+      .select({ id: galleryItems.id, category: galleryItems.category, updatedAt: galleryItems.updatedAt })
       .from(galleryItems)
       .where(inArray(galleryItems.id, photoIds))
     const validSet = new Set(validPhotos.filter((p) => p.category === 'photo').map((p) => p.id))
@@ -818,6 +912,16 @@ export async function bulkAssociateGalleryItemsToGig(
         .update(gigs)
         .set({ updatedAt: nextUpdatedAt })
         .where(eq(gigs.id, input.gigId))
+
+      // Invalidate optimistic-concurrency tokens on every newly linked photo
+      const toInsertSet = new Set(toInsert)
+      for (const photo of validPhotos) {
+        if (!toInsertSet.has(photo.id)) continue
+        await tx
+          .update(galleryItems)
+          .set({ updatedAt: computeNextUpdatedAt(photo.updatedAt, nextUpdatedAt.getTime()) })
+          .where(eq(galleryItems.id, photo.id))
+      }
     }
   })
 

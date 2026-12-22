@@ -156,6 +156,7 @@ export interface SaveGigInput {
   ticketUrl?: string | null
   status?: 'upcoming' | 'sold_out' | 'free' | 'cancelled' | 'completed'
   isFree?: boolean
+  hasIsFree?: boolean
   notesSv?: string | null
   notesEn?: string | null
   posterUrl?: string | null
@@ -197,7 +198,6 @@ export async function saveGigWithSetlist(
 
       savedUpdatedAt = computeNextUpdatedAt(existing.updatedAt, clock().getTime())
 
-      const normalizedIsFree = Boolean(input.isFree || input.status === 'free')
       const normalizedStatus: 'upcoming' | 'sold_out' | 'cancelled' | 'completed' =
         input.status === 'free'
           ? (input.date.getTime() < clock().getTime() - 24 * 60 * 60 * 1000 ? 'completed' : 'upcoming')
@@ -209,10 +209,14 @@ export async function saveGigWithSetlist(
         date: input.date,
         ticketUrl: input.ticketUrl || null,
         status: normalizedStatus,
-        isFree: normalizedIsFree,
         notesSv: input.notesSv || null,
         notesEn: input.notesEn || null,
         updatedAt: savedUpdatedAt,
+      }
+      if (input.status === 'free') {
+        updateValues.isFree = true
+      } else if (input.hasIsFree !== false) {
+        updateValues.isFree = Boolean(input.isFree)
       }
       if (input.hasPosterUrl) {
         updateValues.posterUrl = input.posterUrl || null

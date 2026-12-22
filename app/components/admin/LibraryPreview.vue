@@ -44,10 +44,14 @@ const labels: Record<string, string> = {
 </script>
 
 <template>
-  <component :is="large && src && !failed ? 'button' : 'span'" class="preview" :class="{ large }"
+  <component
+    :is="large && src && !failed ? 'button' : 'span'"
+    class="preview"
+    :class="{ large }"
     :type="large && src ? 'button' : undefined"
     :aria-label="large && src ? 'Öppna hela bilden: ' + item.name : undefined"
-    @click="large && src && !failed && openViewer()">
+    @click="large && src && !failed && openViewer()"
+  >
     <span
       v-if="src && !failed && !loaded"
       class="skeleton preview-skeleton motion-reduce:animate-none"
@@ -63,8 +67,14 @@ const labels: Record<string, string> = {
       @load="loaded = true"
       @error="failed = true; loaded = true"
     >
-    <audio v-else-if="large && item.type === 'audio' && item.archiveSource"
-      :key="item.id" :src="item.archiveSource" controls preload="none" :aria-label="item.name" />
+    <audio
+      v-else-if="large && item.type === 'audio' && item.archiveSource"
+      :key="item.id"
+      :src="item.archiveSource"
+      controls
+      preload="none"
+      :aria-label="item.name"
+    />
     <span v-else>
       <strong class="font-heading block">{{ labels[item.type] || 'Fil' }}</strong>
       <small v-if="failed">Bilden kunde inte visas</small>

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -6,23 +7,62 @@ import { installProductionBlobGuardAsync } from '../helpers/resource-guard'
 
 const PUBLIC_UPLOADS_DIR = path.resolve(process.cwd(), 'public/media/uploads')
 
-let syntheticJpegA: Buffer
-let syntheticJpegB: Buffer
 let publicUploadsBefore: string[] = []
+
+/**
+ * Generates a valid JPEG fixture with deterministic base dimensions/color and a unique
+ * pixel signature in the bottom-right region so sequential tests and repeated runs
+ * against a shared database never collide on SHA-256 duplicate-media detection while
+ * keeping top-left pixel color checks (e.g. R > B) intact.
+ */
+async function createUniqueJpegFixture(options: {
+  width: number
+  height: number
+  background: { r: number; g: number; b: number }
+  label: string
+}): Promise<Buffer> {
+  const { width, height, background, label } = options
+  const channels = 3
+  const raw = Buffer.alloc(width * height * channels)
+  for (let i = 0; i < raw.length; i += channels) {
+    raw[i] = background.r
+    raw[i + 1] = background.g
+    raw[i + 2] = background.b
+  }
+
+  // Stamp a unique 8x8 tile in the bottom-right corner derived from label + random nonce
+  const digest = crypto
+    .createHash('sha256')
+    .update(`${label}:${Date.now()}:${crypto.randomUUID()}`)
+    .digest()
+  const blockSize = Math.min(8, Math.floor(width / 4), Math.floor(height / 4))
+  const startX = width - blockSize * 2
+  const startY = height - blockSize * 2
+  for (let by = 0; by < 2; by++) {
+    for (let bx = 0; bx < 2; bx++) {
+      const idx = (by * 2 + bx) * 3
+      const pr = digest[idx]!
+      const pg = digest[idx + 1]!
+      const pb = digest[idx + 2]!
+      for (let dy = 0; dy < blockSize; dy++) {
+        for (let dx = 0; dx < blockSize; dx++) {
+          const offset = ((startY + by * blockSize + dy) * width + (startX + bx * blockSize + dx)) * channels
+          raw[offset] = pr
+          raw[offset + 1] = pg
+          raw[offset + 2] = pb
+        }
+      }
+    }
+  }
+
+  return await sharp(raw, { raw: { width, height, channels } })
+    .jpeg({ quality: 88 })
+    .toBuffer()
+}
 
 test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rendering/IPX & 412x915 Accessibility', () => {
   test.beforeAll(async () => {
     publicUploadsBefore = (await fs.readdir(PUBLIC_UPLOADS_DIR).catch(() => [])).sort()
-    syntheticJpegA = await sharp({
-      create: { width: 120, height: 90, channels: 3, background: { r: 175, g: 110, b: 45 } },
-    })
-      .jpeg({ quality: 88 })
-      .toBuffer()
-    syntheticJpegB = await sharp({
-      create: { width: 100, height: 100, channels: 3, background: { r: 50, g: 120, b: 165 } },
-    })
-      .jpeg({ quality: 88 })
-      .toBuffer()
   })
 
   test.afterAll(async () => {
@@ -53,13 +93,19 @@ test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rende
     })
 
     // 3. Upload a real image via /api/admin/upload, then check status -> verified_awaiting_attachment
+    const httpFixtureJpeg = await createUniqueJpegFixture({
+      width: 120,
+      height: 90,
+      background: { r: 175, g: 110, b: 45 },
+      label: 'p32c-http-status',
+    })
     const opId = `op-p32c-http-${Date.now()}`
     const upRes = await request.post('/api/admin/upload', {
       multipart: {
         file: {
           name: 'p32c-status.jpg',
           mimeType: 'image/jpeg',
-          buffer: syntheticJpegA,
+          buffer: httpFixtureJpeg,
         },
         uploadOperationId: opId,
       },
@@ -131,11 +177,23 @@ test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rende
     await textarea.fill('Verifierar att sparad bild faktiskt laddas med riktiga dimensioner i både admin och publik vy.')
 
     // A delayed AI result must not replace the subsequent file selection.
+    const newsCoverJpeg = await createUniqueJpegFixture({
+      width: 120,
+      height: 90,
+      background: { r: 175, g: 110, b: 45 },
+      label: 'p32c-news-cover',
+    })
+    const newsDelayedAiJpeg = await createUniqueJpegFixture({
+      width: 100,
+      height: 100,
+      background: { r: 50, g: 120, b: 165 },
+      label: 'p32c-news-ai-delayed',
+    })
     let releaseAi!: () => void
     const aiGate = new Promise<void>((resolve) => { releaseAi = resolve })
     await page.route('**/api/admin/news/generate-image-ai', async (route) => {
       await aiGate
-      await route.fulfill({ json: { success: true, previewDataUrl: 'data:image/jpeg;base64,' + syntheticJpegB.toString('base64') } })
+      await route.fulfill({ json: { success: true, previewDataUrl: 'data:image/jpeg;base64,' + newsDelayedAiJpeg.toString('base64') } })
     })
     const aiStarted = page.waitForRequest('**/api/admin/news/generate-image-ai')
     await page.getByRole('button', { name: /Skapa AI-bild/i }).click()
@@ -146,7 +204,7 @@ test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rende
     await fileInput.setInputFiles({
       name: 'persisted-news-cover.jpg',
       mimeType: 'image/jpeg',
-      buffer: syntheticJpegA,
+      buffer: newsCoverJpeg,
     })
 
     const preview = page.getByAltText('Förhandsvisning av omslagsbild')
@@ -306,11 +364,23 @@ test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rende
     const dialog = page.getByRole('dialog', { name: /Massuppladdning av foton/i })
     await expect(dialog).toBeVisible()
 
-    // Select 2 files
+    // Select 2 distinct files (unique per test run so duplicate-media modal is not triggered)
+    const batchOneJpeg = await createUniqueJpegFixture({
+      width: 120,
+      height: 90,
+      background: { r: 175, g: 110, b: 45 },
+      label: 'p32c-batch-one',
+    })
+    const batchTwoJpeg = await createUniqueJpegFixture({
+      width: 100,
+      height: 100,
+      background: { r: 50, g: 120, b: 165 },
+      label: 'p32c-batch-two',
+    })
     const batchInput = dialog.locator('input[type="file"][multiple]')
     await batchInput.setInputFiles([
-      { name: 'batch-one.jpg', mimeType: 'image/jpeg', buffer: syntheticJpegA },
-      { name: 'batch-two.jpg', mimeType: 'image/jpeg', buffer: syntheticJpegB },
+      { name: 'batch-one.jpg', mimeType: 'image/jpeg', buffer: batchOneJpeg },
+      { name: 'batch-two.jpg', mimeType: 'image/jpeg', buffer: batchTwoJpeg },
     ])
 
     await dialog.getByRole('button', { name: /Starta uppladdning/i }).click()
@@ -524,5 +594,83 @@ test.describe('Phase 3.2C — Upload Recovery, Poster Conflicts, Persisted Rende
       await expect(posterDialog).toBeHidden()
     }
     expect((await request.delete('/api/admin/gigs', { data: { id: targetGigId } })).ok()).toBeTruthy()
+  })
+
+  test('Duplicate-media regression: selecting an already-registered image opens DuplicateImageModal and handles cancel, reuse existing, and upload anyway', async ({ page, request }) => {
+    await installProductionBlobGuardAsync(page)
+
+    const duplicateJpeg = await createUniqueJpegFixture({
+      width: 120,
+      height: 90,
+      background: { r: 170, g: 105, b: 40 },
+      label: 'p32c-duplicate-regression',
+    })
+    const registeredName = `dup-reg-${Date.now()}.jpg`
+    const seedRes = await request.post('/api/admin/upload', {
+      multipart: {
+        file: {
+          name: registeredName,
+          mimeType: 'image/jpeg',
+          buffer: duplicateJpeg,
+        },
+        uploadOperationId: `op-p32c-dup-seed-${Date.now()}`,
+      },
+    })
+    expect(seedRes.status()).toBe(200)
+    const seedJson = await seedRes.json()
+    expect(seedJson.url).toMatch(/^\/api\/e2e-media\//)
+
+    let uploadRequests = 0
+    await page.route('**/api/admin/upload', async (route) => {
+      uploadRequests += 1
+      await route.continue()
+    })
+
+    await page.goto('/admin/news', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: /\+ Nytt inlägg/i }).click()
+
+    const fileInput = page.locator('input[type="file"][accept="image/*"]').first()
+    const coverUrlInput = page.locator('input[placeholder*="/media/..."]').first()
+    const dupDialog = page.getByRole('dialog', { name: /Bilden finns redan i mediebiblioteket\./i })
+
+    // 1. Selecting the same image triggers DuplicateImageModal; Cancel leaves cover untouched
+    await fileInput.setInputFiles({
+      name: 'reupload-attempt.jpg',
+      mimeType: 'image/jpeg',
+      buffer: duplicateJpeg,
+    })
+    await expect(dupDialog).toBeVisible({ timeout: 10000 })
+    await expect(dupDialog).toContainText(registeredName)
+    await expect(dupDialog.getByRole('button', { name: 'Använd befintlig bild' })).toBeVisible()
+    await expect(dupDialog.getByRole('button', { name: 'Ladda upp ändå' })).toBeVisible()
+    await dupDialog.locator('footer').getByRole('button', { name: 'Avbryt', exact: true }).click()
+    await expect(dupDialog).toBeHidden()
+    await expect(coverUrlInput).toHaveValue('')
+    expect(uploadRequests).toBe(0)
+
+    // 2. Re-selecting and choosing "Använd befintlig bild" reuses the registered URL without uploading
+    await fileInput.setInputFiles({
+      name: 'reupload-reuse.jpg',
+      mimeType: 'image/jpeg',
+      buffer: duplicateJpeg,
+    })
+    await expect(dupDialog).toBeVisible({ timeout: 10000 })
+    await dupDialog.getByRole('button', { name: 'Använd befintlig bild' }).click()
+    await expect(dupDialog).toBeHidden()
+    await expect(coverUrlInput).toHaveValue(seedJson.url)
+    expect(uploadRequests).toBe(0)
+
+    // 3. Re-selecting and choosing "Ladda upp ändå" prepares a local preview draft (blob: URL)
+    await fileInput.setInputFiles({
+      name: 'reupload-anyway.jpg',
+      mimeType: 'image/jpeg',
+      buffer: duplicateJpeg,
+    })
+    await expect(dupDialog).toBeVisible({ timeout: 10000 })
+    await dupDialog.getByRole('button', { name: 'Ladda upp ändå' }).click()
+    await expect(dupDialog).toBeHidden()
+    const preview = page.getByAltText('Förhandsvisning av omslagsbild')
+    await expect(preview).toBeVisible({ timeout: 10000 })
+    await expect(preview).toHaveAttribute('src', /^blob:/)
   })
 })

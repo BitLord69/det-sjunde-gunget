@@ -22,17 +22,14 @@
  * - Databastabell [videos] & formulärskydd på 11 adminsidor
  */
 
-import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { createClient } from '@libsql/client'
-import { fileURLToPath } from 'node:url'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createClient } from '@libsql/client'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomUUID, pbkdf2Sync } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { once } from 'node:events'
 
 if (process.argv.includes('--live') || process.env.TEST_BASE_URL) {
@@ -41,7 +38,7 @@ if (process.argv.includes('--live') || process.env.TEST_BASE_URL) {
 // Own cleanup outside the process that opens SQLite handles on Windows.
 if (!process.env.GUNGET_ENDPOINT_WORKER) {
   const workspace = mkdtempSync(join(tmpdir(), 'gunget-endpoints-'))
-  let status = 1
+  let status
   try {
     const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
       env: { ...process.env, GUNGET_ENDPOINT_WORKER: workspace },

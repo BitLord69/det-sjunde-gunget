@@ -72,10 +72,22 @@ async function remove() {
   <div class="space-y-2">
     <small v-if="uploadedAt">Uppladdad {{ uploadedAt }}</small>
     <p v-if="error" role="alert">{{ error }}</p>
-    <button v-if="uploadedAt && unused" type="button" class="btn btn-outline btn-error w-full"
-      :disabled="busy" @click="check">{{ busy ? 'Kontrollerar…' : 'Kontrollera inför radering' }}</button>
-    <dialog ref="dialog" class="confirm bg-base-200 text-base-content" aria-labelledby="archive-title"
-      @cancel="busy && $event.preventDefault()" @close="challenge = undefined">
+    <button
+      v-if="uploadedAt && unused"
+      type="button"
+      class="btn btn-outline btn-error w-full"
+      :disabled="busy"
+      @click="check"
+    >
+      {{ busy ? 'Kontrollerar…' : 'Kontrollera inför radering' }}
+    </button>
+    <dialog
+      ref="dialog"
+      class="confirm bg-base-200 text-base-content"
+      aria-labelledby="archive-title"
+      @cancel="busy && $event.preventDefault()"
+      @close="challenge = undefined"
+    >
       <h3 id="archive-title" class="font-heading text-2xl">Radera permanent?</h3>
       <strong class="break-all">{{ item.name }}</strong>
       <p>Ingen användning hittades på webbplatsen. Externa länkar kan ändå sluta fungera.

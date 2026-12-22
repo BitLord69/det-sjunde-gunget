@@ -322,9 +322,13 @@ onMounted(() => {
               <span class="status status-sm shrink-0" :class="statusTone(asset)" aria-hidden="true" />
               <span>{{ summary(asset) }}</span>
             </strong>
-            <AdminArchiveReview v-if="asset.archiveSource" :key="asset.id" :item="asset"
+            <AdminArchiveReview
+              v-if="asset.archiveSource"
+              :key="asset.id"
+              :item="asset"
               :unused="!!usage && usage.id === asset.id && !usage.needsReview && !usage.locations.length"
-              @removed="changePage(items.length === 1 && page > 1 ? page - 1 : page)" />
+              @removed="changePage(items.length === 1 && page > 1 ? page - 1 : page)"
+            />
             <div v-if="usageError" role="alert">
               Användningen kunde inte kontrolleras. {{ usageError }}
               <button type="button" @click="select(selected)">Försök igen</button>

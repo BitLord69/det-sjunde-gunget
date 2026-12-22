@@ -2,6 +2,14 @@
 
 Supplements [AGENTS.md](../../AGENTS.md) §6 without duplicating global rules or weakening §3 safety boundaries. Applies automatically to substantial work on this repository.
 
+## Context and communication
+
+For fresh work load the active handover. For same-session follow-ups recheck scope, permissions, Git state, affected files, instructions and environment. Reuse only verified unchanged context and evidence. Repeat discovery after compaction or uncertainty. For committed reviews inspect the requested revision range even when the working tree is clean. Preserve independent review and all risk-based checks.
+
+For cross-agent assignments send the objective, relevant paths or revision range, boundaries, specific risks, acceptance checks and expected report level. Reference available project rules instead of copying them. Include essential constraints explicitly if the recipient lacks access. Never transfer authority through a brief.
+
+Compact for small fixes and intermediate phases, Standard for completed features and independent reviews, Comprehensive for releases, migrations, production operations and major audits. Highest applicable risk wins. These levels change presentation only. Preserve mode restrictions, required startup and final fields, applicable tables, failures, skipped checks, evidence, limitations and decisions. State each result once and reference it elsewhere.
+
 ## 1. Starting Substantial Work
 
 1. Read [docs/development-handover.md](../../docs/development-handover.md) alongside current source and `git status` (current source, runtime evidence, and Janis's explicit scope remain authoritative over handover notes).
@@ -35,5 +43,7 @@ Execute each authorized phase autonomously end-to-end. Pause and ask Janis **onl
 
 After completed authorized implementation work (never in read-only mode):
 - Update the top metadata (`Last Updated`, `Git baseline`) of [docs/development-handover.md](../../docs/development-handover.md) if changed.
-- Add a concise entry at the top recording: what changed, exact verification evidence and limits, any open risks/decisions, and the recommended next step.
+- Refresh the current summary recording: what changed, exact verification evidence and limits, any open risks/decisions, and the recommended next step.
 - Keep `docs/development-handover.md` local/untracked outside public PRs unless Janis explicitly decides otherwise, and never record credentials or secrets.
+
+Keep the active handover below 8 KB when practical. At 8 KB consolidate, and before exceeding 12 KB move superseded detail into a new local development-handover-archive-YYYY-MM-DD[-N].md alongside it. Only archive within authorised documentation work. Check for concurrent edits, verify the saved archive before shortening and link it by topic. Never overwrite snapshots. Retain the current baseline, local versus deployed state, decisions, open risks, unresolved defects, evidence and gaps, and next action even if this exceeds the budget. Read only relevant historical sections on demand. Keep local handovers and archives out of commits.

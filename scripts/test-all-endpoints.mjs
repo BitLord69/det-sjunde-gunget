@@ -54,6 +54,7 @@ if (!process.env.GUNGET_ENDPOINT_WORKER) {
 const root = mkdtempSync(join(process.env.GUNGET_ENDPOINT_WORKER, 'fixture-'))
 const url = pathToFileURL(join(root, 'test.db')).href
 const password = randomUUID()
+const cronSecret = randomUUID()
 const memberId = randomUUID()
 const port = 20000 + Math.floor(Math.random() * 20000)
 const BASE_URL = 'http://127.0.0.1:' + port
@@ -61,6 +62,7 @@ const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) =>
     /^(path|home|userprofile|appdata|localappdata|temp|tmp|systemroot|windir|comspec|pathext|ci)$/i.test(k))),
   TURSO_DATABASE_URL: url,
+  CRON_SECRET: cronSecret,
   DOTENV_CONFIG_PATH: join(root, 'empty.env'),
   E2E_MEDIA_ROOT: join(root, 'media'),
   E2E_SKIP_EMAIL: '1', E2E_SKIP_DISCORD: '1', E2E_SKIP_SOCIAL: '1',
@@ -763,16 +765,21 @@ async function run() {
       assert(false, 'Manuell YouTube-synk misslyckades', syncErr.message)
     }
 
-    // G. Gemensam daglig cron-endpoint (/api/cron/daily-sync)
+    // G. Oberoende cron-endpoint för YouTube-videoimport (/api/cron/sync-youtube-videos)
     try {
-      const cronHeaders = {}
-      const cronRes = await fetch(`${BASE_URL}/api/cron/daily-sync`, {
-        headers: cronHeaders,
+      const unauthCronRes = await fetch(`${BASE_URL}/api/cron/sync-youtube-videos`)
+      assert(unauthCronRes.status === 401, 'Oauktoriserad cron-förfrågan avvisades (401)')
+
+      const cronRes = await fetch(`${BASE_URL}/api/cron/sync-youtube-videos`, {
+        headers: { Authorization: `Bearer ${cronSecret}` },
       })
       const cronData = await cronRes.json()
-      assert(cronRes.status === 200 && cronData.job === 'daily-sync' && cronData.youtube !== undefined, 'Gemensam daglig cron (GET /api/cron/daily-sync) lyckades (200)')
+      assert(
+        cronRes.status === 200 && cronData.job === 'sync-youtube-videos' && Boolean(cronData.status),
+        'Oberoende cron (GET /api/cron/sync-youtube-videos) lyckades med Bearer CRON_SECRET (200)',
+      )
     } catch (cronErr) {
-      assert(false, 'Daglig cron-endpoint misslyckades', cronErr.message)
+      assert(false, 'Cron-endpoint sync-youtube-videos misslyckades', cronErr.message)
     }
 
     // H. Ta bort testvideon

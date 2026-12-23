@@ -2,6 +2,7 @@ import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
 import { generateAnalyticsDashboardPng } from './analyticsCardRenderer'
 import { getAnalyticsDashboardData, RANGE_LABELS } from './analyticsQuery'
+import { sanitizeJobErrorMessage } from './jobs/auth'
 
 export interface DiscordEmbedField {
   name: string
@@ -25,23 +26,42 @@ export interface DiscordNotificationOptions {
   }
 }
 
+export type DiscordWebhookDeliveryStatus = 'delivered' | 'failed' | 'ambiguous_delivery'
+
+export interface DiscordWebhookResult {
+  success: boolean
+  deliveryStatus: DiscordWebhookDeliveryStatus
+  error?: string
+}
+
 const DEFAULT_AVATAR = 'https://sjundegunget.se/favicon.ico'
 const EMBED_GOLD_COLOR = 0xe2bd72 // #e2bd72 brand gold
+const DISCORD_WEBHOOK_TIMEOUT_MS = 10_000
 
 /**
- * Sends a rich embed message to a Discord Webhook (with optional PNG image attachment)
+ * Sends a rich embed message to a Discord Webhook (with optional PNG image attachment).
+ * Enforces an explicit timeout and distinguishes definitive rejection (4xx) from
+ * uncertain/ambiguous delivery (5xx, timeout, network reset).
  */
 export async function sendDiscordWebhook(
   webhookUrl: string,
-  options: DiscordNotificationOptions,
-): Promise<{ success: boolean; error?: string }> {
+  options: DiscordNotificationOptions & { signal?: AbortSignal; timeoutMs?: number },
+): Promise<DiscordWebhookResult> {
   if ((process.env.E2E_SKIP_DISCORD === '1' || process.env.E2E_SKIP_EMAIL === '1') && process.env.NODE_ENV !== 'production') {
     console.log('[Discord] E2E skip active: skipping real Discord webhook dispatch.')
-    return { success: true }
+    return { success: true, deliveryStatus: 'delivered' }
   }
 
   if (!webhookUrl || !webhookUrl.startsWith('https://discord.com/api/webhooks/')) {
-    return { success: false, error: 'Ogiltig Discord Webhook URL' }
+    return { success: false, deliveryStatus: 'failed', error: 'Ogiltig Discord Webhook URL' }
+  }
+
+  if (options.signal?.aborted) {
+    return {
+      success: false,
+      deliveryStatus: 'failed',
+      error: 'Discord-utskicket avbröts före nätverksanrop.',
+    }
   }
 
   const embedObj: Record<string, unknown> = {
@@ -75,6 +95,12 @@ export async function sendDiscordWebhook(
     embeds: [embedObj],
   }
 
+  const controller = new AbortController()
+  const timeoutMs = options.timeoutMs ?? DISCORD_WEBHOOK_TIMEOUT_MS
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const onExternalAbort = () => controller.abort()
+  options.signal?.addEventListener('abort', onExternalAbort, { once: true })
+
   try {
     let res: Response
 
@@ -87,6 +113,7 @@ export async function sendDiscordWebhook(
       res = await fetch(webhookUrl, {
         method: 'POST',
         body: formData,
+        signal: controller.signal,
       })
     } else {
       res = await fetch(webhookUrl, {
@@ -95,19 +122,41 @@ export async function sendDiscordWebhook(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       })
     }
 
     if (!res.ok) {
-      const errorText = await res.text().catch(() => '')
-      console.error('[Discord Webhook] Failed to send message:', res.status, errorText)
-      return { success: false, error: `Discord svarade med HTTP ${res.status}: ${errorText}` }
+      console.error('[Discord Webhook] Failed to send message: HTTP', res.status)
+      if (res.status >= 500) {
+        return {
+          success: false,
+          deliveryStatus: 'ambiguous_delivery',
+          error: `Discord svarade med serverfel HTTP ${res.status} — leveransstatus osäker`,
+        }
+      }
+      return {
+        success: false,
+        deliveryStatus: 'failed',
+        error: `Discord avvisade anropet med HTTP ${res.status}`,
+      }
     }
 
-    return { success: true }
+    return { success: true, deliveryStatus: 'delivered' }
   } catch (err: unknown) {
-    console.error('[Discord Webhook] Network exception:', err)
-    return { success: false, error: err instanceof Error ? err.message : 'Nätverksfel vid anrop till Discord' }
+    const isAbort = err instanceof Error && err.name === 'AbortError'
+    const safeErr = sanitizeJobErrorMessage(err, [webhookUrl])
+    console.error('[Discord Webhook] Network exception:', safeErr)
+    return {
+      success: false,
+      deliveryStatus: 'ambiguous_delivery',
+      error: isAbort
+        ? 'Tidsgräns överskriden vid anrop till Discord — leveransstatus osäker'
+        : `Nätverksfel vid anrop till Discord (${safeErr}) — leveransstatus osäker`,
+    }
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onExternalAbort)
   }
 }
 
@@ -118,8 +167,20 @@ export async function sendDiscordAnalyticsReport(options?: {
   webhookUrl?: string
   range?: string
   forceSend?: boolean
-}): Promise<{ success: boolean; skipped?: boolean; reason?: string; range?: string; error?: string }> {
-  const rows = await db.select().from(siteSettings)
+  db?: typeof db
+  signal?: AbortSignal
+  sendWebhookImpl?: typeof sendDiscordWebhook
+}): Promise<{
+  success: boolean
+  deliveryStatus?: DiscordWebhookDeliveryStatus
+  skipped?: boolean
+  reason?: string
+  range?: string
+  error?: string
+}> {
+  const dbInstance = options?.db ?? db
+  const sendWebhook = options?.sendWebhookImpl ?? sendDiscordWebhook
+  const rows = await dbInstance.select().from(siteSettings)
   const settingsMap: Record<string, string> = {}
   for (const r of rows) {
     settingsMap[r.key] = r.value
@@ -135,13 +196,17 @@ export async function sendDiscordAnalyticsReport(options?: {
     if (!options?.forceSend) {
       return { success: true, skipped: true, reason: 'Ingen Discord Webhook URL konfigurerad' }
     }
-    return { success: false, error: 'Ingen Discord Webhook URL angiven. Fyll i fältet under Inställningar först.' }
+    return {
+      success: false,
+      deliveryStatus: 'failed',
+      error: 'Ingen Discord Webhook URL angiven. Fyll i fältet under Inställningar först.',
+    }
   }
 
   const targetRange = options?.range || settingsMap.discord_stats_range || '7d'
   const rangeLabel = RANGE_LABELS[targetRange] || 'Senaste 7 dagarna'
 
-  const data = await getAnalyticsDashboardData(targetRange)
+  const data = await getAnalyticsDashboardData(targetRange, dbInstance)
   const pngBuffer = await generateAnalyticsDashboardPng(data)
 
   const visGrowthStr =
@@ -198,7 +263,7 @@ export async function sendDiscordAnalyticsReport(options?: {
     },
   ]
 
-  const sendRes = await sendDiscordWebhook(webhookUrl, {
+  const sendRes = await sendWebhook(webhookUrl, {
     title: `📊 Statistikrapport — Det 7:e Gunget (${rangeLabel})`,
     description: `Här är en aktuell visuell sammanställning av besöksstatistiken och publikpulsen på **sjundegunget.se**.`,
     url: 'https://sjundegunget.se/admin/analytics',
@@ -209,6 +274,7 @@ export async function sendDiscordAnalyticsReport(options?: {
       buffer: pngBuffer,
       filename: 'statistikrapport.png',
     },
+    signal: options?.signal,
   })
 
   return {

@@ -71,6 +71,20 @@
       "when": 1797890100235,
       "tag": "0009_band_milestones",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797978362240,
+      "tag": "0010_scheduled_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797980249630,
+      "tag": "0011_scheduled_job_occurrences",
+      "breakpoints": true
     }
   ]
 }

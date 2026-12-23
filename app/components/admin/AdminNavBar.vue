@@ -23,9 +23,14 @@ const pendingNavItem = computed(() => {
   return navItems.value.find((i) => i.path === pendingTargetPath.value) || null
 })
 
-// Fetch fresh unread messages count for booking notifications badge
+// Fetch fresh unread messages, pending fan photos, and scheduled job attention counts for badges
 const { data: messagesData } = await useFetch<Array<{ status?: string | null }>>('/api/admin/messages', { default: () => [], lazy: true })
 const { data: fanCentralData } = await useFetch<{ counts?: { pending: number } }>('/api/admin/fan-central/submissions', { default: () => ({ counts: { pending: 0 } }), lazy: true })
+const { data: jobsSummaryData } = await useFetch<{ summary?: { attentionJobs: number } }>('/api/admin/jobs', {
+  key: 'admin-jobs-nav-summary',
+  default: () => ({ summary: { attentionJobs: 0 } }),
+  lazy: true,
+})
 
 const unreadMessagesCount = computed(() => {
   if (!messagesData.value || !Array.isArray(messagesData.value)) return 0
@@ -36,8 +41,12 @@ const pendingFanCount = computed(() => {
   return fanCentralData.value?.counts?.pending || 0
 })
 
+const attentionJobsCount = computed(() => {
+  return jobsSummaryData.value?.summary?.attentionJobs || 0
+})
+
 const totalBadgeCount = computed(() => {
-  return (unreadMessagesCount.value || 0) + (pendingFanCount.value || 0)
+  return (unreadMessagesCount.value || 0) + (pendingFanCount.value || 0) + (attentionJobsCount.value || 0)
 })
 
 const navItems = computed(() => [
@@ -67,6 +76,12 @@ const navItems = computed(() => [
   { path: '/admin/admins', label: 'Admins', icon: '👤' },
   { path: '/admin/subscribers', label: 'Nyhetsbrev', icon: '💌' },
   { path: '/admin/merch', label: 'Merch', icon: '👕' },
+  {
+    path: '/admin/jobs',
+    label: 'Schemalagda jobb',
+    icon: '⏱️',
+    badge: attentionJobsCount.value > 0 ? `${attentionJobsCount.value}` : null,
+  },
   { path: '/admin/settings', label: 'Inställningar', icon: '⚙️' },
   { path: '/admin/help', label: 'Hjälp', icon: '❓' },
 ])

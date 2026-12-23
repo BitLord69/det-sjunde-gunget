@@ -29,6 +29,7 @@ const tocItems: TocItem[] = [
   { id: 'sec-admin-media', label: 'Mediebibliotek', sub: true },
   { id: 'sec-admin-fancentral', label: 'Fan Central', sub: true },
   { id: 'sec-admin-analytics', label: 'Statistik & Radar', sub: true },
+  { id: 'sec-admin-jobs', label: 'Schemalagda jobb', sub: true },
   { id: 'sec-admin-settings', label: 'Inställningar & Notiser', sub: true },
   { id: 'sec-arbetsfloden', label: '5. Arbetsflöden (Scenarion)' },
   { id: 'sec-scenario-a', label: 'A. Boka nytt gig', sub: true },

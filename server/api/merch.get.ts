@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { merchProducts } from '../db/schema'
-import { syncMerchFromSpreadshop } from '../utils/merchSync'
+import { sanitizeJobErrorMessage } from '../utils/jobs/auth'
+import { runMerchSyncJob } from '../utils/jobs/adapters/merch'
 import { applyPublicCacheHeader } from '../utils/publicApi'
 
 interface MerchProduct {
@@ -81,9 +82,12 @@ export default defineEventHandler(async (event): Promise<MerchProduct[]> => {
       .from(merchProducts)
       .where(eq(merchProducts.isActive, true))
 
-    // If database is empty, perform initial sync automatically
+    // If database is empty, perform initial sync automatically under the shared job lease
     if (items.length === 0) {
-      await syncMerchFromSpreadshop()
+      await runMerchSyncJob({
+        trigger: 'public_fallback',
+        triggeredBy: 'public-merch',
+      })
       items = await db
         .select()
         .from(merchProducts)
@@ -124,7 +128,7 @@ export default defineEventHandler(async (event): Promise<MerchProduct[]> => {
       }))
     }
   } catch (err: unknown) {
-    console.error('[MerchAPI] Error querying merch_products table:', err)
+    console.error('[MerchAPI] Error querying merch_products table:', sanitizeJobErrorMessage(err))
   }
 
   // Graceful fallback if database query fails or returns empty — NEVER cache publicly!

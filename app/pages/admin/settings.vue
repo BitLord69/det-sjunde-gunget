@@ -147,9 +147,28 @@ const testDiscordWebhook = async () => {
 }
 
 const isSendingStatsReport = ref(false)
+const showDiscordConfirmModal = ref(false)
 const statsReportStatus = ref<{ success: boolean; message: string } | null>(null)
+const { data: navJobsSummary } = useNuxtData<{
+  jobs?: Array<{ key: string; latestRun?: { status?: string | null } | null }>
+}>('admin-jobs-nav-summary')
+
+const isDiscordDeliveryUncertain = computed(() => {
+  const discordJob = navJobsSummary.value?.jobs?.find((j) => j.key === 'dispatch-reports')
+  return discordJob?.latestRun?.status === 'uncertain'
+})
+
+const requestSendDiscordStatsReport = () => {
+  if (isSendingStatsReport.value) return
+  if (!settingsForm.discordWebhookUrl.trim()) {
+    showToast('⚠️ Ange en Discord Webhook URL först.')
+    return
+  }
+  showDiscordConfirmModal.value = true
+}
 
 const sendDiscordStatsReport = async () => {
+  showDiscordConfirmModal.value = false
   if (!settingsForm.discordWebhookUrl.trim()) {
     showToast('⚠️ Ange en Discord Webhook URL först.')
     return
@@ -172,6 +191,7 @@ const sendDiscordStatsReport = async () => {
     statsReportStatus.value = { success: false, message: `⚠️ ${msg}` }
     showToast(`⚠️ ${msg}`)
   } finally {
+    await refreshNuxtData('admin-jobs-nav-summary').catch(() => {})
     isSendingStatsReport.value = false
   }
 }
@@ -425,7 +445,7 @@ const resetSettings = () => {
                     type="button"
                     class="btn btn-primary btn-sm rounded-xl font-bold flex items-center justify-center gap-1.5 cursor-pointer w-full"
                     :disabled="isSendingStatsReport || !settingsForm.discordWebhookUrl.trim()"
-                    @click="sendDiscordStatsReport"
+                    @click="requestSendDiscordStatsReport"
                   >
                     <span v-if="isSendingStatsReport" class="loading loading-spinner loading-xs"/>
                     <span v-else>📊</span>
@@ -738,5 +758,14 @@ const resetSettings = () => {
       <!-- Automatic Band Milestones & Discord Notifications (Phase 6) -->
       <AdminMilestonesPanel />
     </div>
+
+    <AdminDiscordDispatchConfirmModal
+      :open="showDiscordConfirmModal"
+      :uncertain-delivery="isDiscordDeliveryUncertain"
+      :parameter-note="`Valt tidsintervall: ${settingsForm.discordStatsRange}`"
+      :busy="isSendingStatsReport"
+      @cancel="showDiscordConfirmModal = false"
+      @confirm="sendDiscordStatsReport"
+    />
   </div>
 </template>

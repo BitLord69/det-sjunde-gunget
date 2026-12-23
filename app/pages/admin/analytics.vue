@@ -160,7 +160,23 @@ const copyCampaignUrl = async () => {
 }
 
 const isSendingDiscordReport = ref(false)
+const showDiscordConfirmModal = ref(false)
+const { data: navJobsSummary } = useNuxtData<{
+  jobs?: Array<{ key: string; latestRun?: { status?: string | null } | null }>
+}>('admin-jobs-nav-summary')
+
+const isDiscordDeliveryUncertain = computed(() => {
+  const discordJob = navJobsSummary.value?.jobs?.find((j) => j.key === 'dispatch-reports')
+  return discordJob?.latestRun?.status === 'uncertain'
+})
+
+const requestPublishStatsToDiscord = () => {
+  if (isSendingDiscordReport.value) return
+  showDiscordConfirmModal.value = true
+}
+
 const publishStatsToDiscord = async () => {
+  showDiscordConfirmModal.value = false
   isSendingDiscordReport.value = true
   try {
     const res = await $fetch<{ success: boolean; message: string }>('/api/admin/discord-stats', {
@@ -175,6 +191,7 @@ const publishStatsToDiscord = async () => {
     const msg = error?.data?.statusMessage || error?.message || 'Kunde inte skicka statistikrapport till Discord'
     showCopyToast(`⚠️ ${msg}`)
   } finally {
+    await refreshNuxtData('admin-jobs-nav-summary').catch(() => {})
     isSendingDiscordReport.value = false
   }
 }
@@ -249,7 +266,7 @@ const publishStatsToDiscord = async () => {
             class="btn btn-primary btn-sm rounded-xl font-bold flex items-center gap-1.5 cursor-pointer"
             :disabled="isSendingDiscordReport || isLoading"
             title="Skicka aktuell statistikvy som rapport till Discord"
-            @click="publishStatsToDiscord"
+            @click="requestPublishStatsToDiscord"
           >
             <span v-if="isSendingDiscordReport" class="loading loading-spinner loading-xs" />
             <span v-else>📊</span>
@@ -833,5 +850,14 @@ const publishStatsToDiscord = async () => {
 
     <!-- Dedicated YouTube Statistics & Channel Overview Section -->
     <AdminYouTubeAnalyticsSection @notify="showCopyToast" />
+
+    <AdminDiscordDispatchConfirmModal
+      :open="showDiscordConfirmModal"
+      :uncertain-delivery="isDiscordDeliveryUncertain"
+      :parameter-note="`Valt tidsintervall: ${selectedRange}`"
+      :busy="isSendingDiscordReport"
+      @cancel="showDiscordConfirmModal = false"
+      @confirm="publishStatsToDiscord"
+    />
   </div>
 </template>

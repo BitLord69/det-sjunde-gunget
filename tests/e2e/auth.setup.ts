@@ -3,39 +3,52 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createClient } from '@libsql/client'
 import { test as setup, expect } from '@playwright/test'
-import 'dotenv/config'
-
-const AUTH_FILE = 'playwright/.auth/admin.json'
+import { verifyIsolatedFixtureBeforeMutation } from './lib/disposableFixtureGuard.mjs'
 
 setup('Skapa och spara autentiserad admin-session', async ({ page, context, baseURL }) => {
+  // 1. Fail-closed isolation verification BEFORE any DB connection, DELETE, or INSERT.
+  //    Uses strictly read-only GET /api/band (SELECT-only) to prove server-to-DB identity.
+  const verifiedFixture = await verifyIsolatedFixtureBeforeMutation({
+    baseURL,
+    fetchReadOnlyBand: async () => {
+      const res = await page.request.get('/api/band')
+      expect(res.status()).toBe(200)
+      return (await res.json()) as Array<{ id?: string }>
+    },
+  })
+
   const dbClient = createClient({
-    url: process.env.TURSO_DATABASE_URL || 'file:local.db',
-    ...(process.env.TURSO_AUTH_TOKEN ? { authToken: process.env.TURSO_AUTH_TOKEN } : {}),
+    url: verifiedFixture.dbUrl,
   })
-
-  // Städa gamla e2e-sessioner för att hålla databasen ren
-  await dbClient.execute({
-    sql: "DELETE FROM admin_sessions WHERE id LIKE 'sess-pw-%'",
-    args: [],
-  })
-
-  const adminsRes = await dbClient.execute({
-    sql: 'SELECT id FROM admins LIMIT 1',
-    args: [],
-  })
-  const adminId = String(adminsRes.rows[0]?.id || 'admin-janis')
 
   const token = crypto.randomBytes(32).toString('hex')
-  const sessionId = `sess-pw-${Date.now()}`
+  const sessionId = `sess-pw-${verifiedFixture.runId}`
   const now = Date.now()
   const expiresAt = now + 7 * 24 * 60 * 60 * 1000
 
-  await dbClient.execute({
-    sql: 'INSERT INTO admin_sessions (id, token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
-    args: [sessionId, token, adminId, expiresAt, now],
-  })
+  try {
+    const adminsRes = await dbClient.execute({
+      sql: 'SELECT id FROM admins LIMIT 1',
+      args: [],
+    })
+    const adminId = String(adminsRes.rows[0]?.id || '')
+    if (!adminId) {
+      throw new Error('[E2E Auth Setup] Disposable fixture database contains no admin account.')
+    }
 
-  const parsedBase = new URL(baseURL || 'http://127.0.0.1:3000')
+    await dbClient.execute({
+      sql: 'DELETE FROM admin_sessions WHERE id = ?',
+      args: [sessionId],
+    })
+    await dbClient.execute({
+      sql: 'INSERT INTO admin_sessions (id, token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+      args: [sessionId, token, adminId, expiresAt, now],
+    })
+  } finally {
+    dbClient.close()
+  }
+
+  const parsedBase = new URL(verifiedFixture.serverOrigin)
   await context.addCookies([
     {
       name: 'gunget_session',
@@ -52,6 +65,6 @@ setup('Skapa och spara autentiserad admin-session', async ({ page, context, base
   await expect(page).not.toHaveURL(/\/admin\/login/)
   await expect(page.locator('header')).toBeVisible()
 
-  fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true })
-  await context.storageState({ path: AUTH_FILE })
+  fs.mkdirSync(path.dirname(verifiedFixture.authStateFile), { recursive: true })
+  await context.storageState({ path: verifiedFixture.authStateFile })
 })

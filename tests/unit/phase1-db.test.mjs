@@ -18,7 +18,7 @@ import {
   GigConflictError,
 } from '../../server/utils/gigSetlist.ts'
 
-// Independent explicit list of all 35 authoritative application tables (through 0009_band_milestones)
+// Independent explicit list of all 39 authoritative application tables (through 0011_scheduled_job_occurrences)
 const EXACT_EXPECTED_TABLES = [
   'account',
   'admin_accounts',
@@ -44,6 +44,10 @@ const EXACT_EXPECTED_TABLES = [
   'messages',
   'news_posts',
   'rate_limit_entries',
+  'scheduled_job_locks',
+  'scheduled_job_occurrences',
+  'scheduled_job_runs',
+  'scheduled_report_deliveries',
   'session',
   'setlist_items',
   'site_settings',

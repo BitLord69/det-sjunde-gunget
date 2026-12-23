@@ -53,7 +53,7 @@ This guide explains how to configure the official **YouTube Data API v3** for De
 4. Click **Save**.
 5. Redeploy (or deploy the release) so the new environment variable takes effect.
 
-> **Fallback behaviour:** If `YOUTUBE_API_KEY` is omitted, the existing daily cron job (`/api/cron/daily-sync`) continues running Spreadshop merch sync, YouTube XML feed video discovery, and the Discord report normally, while skipping statistics retrieval gracefully and showing `API-nyckel saknas` in CMS Analytics.
+> **Fallback behaviour:** If `YOUTUBE_API_KEY` is omitted, the independent YouTube statistics cron job (`/api/cron/sync-youtube-stats`) skips statistics retrieval gracefully (while still purging expired 30-day cached stats) and records a `skipped` run (`API-nyckel saknas`), without affecting the other independent cron jobs.
 
 ---
 
@@ -84,7 +84,7 @@ Channel statistics, sync status, concurrency lock, and manual refresh cooldown a
 - [ ] Migration `0006_youtube_statistics` applied and verified on production Turso.
 - [ ] `YOUTUBE_API_KEY` configured in Vercel Production environment variables (restricted to YouTube Data API v3).
 - [ ] Existing `CRON_SECRET` verified in Vercel Production environment variables.
-- [ ] `vercel.json` retains the single existing daily cron job (`/api/cron/daily-sync` at `0 4 * * *` UTC).
+- [ ] `vercel.json` defines the five independent native Vercel Cron jobs (`/api/cron/sync-merch`, `/api/cron/sync-youtube-videos`, `/api/cron/sync-youtube-stats`, `/api/cron/dispatch-reports`, `/api/cron/evaluate-milestones`).
 
 ---
 
@@ -129,13 +129,13 @@ Manual refreshes in CMS Analytics are protected by a **60-second cooldown** and 
 
 - **Google Cloud Console:** Go to **APIs & Services → Enabled APIs & services → YouTube Data API v3 → Quotas & System Limits** to inspect real-time daily unit consumption and set optional budget/quota alerts.
 - **CMS Analytics (`/admin/analytics`):** Inspect the **YouTube-statistik & Kanalöversikt** status badge, last attempted/successful timestamps, and updated/unavailable/failed counts.
-- **Vercel Logs:** Check `/api/cron/daily-sync` execution logs around `04:00 UTC` daily. API keys and raw credential URLs are automatically redacted from logs and error messages.
+- **Vercel Logs:** Check `/api/cron/sync-youtube-stats` execution logs daily (proposed `06:00 UTC`, pending final cutover approval; during Stage 1 cutover, `/api/cron/daily-sync` delegates through the same shared runner). API keys and raw credential URLs are automatically redacted from logs and error messages.
 
 ---
 
 ## 11. Known Limitations & Policy Behaviour
 
-- **Refresh frequency:** Automatic updates run once daily at `04:00 UTC` via `/api/cron/daily-sync`. Displayed numbers may differ temporarily from real-time values on YouTube.
+- **Refresh frequency:** Automatic updates run once daily via `/api/cron/sync-youtube-stats` (proposed `06:00 UTC`, pending final cutover approval). Displayed numbers may differ temporarily from real-time values on YouTube.
 - **Hidden or unavailable statistics:** If likes are hidden, comments are disabled, or a video is private/deleted, those values are omitted (or shown as `–` in CMS) and never displayed as fake zeroes. Genuine `0` values are preserved.
 - **Subscriber rounding:** YouTube Data API v3 rounds public channel subscriber counts down to 3 significant figures (and omits them entirely if the channel hides its subscriber count).
 - **30-day data retention (YouTube API Services Developer Policies):** Cached video and channel statistics are automatically refreshed daily and expire after **30 calendar days** without a successful refresh. Expired statistics are cleared automatically and never served to public or admin views.

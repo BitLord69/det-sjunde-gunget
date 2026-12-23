@@ -600,7 +600,7 @@ test.describe('Media Management Phase 2 — Functional, Concurrency & Responsive
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         hasTouch: vp.hasTouch,
-        storageState: 'playwright/.auth/admin.json',
+        storageState: process.env.E2E_AUTH_STATE_FILE || 'playwright/.auth/admin.json',
       })
       const page = await context.newPage()
       const tracker = await attachMediaPhase2Guards(page)

@@ -64,7 +64,7 @@ export function getCountryPlainLabel(code?: string | null): string {
   return COUNTRY_NAMES_PLAIN[upper] || upper
 }
 
-export async function getAnalyticsDashboardData(rawRange: string = '7d') {
+export async function getAnalyticsDashboardData(rawRange: string = '7d', dbInstance: typeof db = db) {
   const validRanges = ['today', '7d', '30d', '90d', 'all']
   const rangeParam = validRanges.includes(rawRange) ? rawRange : '7d'
 
@@ -80,13 +80,13 @@ export async function getAnalyticsDashboardData(rawRange: string = '7d') {
   const startMs = rangeParam === 'all' ? 0 : now - periodDays * dayMs
   const prevStartMs = rangeParam === 'all' ? 0 : startMs - periodDays * dayMs
 
-  const allFetchedEvents = await db
+  const allFetchedEvents = await dbInstance
     .select()
     .from(analyticsEvents)
     .where(gte(analyticsEvents.createdAt, new Date(prevStartMs)))
     .orderBy(desc(analyticsEvents.createdAt))
 
-  const allGigs = await db.select().from(gigs)
+  const allGigs = await dbInstance.select().from(gigs)
   const gigsByDate = new Map<string, Array<{ venue: string; city: string }>>()
   for (const g of allGigs) {
     const dStr = new Date(g.date).toISOString().slice(0, 10)

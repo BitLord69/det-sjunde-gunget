@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm'
 import * as schema from '../../server/db/schema.ts'
 import { loadDrizzleJournal, splitDrizzleSqlStatements } from '../../scripts/migrate-database.mjs'
 import { saveVideoWithMedia } from '../../server/utils/media/contentTransactions.ts'
+import { validateVercelCronConfig } from '../../server/utils/jobs/vercelConfig.ts'
 import {
   SETTINGS_KEY_CHANNEL_STATS,
   SETTINGS_KEY_SYNC_LOCK,
@@ -618,7 +619,7 @@ test('concurrency lock, manual cooldown, stale-write protection, 30-day retentio
   }
 })
 
-test('frontend formatting, singular/plural labels, sorting, and single vercel.json cron', () => {
+test('frontend formatting, singular/plural labels, sorting, and five native vercel.json crons', () => {
   // Formatting
   const sv12487 = formatYouTubeCount(12487, 'sv')
   assert.ok(sv12487 && sv12487.replace(/\s/g, ' ') === '12 487')
@@ -650,10 +651,17 @@ test('frontend formatting, singular/plural labels, sorting, and single vercel.js
   assert.deepEqual(sortVideos(sample, 'newest').map((v) => v.id), ['v4', 'v2', 'v3', 'v1'])
   assert.deepEqual(sortVideos(sample, 'oldest').map((v) => v.id), ['v1', 'v3', 'v2', 'v4'])
 
-  // Single cron job preserved in vercel.json
+  // Strict vercel.json cutover stage validation (both Stage 1 & Stage 2 pass normal CI; mixed/invalid fail)
   const vercelCfg = JSON.parse(fs.readFileSync('vercel.json', 'utf8'))
-  assert.equal(vercelCfg.crons.length, 1)
-  assert.equal(vercelCfg.crons[0].path, '/api/cron/daily-sync')
+  const cronValidation = validateVercelCronConfig(vercelCfg)
+  assert.equal(cronValidation.valid, true, `Invalid vercel.json crons: ${cronValidation.errors.join('; ')}`)
+  if (process.env.CRON_CUTOVER_STAGE === 'stage1') {
+    assert.equal(cronValidation.stage, 'stage1_legacy')
+  } else if (process.env.CRON_CUTOVER_STAGE === 'stage2') {
+    assert.equal(cronValidation.stage, 'stage2_native_option_a')
+  } else {
+    assert.ok(cronValidation.stage === 'stage1_legacy' || cronValidation.stage === 'stage2_native_option_a')
+  }
 })
 
 test('Phase 5: public and CMS sorting comparators are reflexive, antisymmetric, deterministic on ties, and place nulls last', () => {

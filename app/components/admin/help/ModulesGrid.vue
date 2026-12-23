@@ -438,7 +438,7 @@
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
-                <span><strong>📊 Statistikrapport till Discord:</strong> Publicera en visuell dashboard-bild (PNG) med grafer, nyckeltal, topplåtar och trafik direkt till bandets Discord-kanal via knappen <em>Skicka statistikrapport</em> eller automatiskt varje dygn kl. 04:00.</span>
+                <span><strong>📊 Statistikrapport till Discord:</strong> Publicera en visuell dashboard-bild (PNG) med grafer, nyckeltal, topplåtar och trafik direkt till bandets Discord-kanal via knappen <em>Skicka statistikrapport</em> eller automatiskt varje dygn via <strong>Schemalagda jobb</strong>.</span>
               </li>
               <li class="flex items-start gap-1.5">
                 <span class="text-primary font-bold">•</span>
@@ -607,6 +607,37 @@
           </div>
           <NuxtLink to="/admin/admins" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
             Gå till Admins →
+          </NuxtLink>
+        </div>
+
+        <!-- Schemalagda jobb -->
+        <div id="sec-admin-jobs" class="bg-base-200/70 p-5 rounded-2xl border border-primary/30 flex flex-col justify-between space-y-3 hover:border-primary transition-all">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="badge badge-primary font-mono font-bold text-xs">/admin/jobs</span>
+              <span class="text-xl">⏱️</span>
+            </div>
+            <h3 class="font-heading text-lg font-bold text-primary">Schemalagda jobb</h3>
+            <p class="text-xs text-base-content/90 font-medium">
+              Översikt över webbplatsens fem oberoende automatiska jobb (Vercel Cron), körhistorik och manuell körning.
+            </p>
+            <ul class="space-y-1.5 text-xs text-base-content/80">
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🕒 Fasta scheman (skrivskyddade):</strong> Merch (04:00 UTC), YouTube-videor (05:00 UTC), YouTube-statistik (06:00 UTC), Automatiska milstolpar (07:00 UTC) och Discord-statistikrapport (08:00 UTC). Svensk lokal tid visas automatiskt för både vintertid (CET) och sommartid (CEST). Tidsändring kräver ny driftsättning.</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>🎚️ Automatik &amp; Kör nu:</strong> Alla bandadministratörer kan slå på/av automatisk körning per jobb samt köra ett jobb manuellt direkt. (Om YouTube-statistik pausas fortsätter ändå 30-dagarsrensningen av utgången cache utan API-anrop.)</span>
+              </li>
+              <li class="flex items-start gap-1.5">
+                <span class="text-primary font-bold">•</span>
+                <span><strong>📜 Körhistorik &amp; Felsynlighet:</strong> Sparar körhistorik i 90 dagar. Om ett Discord-utskick får statusen <em>Osäker leverans</em> skickas det inte om automatiskt. Manuell körning av Discord-rapporten kräver alltid bekräftelse och kringgår dubblettskyddet — kontrollera därför Discord-kanalen först.</span>
+              </li>
+            </ul>
+          </div>
+          <NuxtLink to="/admin/jobs" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold w-full">
+            Gå till Schemalagda jobb →
           </NuxtLink>
         </div>
 

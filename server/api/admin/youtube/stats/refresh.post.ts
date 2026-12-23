@@ -1,40 +1,47 @@
 import { requireAdminAuth } from '../../../../utils/auth'
-import { sanitizeYouTubeError, syncYouTubeStatistics } from '../../../../utils/youtubeStatsSync'
+import { runYouTubeStatsJob } from '../../../../utils/jobs/adapters/youtubeStats'
+import { sanitizeYouTubeError, type YouTubeStatsSyncSummary } from '../../../../utils/youtubeStatsSync'
 
 export default defineEventHandler(async (event) => {
-  await requireAdminAuth(event)
+  const admin = await requireAdminAuth(event)
   setHeader(event, 'Cache-Control', 'no-store, no-cache, must-revalidate')
 
   try {
-    const result = await syncYouTubeStatistics({ trigger: 'manual' })
+    const run = await runYouTubeStatsJob({
+      trigger: 'manual',
+      triggeredBy: admin.username || admin.name || admin.id,
+    })
 
-    if (result.status === 'cooldown') {
-      const retryAfterSeconds = Math.max(1, Math.ceil((result.retryAfterMs ?? 1000) / 1000))
+    if (run.errorCode === 'COOLDOWN_ACTIVE') {
+      const retryAfterSeconds = Math.max(1, Math.ceil((run.retryAfterMs ?? 1000) / 1000))
       setResponseHeader(event, 'Retry-After', retryAfterSeconds)
       throw createError({
         statusCode: 429,
         statusMessage: 'Too Many Requests',
-        message: result.messageSv,
+        message: run.summarySv,
         data: {
           code: 'COOLDOWN_ACTIVE',
-          retryAfterMs: result.retryAfterMs,
+          retryAfterMs: run.retryAfterMs,
         },
       })
     }
 
-    if (result.status === 'in_progress') {
+    if (run.status === 'busy') {
       throw createError({
         statusCode: 409,
         statusMessage: 'Conflict',
-        message: result.messageSv,
+        message: run.summarySv,
         data: {
           code: 'SYNC_IN_PROGRESS',
         },
       })
     }
 
+    const result = run.data as YouTubeStatsSyncSummary | undefined
+
     return {
-      success: result.status === 'updated' || result.status === 'partial',
+      success: run.status === 'success' || run.status === 'partial',
+      runId: run.runId,
       result,
     }
   } catch (err: unknown) {

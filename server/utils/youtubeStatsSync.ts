@@ -30,6 +30,7 @@ export type YouTubeStatsSyncStatusCode =
   | 'updated'
   | 'partial'
   | 'missing_api_key'
+  | 'disabled_cleanup'
   | 'quota_exceeded'
   | 'invalid_api_key'
   | 'failed'
@@ -59,6 +60,8 @@ export interface YouTubeStatsSyncSummary {
   messageSv: string
   errorCode: string | null
   retryAfterMs?: number
+  clearedVideoCount?: number
+  clearedChannelStats?: boolean
 }
 
 export interface ParsedVideoStatistics {
@@ -88,6 +91,7 @@ export interface SyncYouTubeStatisticsOptions {
   db?: typeof defaultDb
   env?: NodeJS.ProcessEnv
   clock?: () => number
+  signal?: AbortSignal
   fetchImpl?: YouTubeFetchLike
   resolveChannelIdImpl?: (input: string) => Promise<string>
   onBeforePersist?: (stage: 'missing_api_key' | 'videos' | 'channel_resolve' | 'channel' | 'status') => Promise<void> | void
@@ -96,6 +100,8 @@ export interface SyncYouTubeStatisticsOptions {
   cooldownMs?: number
   lockTtlMs?: number
   bypassCooldown?: boolean
+  /** When true, runs ownership-protected 30-day retention cleanup ONLY without making any YouTube API calls. */
+  retentionCleanupOnly?: boolean
 }
 
 export interface DetailedVideosStatisticsParseResult {
@@ -490,7 +496,7 @@ async function fetchYouTubeJsonWithRetries(
   url: string,
   apiKey: string,
   fetchImpl: YouTubeFetchLike,
-  options: { timeoutMs?: number; maxRetries?: number; retryDelayMs?: number } = {},
+  options: { timeoutMs?: number; maxRetries?: number; retryDelayMs?: number; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   const timeoutMs = options.timeoutMs ?? YOUTUBE_API_TIMEOUT_MS
   const maxRetries = options.maxRetries ?? YOUTUBE_API_MAX_RETRIES
@@ -499,8 +505,13 @@ async function fetchYouTubeJsonWithRetries(
   let lastError: YouTubeApiRequestError | null = null
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (options.signal?.aborted) {
+      throw Object.assign(new Error('YouTube API-anropet avbröts efter tidsgränsen.'), { name: 'AbortError' })
+    }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const onExternalAbort = () => controller.abort()
+    options.signal?.addEventListener('abort', onExternalAbort, { once: true })
     try {
       const response = await fetchImpl(url, {
         signal: controller.signal,
@@ -545,6 +556,9 @@ async function fetchYouTubeJsonWithRetries(
         throw err
       }
 
+      if (options.signal?.aborted) {
+        throw Object.assign(new Error('YouTube API-anropet avbröts efter tidsgränsen.'), { name: 'AbortError' })
+      }
       const isAbort = err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'))
       lastError = new YouTubeApiRequestError(
         'transient',
@@ -560,6 +574,7 @@ async function fetchYouTubeJsonWithRetries(
       throw lastError
     } finally {
       clearTimeout(timer)
+      options.signal?.removeEventListener('abort', onExternalAbort)
     }
   }
 
@@ -751,9 +766,12 @@ export async function getYouTubeStatsSyncStatus(
   }
 }
 
-async function clearExpiredCachedStats(executor: DrizzleExecutor, nowMs: number): Promise<void> {
+async function clearExpiredCachedStats(
+  executor: DrizzleExecutor,
+  nowMs: number,
+): Promise<{ clearedVideoCount: number; clearedChannelStats: boolean }> {
   const cutoffDate = new Date(nowMs - YOUTUBE_STATS_RETENTION_MS)
-  await executor
+  const clearedVideos = await executor
     .update(videos)
     .set({
       youtubeViewCount: null,
@@ -762,11 +780,19 @@ async function clearExpiredCachedStats(executor: DrizzleExecutor, nowMs: number)
       youtubeStatsSyncedAt: null,
     })
     .where(lte(videos.youtubeStatsSyncedAt, cutoffDate))
+    .returning({ id: videos.id })
 
   const map = await readSettingsMap(executor)
   const cachedChannel = parseJsonSafe<YouTubeChannelStatistics>(map[SETTINGS_KEY_CHANNEL_STATS])
+  let clearedChannelStats = false
   if (cachedChannel && !isYouTubeStatsFresh(cachedChannel.syncedAt, nowMs)) {
     await executor.delete(siteSettings).where(eq(siteSettings.key, SETTINGS_KEY_CHANNEL_STATS))
+    clearedChannelStats = true
+  }
+
+  return {
+    clearedVideoCount: clearedVideos.length,
+    clearedChannelStats,
   }
 }
 
@@ -982,6 +1008,57 @@ export async function syncYouTubeStatistics(
       })
     }
 
+    // 3a. Retention-only cleanup when automatic collection is disabled (H5):
+    // Enforces 30-day YouTube API terms retention under full distributed-lock ownership
+    // fencing without making any upstream YouTube API requests or touching cooldown.
+    if (options.retentionCleanupOnly) {
+      if (options.onBeforePersist) {
+        await options.onBeforePersist('missing_api_key')
+      }
+      const cleanupRes = await runOwnedTransaction(async (tx, txNowMs) => {
+        const purged = await clearExpiredCachedStats(tx, txNowMs)
+        const latestBeforeStatus = await readSettingsMap(tx)
+        const latestSummary = parseJsonSafe<YouTubeStatsSyncSummary>(latestBeforeStatus[SETTINGS_KEY_SYNC_STATUS])
+        const summary: YouTubeStatsSyncSummary = {
+          status: 'disabled_cleanup',
+          trigger,
+          lastAttemptedAt: txNowMs,
+          lastSucceededAt: latestSummary?.lastSucceededAt ?? effectivePreviousSucceededAt,
+          updatedCount: 0,
+          unavailableCount: 0,
+          failedCount: 0,
+          totalEligible: 0,
+          batchCount: 0,
+          channelUpdated: false,
+          clearedVideoCount: purged.clearedVideoCount,
+          clearedChannelStats: purged.clearedChannelStats,
+          messageSv:
+            purged.clearedVideoCount > 0 || purged.clearedChannelStats
+              ? `Automatisk YouTube-statistik är avstängd — 30-dagarsrensning tog bort utgången cache (${purged.clearedVideoCount} videor${purged.clearedChannelStats ? ' samt kanalstatistik' : ''}) utan API-anrop.`
+              : 'Automatisk YouTube-statistik är avstängd — 30-dagarsrensning kontrollerad utan API-anrop (ingen utgången data).',
+          errorCode: 'AUTO_DISABLED_RETENTION_CLEANED',
+        }
+        return summary
+      })
+      if (!cleanupRes.ok) {
+        return {
+          status: 'failed',
+          trigger,
+          lastAttemptedAt: clock(),
+          lastSucceededAt: effectivePreviousSucceededAt,
+          updatedCount: 0,
+          unavailableCount: 0,
+          failedCount: 0,
+          totalEligible: 0,
+          batchCount: 0,
+          channelUpdated: false,
+          messageSv: '30-dagarsrensningen avbröts eftersom låset övertogs av en nyare körning.',
+          errorCode: 'LOCK_LOST',
+        }
+      }
+      return cleanupRes.value
+    }
+
     // 3b. Missing API key: perform retention cleanup and status persistence atomically under lock ownership
     if (!rawApiKey) {
       if (options.onBeforePersist) {
@@ -1119,6 +1196,7 @@ export async function syncYouTubeStatistics(
         const url = buildVideosStatisticsUrl(batch, rawApiKey)
         const payload = await fetchYouTubeJsonWithRetries(url, rawApiKey, effectiveFetch, {
           retryDelayMs: options.retryDelayMs,
+          signal: options.signal,
         })
         const expectedBatchIds = new Set(batch)
         const detailed = parseVideosStatisticsResponseDetailed(payload, expectedBatchIds)
@@ -1280,6 +1358,7 @@ export async function syncYouTubeStatistics(
           const channelUrl = buildChannelStatisticsUrl(channelId, rawApiKey)
           const channelPayload = await fetchYouTubeJsonWithRetries(channelUrl, rawApiKey, effectiveFetch, {
             retryDelayMs: options.retryDelayMs,
+            signal: options.signal,
           })
           const parsedChannel = parseChannelStatisticsResponse(channelPayload, channelId)
           if (parsedChannel) {

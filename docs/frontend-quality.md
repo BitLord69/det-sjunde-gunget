@@ -8,7 +8,7 @@ Denna guide dokumenterar hur kvalitet, responsivitet, tillgänglighet och visuel
 - När Playwright hanterar servern kontrollerar konfigurationen att databasadressen börjar med `file:`. Ange alltid en verifierad engångsdatabas explicit. Utan inställning används fortfarande `file:local.db`. Playwright startar som standard en egen server. Utanför CI kan en separat verifierad testserver återanvändas med `PLAYWRIGHT_REUSE_SERVER=1`. Med `TEST_BASE_URL` eller `--live` hoppas både serverstarten och den lokala databaskontrollen över, även för en lokal adress.
 - Verifiera att externa anrop är isolerade innan testet startar. Vid en ren läsgranskning får du bara granska befintliga testresultat och kod. Testkörningar kan skriva lokala filer.
 - Formulärinlämningar i publika E2E-tester mockas med `page.route('**/api/contact', ...)` så inga riktiga meddelanden eller databasposter skapas.
-- Autentiserade CMS-tester (`pnpm test:ui:admin`) skapar temporära sessioner i den lokala databasen (`playwright/.auth/admin.json`, gitignorerad) och kör mot engångsdatabas vid full isolering.
+- Autentiserade CMS-tester (`pnpm test:ui:admin`) körs via `scripts/run-isolated-admin-e2e.mjs` mot en färsk engångsdatabas, egen `E2E_MEDIA_ROOT`, isolerade externa flaggor och en körningsspecifik autentiseringsfil (`admin-auth.json`) inuti en tillfällig arbetskatalog (rör aldrig `local.db` eller delad `playwright/.auth/admin.json`). Kör hela adminsviten med `pnpm test:ui:admin` eller en riktad specifikation med t.ex. `pnpm test:ui:admin tests/e2e/admin/scheduled-jobs.spec.ts`.
 - Kör aldrig tunga sviter, formulärtester eller belastningstester mot `https://www.sjundegunget.se/`. Endast strikt läsbara (read-only) verifieringar är tillåtna mot produktion.
 
 ## 2. Obligatorisk Viewport-matris
@@ -34,7 +34,7 @@ Responsiva hjälpfunktioner i `tests/e2e/helpers/layout-assertions.ts` verifiera
 | `pnpm test:a11y` | Bokningsformulär (`BOOK-02`), bokningssnabbknappsfokus (`NEW-03`), nyhetskarusell (`A11Y-01`), musiklänkar (`MUSIC-01`) + `@axe-core/playwright` |
 | `pnpm test:journeys` | Besökarresor (förstagångsbesökare, musikfan med deterministiska lokala MP3-fixturer, eventarrangör) + komplett deterministisk jukebox-ljudregression på desktop, mobil & surfplatta |
 | `pnpm test:media:external` | Separat godkänd extern läskontroll (kan skapa lokala testfiler) mot konfigurerade ljud-URL:er i `/api/songs` (hålls separat så externa lagringsfel aldrig döljs av deterministiska tester) |
-| `pnpm test:ui:admin` | Autentiserad CMS-verifiering (alla 18 adminsidor, CRUD, persistens efter omladdning, Fan Central, Idébank, Meddelanden, uppladdningsvalidering, utloggning & responsivitet 320–1366 px) |
+| `pnpm test:ui:admin` | Isolerad autentiserad CMS-verifiering via `scripts/run-isolated-admin-e2e.mjs` (full adminsvit som standard, eller riktad spec via `pnpm test:ui:admin <spec>`; egen engångsdatabas, mediekatalog och per-körning auth-fil) |
 | `pnpm test:visual` | Visuell skärmdumpsregression (3 nyckelkomponenter) mot godkända PNG-baslinjer (körs ej i CI; kräver manuellt granskade & godkända baslinjer) |
 | `pnpm test:frontend` | Kör `responsive`, `a11y` och `journeys` samlat på Chromium (snabbmatris om ej `FULL_VIEWPORT_MATRIX=1`) |
 | `pnpm test:release` | Kör `test:unit` + `typecheck` + `public` + `responsive` + `a11y` + `journeys` (aktiverar ej automatiskt `FULL_VIEWPORT_MATRIX=1`, `lint`, `build`, `visual` eller `admin`) |

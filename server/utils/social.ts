@@ -3,6 +3,7 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { siteSettings } from '../db/schema'
+import { sanitizeJobErrorMessage } from './jobs/auth'
 import { resolveSafePublicImage } from './url-validation'
 
 function toInstagramJpegUrl(rawUrl: string): string {
@@ -36,6 +37,108 @@ export interface SocialPostParams {
   notes?: string
   hashtags?: string[]
   isStory?: boolean
+}
+
+export interface PublishSocialOptions {
+  signal?: AbortSignal
+  timeoutMs?: number
+  fetchImpl?: typeof fetch
+  env?: NodeJS.ProcessEnv
+  skipEnvFile?: boolean
+  db?: typeof db
+}
+
+const SOCIAL_FETCH_TIMEOUT_MS = 10_000
+
+function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal, message: string): Promise<T> {
+  // Always absorb late rejections if signal aborts before `promise` settles
+  promise.catch(() => {})
+  if (signal.aborted) {
+    return Promise.reject(Object.assign(new Error(message), { name: 'AbortError' }))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(Object.assign(new Error(message), { name: 'AbortError' }))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      },
+    )
+  })
+}
+
+async function boundedSocialRequest<T>(
+  url: string,
+  init: RequestInit | undefined,
+  options: { signal?: AbortSignal; timeoutMs?: number; fetchImpl?: typeof fetch } | undefined,
+  consume: (res: Response, signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (options?.signal?.aborted) {
+    throw Object.assign(new Error('Social publicering avbröts före nätverksanrop.'), { name: 'AbortError' })
+  }
+
+  const fetchImpl = options?.fetchImpl ?? fetch
+  const timeoutMs = options?.timeoutMs ?? SOCIAL_FETCH_TIMEOUT_MS
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const onExternalAbort = () => controller.abort()
+  options?.signal?.addEventListener('abort', onExternalAbort, { once: true })
+
+  try {
+    const res = await raceWithSignal(
+      fetchImpl(url, {
+        ...init,
+        signal: controller.signal,
+      }),
+      controller.signal,
+      'Social publicering avbröts eller överskred tidsgränsen.',
+    )
+    return await raceWithSignal(
+      consume(res, controller.signal),
+      controller.signal,
+      'Läsing av svar vid social publicering avbröts eller överskred tidsgränsen.',
+    )
+  } finally {
+    clearTimeout(timer)
+    options?.signal?.removeEventListener('abort', onExternalAbort)
+  }
+}
+
+async function boundedSocialJsonFetch(
+  url: string,
+  init: RequestInit | undefined,
+  options?: { signal?: AbortSignal; timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  return boundedSocialRequest(url, init, options, async (res) => {
+    const data = (await res.json()) as Record<string, unknown>
+    return { ok: res.ok, status: res.status, data }
+  })
+}
+
+async function boundedSocialFetch(
+  url: string,
+  init: RequestInit | undefined,
+  options?: { signal?: AbortSignal; timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<{ ok: boolean; status: number }> {
+  return boundedSocialRequest(url, init, options, async (res) => {
+    if (typeof res.text === 'function') {
+      await res.text().catch(() => {})
+    }
+    return { ok: res.ok, status: res.status }
+  })
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw Object.assign(new Error('Social publicering avbröts efter tidsgränsen.'), { name: 'AbortError' })
+  }
 }
 
 export interface SocialPostResult {
@@ -193,7 +296,20 @@ export function formatSocialPost(params: SocialPostParams): { facebookText: stri
   }
 }
 
-export async function publishToSocialMedia(params: SocialPostParams): Promise<SocialPostResult> {
+export async function publishToSocialMedia(
+  params: SocialPostParams,
+  options?: PublishSocialOptions,
+): Promise<SocialPostResult> {
+  const env = options?.env ?? process.env
+  const dbInstance = options?.db ?? db
+  const fetchOpts = {
+    signal: options?.signal,
+    timeoutMs: options?.timeoutMs,
+    fetchImpl: options?.fetchImpl,
+  }
+
+  throwIfAborted(options?.signal)
+
   const { facebookText, instagramText } = formatSocialPost(params)
   const result: SocialPostResult = {
     success: true,
@@ -202,12 +318,12 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
   }
 
   let isMockMode =
-    process.env.SOCIAL_MOCK_MODE === 'true' ||
-    process.env.SOCIAL_DRY_RUN === 'true' ||
-    (process.env.E2E_SKIP_SOCIAL === '1' && process.env.NODE_ENV !== 'production')
-  if (!(process.env.E2E_SKIP_SOCIAL === '1' && process.env.NODE_ENV !== 'production')) {
+    env.SOCIAL_MOCK_MODE === 'true' ||
+    env.SOCIAL_DRY_RUN === 'true' ||
+    (env.E2E_SKIP_SOCIAL === '1' && env.NODE_ENV !== 'production')
+  if (!(env.E2E_SKIP_SOCIAL === '1' && env.NODE_ENV !== 'production')) {
     try {
-      const settingRow = await db
+      const settingRow = await dbInstance
         .select()
         .from(siteSettings)
         .where(eq(siteSettings.key, 'social_mock_mode'))
@@ -245,47 +361,54 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
   }
 
   // Read fresh tokens (dynamically check .env on disk to avoid stale Node process.env cache)
-  let fbToken = process.env.FB_PAGE_ACCESS_TOKEN || ''
-  let fbPageId = process.env.FB_PAGE_ID || ''
-  let igUserId = process.env.INSTAGRAM_ACCOUNT_ID || ''
-  const webhookUrl = process.env.SOCIAL_WEBHOOK_URL || ''
+  let fbToken = env.FB_PAGE_ACCESS_TOKEN || ''
+  let fbPageId = env.FB_PAGE_ID || ''
+  let igUserId = env.INSTAGRAM_ACCOUNT_ID || ''
+  const webhookUrl = env.SOCIAL_WEBHOOK_URL || ''
 
-  try {
-    const envPath = path.resolve(process.cwd(), '.env')
-    if (fs.existsSync(envPath)) {
-      const envContent = fs.readFileSync(envPath, 'utf-8')
-      const tokenMatch = envContent.match(/FB_PAGE_ACCESS_TOKEN=(.*)/)
-      if (tokenMatch && tokenMatch[1]) {
-        fbToken = tokenMatch[1].trim().replace(/^["']|["']$/g, '')
+  if (!options?.skipEnvFile) {
+    try {
+      const envPath = path.resolve(process.cwd(), '.env')
+      if (fs.existsSync(envPath)) {
+        const envContent = fs.readFileSync(envPath, 'utf-8')
+        const tokenMatch = envContent.match(/FB_PAGE_ACCESS_TOKEN=(.*)/)
+        if (tokenMatch && tokenMatch[1]) {
+          fbToken = tokenMatch[1].trim().replace(/^["']|["']$/g, '')
+        }
+        const pageIdMatch = envContent.match(/FB_PAGE_ID=(.*)/)
+        if (pageIdMatch && pageIdMatch[1]) {
+          fbPageId = pageIdMatch[1].trim().replace(/^["']|["']$/g, '')
+        }
+        const igMatch = envContent.match(/INSTAGRAM_ACCOUNT_ID=(.*)/)
+        if (igMatch && igMatch[1]) {
+          igUserId = igMatch[1].trim().replace(/^["']|["']$/g, '')
+        }
       }
-      const pageIdMatch = envContent.match(/FB_PAGE_ID=(.*)/)
-      if (pageIdMatch && pageIdMatch[1]) {
-        fbPageId = pageIdMatch[1].trim().replace(/^["']|["']$/g, '')
-      }
-      const igMatch = envContent.match(/INSTAGRAM_ACCOUNT_ID=(.*)/)
-      if (igMatch && igMatch[1]) {
-        igUserId = igMatch[1].trim().replace(/^["']|["']$/g, '')
-      }
+    } catch (err: unknown) {
+      console.warn('[Social] Could not read fresh .env from disk:', sanitizeJobErrorMessage(err, [fbToken, webhookUrl]))
     }
-  } catch (err: unknown) {
-    console.warn('[Social] Could not read fresh .env from disk:', err instanceof Error ? err.message : String(err))
   }
 
   // Om Instagram Account ID inte finns i env, försök hämta det automatiskt från Facebook Page
   if (fbToken && fbPageId && !igUserId) {
+    throwIfAborted(options?.signal)
     try {
-      const igLookupRes = await fetch(
+      const igLookup = await boundedSocialJsonFetch(
         `https://graph.facebook.com/v20.0/${fbPageId}?fields=instagram_business_account&access_token=${fbToken}`,
+        undefined,
+        fetchOpts,
       )
-      if (igLookupRes.ok) {
-        const lookupData = await igLookupRes.json()
-        if (lookupData.instagram_business_account?.id) {
-          igUserId = lookupData.instagram_business_account.id
-          console.log('[Social] ✓ Automagiskt detekterade Instagram Business Account ID:', igUserId)
-        }
+      const igBiz = igLookup.data.instagram_business_account as { id?: string } | undefined
+      if (igLookup.ok && igBiz?.id) {
+        igUserId = igBiz.id
+        console.log('[Social] ✓ Automagiskt detekterade Instagram Business Account ID:', igUserId)
       }
     } catch (lookupErr: unknown) {
-      console.warn('[Social] Kunde inte slå upp instagram_business_account automatiskt:', lookupErr)
+      if (options?.signal?.aborted) throw lookupErr
+      console.warn(
+        '[Social] Kunde inte slå upp instagram_business_account automatiskt:',
+        sanitizeJobErrorMessage(lookupErr, [fbToken, webhookUrl]),
+      )
     }
   }
 
@@ -309,6 +432,7 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
 
     // 1. Facebook Page Story
     if (fbToken && fbPageId) {
+      throwIfAborted(options?.signal)
       hasExternalDispatch = true
       try {
         let photoId: string | null = null
@@ -327,11 +451,12 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           formData.append('published', 'false')
           formData.append('access_token', fbToken)
 
-          const photoRes = await fetch(`https://graph.facebook.com/v20.0/${fbPageId}/photos`, {
-            method: 'POST',
-            body: formData,
-          })
-          const photoData = await photoRes.json()
+          const photoRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${fbPageId}/photos`,
+            { method: 'POST', body: formData },
+            fetchOpts,
+          )
+          const photoData = photoRes.data as { id?: string; error?: { message?: string } }
           if (photoRes.ok && photoData.id) {
             photoId = photoData.id
           } else {
@@ -344,11 +469,12 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           formData.append('published', 'false')
           formData.append('access_token', fbToken)
 
-          const photoRes = await fetch(`https://graph.facebook.com/v20.0/${fbPageId}/photos`, {
-            method: 'POST',
-            body: formData,
-          })
-          const photoData = await photoRes.json()
+          const photoRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${fbPageId}/photos`,
+            { method: 'POST', body: formData },
+            fetchOpts,
+          )
+          const photoData = photoRes.data as { id?: string; error?: { message?: string } }
           if (photoRes.ok && photoData.id) {
             photoId = photoData.id
           } else {
@@ -358,11 +484,13 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
 
         // När vi har photoId, skapa en Page Story
         if (photoId) {
-          const storyRes = await fetch(
+          throwIfAborted(options?.signal)
+          const storyRes = await boundedSocialJsonFetch(
             `https://graph.facebook.com/v20.0/${fbPageId}/photo_stories?photo_id=${photoId}&access_token=${fbToken}`,
             { method: 'POST' },
+            fetchOpts,
           )
-          const storyData = await storyRes.json()
+          const storyData = storyRes.data as { success?: boolean; id?: string; post_id?: string; error?: { message?: string } }
           if (storyRes.ok && (storyData.success || storyData.id || storyData.post_id)) {
             const storyId = storyData.post_id || storyData.id || photoId
             result.facebook = { success: true, id: storyId }
@@ -372,35 +500,46 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           }
         }
       } catch (e: unknown) {
-        result.facebook = { success: false, error: e instanceof Error ? e.message : String(e) }
+        if (options?.signal?.aborted) throw e
+        result.facebook = { success: false, error: sanitizeJobErrorMessage(e, [fbToken, webhookUrl]) }
       }
     }
 
     // 2. Instagram Story
     if (fbToken && igUserId) {
+      throwIfAborted(options?.signal)
       hasExternalDispatch = true
       try {
-        const containerRes = await fetch(`https://graph.facebook.com/v20.0/${igUserId}/media`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            image_url: toInstagramJpegUrl(params.imageUrl),
-            media_type: 'STORIES',
-            access_token: fbToken,
-          }),
-        })
-
-        const containerData = await containerRes.json()
-        if (containerRes.ok && containerData.id) {
-          const publishRes = await fetch(`https://graph.facebook.com/v20.0/${igUserId}/media_publish`, {
+        const containerRes = await boundedSocialJsonFetch(
+          `https://graph.facebook.com/v20.0/${igUserId}/media`,
+          {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              creation_id: containerData.id,
+              image_url: toInstagramJpegUrl(params.imageUrl),
+              media_type: 'STORIES',
               access_token: fbToken,
             }),
-          })
-          const publishData = await publishRes.json()
+          },
+          fetchOpts,
+        )
+
+        const containerData = containerRes.data as { id?: string; error?: { message?: string } }
+        if (containerRes.ok && containerData.id) {
+          throwIfAborted(options?.signal)
+          const publishRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${igUserId}/media_publish`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                creation_id: containerData.id,
+                access_token: fbToken,
+              }),
+            },
+            fetchOpts,
+          )
+          const publishData = publishRes.data as { id?: string; error?: { message?: string } }
           if (publishRes.ok && publishData.id) {
             result.instagram = { success: true, id: publishData.id }
             console.log('[Social] ✓ Publicerad som Instagram Story:', publishData.id)
@@ -411,7 +550,8 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           result.instagram = { success: false, error: containerData.error?.message || 'IG Story Container Error' }
         }
       } catch (e: unknown) {
-        result.instagram = { success: false, error: e instanceof Error ? e.message : String(e) }
+        if (options?.signal?.aborted) throw e
+        result.instagram = { success: false, error: sanitizeJobErrorMessage(e, [fbToken, webhookUrl]) }
       }
     }
   } else {
@@ -420,9 +560,10 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
     // ==========================================
     // 1. Post to Facebook Page (Photo post if imageUrl is available, otherwise Feed post)
     if (fbToken && fbPageId) {
+      throwIfAborted(options?.signal)
       try {
         hasExternalDispatch = true
-        let fbRes: Response
+        let fbRes: { ok: boolean; status: number; data: Record<string, unknown> }
 
         const localFilePath = params.imageUrl ? resolveSafePublicImage(params.imageUrl) : null
 
@@ -438,10 +579,11 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           formData.append('caption', facebookText)
           formData.append('access_token', fbToken)
 
-          fbRes = await fetch(`https://graph.facebook.com/v20.0/${fbPageId}/photos`, {
-            method: 'POST',
-            body: formData,
-          })
+          fbRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${fbPageId}/photos`,
+            { method: 'POST', body: formData },
+            fetchOpts,
+          )
         } else if (params.imageUrl && params.imageUrl.startsWith('http')) {
           // Upload via remote public URL
           const formData = new FormData()
@@ -449,35 +591,41 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           formData.append('caption', facebookText)
           formData.append('access_token', fbToken)
 
-          fbRes = await fetch(`https://graph.facebook.com/v20.0/${fbPageId}/photos`, {
-            method: 'POST',
-            body: formData,
-          })
+          fbRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${fbPageId}/photos`,
+            { method: 'POST', body: formData },
+            fetchOpts,
+          )
         } else {
           // Text / Link post to Feed
-          fbRes = await fetch(`https://graph.facebook.com/v20.0/${fbPageId}/feed`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              message: facebookText,
-              link: params.ticketUrl || params.embedUrl || 'https://sjundegunget.se',
-              access_token: fbToken,
-            }),
-          })
+          fbRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${fbPageId}/feed`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: facebookText,
+                link: params.ticketUrl || params.embedUrl || 'https://sjundegunget.se',
+                access_token: fbToken,
+              }),
+            },
+            fetchOpts,
+          )
         }
 
-        const fbData = await fbRes.json()
+        const fbData = fbRes.data as { id?: string; post_id?: string; error?: { message?: string } }
         if (fbRes.ok && (fbData.id || fbData.post_id)) {
           const publishedId = fbData.post_id || fbData.id
           result.facebook = { success: true, id: publishedId }
           console.log('[Social] ✓ Successfully posted to Facebook Page:', publishedId)
         } else {
-          const errDetail = fbData.error?.message || 'FB API Error'
+          const errDetail = sanitizeJobErrorMessage(fbData.error?.message || `FB API HTTP ${fbRes.status}`, [fbToken, webhookUrl])
           result.facebook = { success: false, error: errDetail }
-          console.error('[Social] ✕ Facebook post error:', fbData)
+          console.error('[Social] ✕ Facebook post error:', errDetail)
         }
       } catch (e: unknown) {
-        const errorMsg = e instanceof Error ? e.message : String(e)
+        if (options?.signal?.aborted) throw e
+        const errorMsg = sanitizeJobErrorMessage(e, [fbToken, webhookUrl])
         result.facebook = { success: false, error: errorMsg }
         console.error('[Social] ✕ Facebook network error:', errorMsg)
       }
@@ -485,29 +633,39 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
 
     // 2. Post to Instagram Business (requires media container)
     if (fbToken && igUserId && params.imageUrl) {
+      throwIfAborted(options?.signal)
       try {
         hasExternalDispatch = true
-        const containerRes = await fetch(`https://graph.facebook.com/v20.0/${igUserId}/media`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            image_url: toInstagramJpegUrl(params.imageUrl),
-            caption: instagramText,
-            access_token: fbToken,
-          }),
-        })
-
-        const containerData = await containerRes.json()
-        if (containerRes.ok && containerData.id) {
-          const publishRes = await fetch(`https://graph.facebook.com/v20.0/${igUserId}/media_publish`, {
+        const containerRes = await boundedSocialJsonFetch(
+          `https://graph.facebook.com/v20.0/${igUserId}/media`,
+          {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              creation_id: containerData.id,
+              image_url: toInstagramJpegUrl(params.imageUrl),
+              caption: instagramText,
               access_token: fbToken,
             }),
-          })
-          const publishData = await publishRes.json()
+          },
+          fetchOpts,
+        )
+
+        const containerData = containerRes.data as { id?: string; error?: { message?: string } }
+        if (containerRes.ok && containerData.id) {
+          throwIfAborted(options?.signal)
+          const publishRes = await boundedSocialJsonFetch(
+            `https://graph.facebook.com/v20.0/${igUserId}/media_publish`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                creation_id: containerData.id,
+                access_token: fbToken,
+              }),
+            },
+            fetchOpts,
+          )
+          const publishData = publishRes.data as { id?: string; error?: { message?: string } }
           if (publishRes.ok && publishData.id) {
             result.instagram = { success: true, id: publishData.id }
             console.log('[Social] Successfully posted to Instagram:', publishData.id)
@@ -518,33 +676,44 @@ export async function publishToSocialMedia(params: SocialPostParams): Promise<So
           result.instagram = { success: false, error: containerData.error?.message || 'IG Container Error' }
         }
       } catch (e: unknown) {
-        result.instagram = { success: false, error: e instanceof Error ? e.message : String(e) }
+        if (options?.signal?.aborted) throw e
+        result.instagram = { success: false, error: sanitizeJobErrorMessage(e, [fbToken, webhookUrl]) }
       }
     }
   }
 
   // 3. Post to Webhook (Buffer / Zapier / Make / Discord)
   if (webhookUrl) {
+    throwIfAborted(options?.signal)
     try {
       hasExternalDispatch = true
-      await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source: 'Det 7:e Gunget Website',
-          type: params.type,
-          title: params.title,
-          isStory: !!params.isStory,
-          facebookText,
-          instagramText,
-          imageUrl: params.imageUrl,
-          timestamp: new Date().toISOString(),
-        }),
-      })
-      result.webhook = { success: true }
-      console.log('[Social] Dispatched to social webhook')
+      const webhookRes = await boundedSocialFetch(
+        webhookUrl,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'Det 7:e Gunget Website',
+            type: params.type,
+            title: params.title,
+            isStory: !!params.isStory,
+            facebookText,
+            instagramText,
+            imageUrl: params.imageUrl,
+            timestamp: new Date().toISOString(),
+          }),
+        },
+        fetchOpts,
+      )
+      if (!webhookRes.ok) {
+        result.webhook = { success: false, error: `Webhook svarade med HTTP ${webhookRes.status}` }
+      } else {
+        result.webhook = { success: true }
+        console.log('[Social] Dispatched to social webhook')
+      }
     } catch (e: unknown) {
-      result.webhook = { success: false, error: e instanceof Error ? e.message : String(e) }
+      if (options?.signal?.aborted) throw e
+      result.webhook = { success: false, error: sanitizeJobErrorMessage(e, [fbToken, webhookUrl]) }
     }
   }
 

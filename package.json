@@ -21,7 +21,7 @@
     "test:endpoints": "node scripts/test-all-endpoints.mjs",
     "test:ui": "playwright test",
     "test:ui:public": "playwright test --project=public",
-    "test:ui:admin": "playwright test --project=admin",
+    "test:ui:admin": "node scripts/run-isolated-admin-e2e.mjs",
     "test:responsive": "playwright test --project=responsive",
     "test:a11y": "playwright test --project=a11y",
     "test:journeys": "playwright test --project=journeys",

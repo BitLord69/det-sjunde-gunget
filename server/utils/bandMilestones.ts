@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { db as defaultDb } from '../db/client'
 import { bandMilestones, galleryItems, gigs, siteSettings, songs } from '../db/schema'
+import { sanitizeJobErrorMessage } from './jobs/auth'
 import {
   ALL_MILESTONE_CATEGORIES,
   DEFAULT_MILESTONES_CONFIG,
@@ -71,6 +72,7 @@ const inProcessMilestoneLocks = new WeakSet<object>()
 export async function dispatchMilestoneToDiscord(
   webhookUrl: string,
   payload: { title: string; description: string; milestoneKey: string },
+  externalSignal?: AbortSignal,
 ): Promise<DiscordDispatchOutcome> {
   if (
     (process.env.E2E_SKIP_DISCORD === '1' || process.env.E2E_SKIP_EMAIL === '1') &&
@@ -83,8 +85,14 @@ export async function dispatchMilestoneToDiscord(
     return { status: 'failed', reason: 'Ogiltig eller saknad Discord Webhook URL' }
   }
 
+  if (externalSignal?.aborted) {
+    return { status: 'failed', reason: 'Milstolpsutskicket avbröts före anrop till Discord' }
+  }
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), DISCORD_TIMEOUT_MS)
+  const onExternalAbort = () => controller.abort()
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
 
   try {
     const res = await fetch(webhookUrl, {
@@ -114,7 +122,6 @@ export async function dispatchMilestoneToDiscord(
       return { status: 'delivered' }
     }
 
-    const errText = await res.text().catch(() => '')
     if (res.status >= 500) {
       return {
         status: 'ambiguous_delivery',
@@ -123,18 +130,20 @@ export async function dispatchMilestoneToDiscord(
     }
     return {
       status: 'failed',
-      reason: `Discord avvisade anropet med HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ''}`,
+      reason: `Discord avvisade anropet med HTTP ${res.status}`,
     }
   } catch (err: unknown) {
     const isAbort = err instanceof Error && err.name === 'AbortError'
+    const safeErr = sanitizeJobErrorMessage(err, [webhookUrl])
     return {
       status: 'ambiguous_delivery',
       reason: isAbort
         ? 'Tidsgräns överskriden vid anrop till Discord — leveransstatus osäker (skickas ej om automatiskt)'
-        : `Nätverksfel vid anrop till Discord (${err instanceof Error ? err.message : 'okänt fel'}) — leveransstatus osäker`,
+        : `Nätverksfel vid anrop till Discord (${safeErr}) — leveransstatus osäker`,
     }
   } finally {
     clearTimeout(timeout)
+    externalSignal?.removeEventListener('abort', onExternalAbort)
   }
 }
 
@@ -681,12 +690,16 @@ export async function evaluateAndDispatchBandMilestones(options?: {
   dispatcher?: MilestoneDispatcherFn
   webhookUrlOverride?: string
   stalePendingLeaseMs?: number
+  signal?: AbortSignal
+  assertActive?: () => Promise<void>
   onBeforeBaselineWrite?: () => Promise<void>
 }): Promise<MilestoneEvaluationResult> {
   const dbInstance = options?.db ?? defaultDb
   const now = options?.now ?? new Date()
   const nowMs = now.getTime()
-  const dispatcher = options?.dispatcher ?? dispatchMilestoneToDiscord
+  const dispatcher: MilestoneDispatcherFn =
+    options?.dispatcher ??
+    ((url, payload) => dispatchMilestoneToDiscord(url, payload, options?.signal))
   const trigger = options?.trigger ?? 'cron'
   const stockholmTodayFallback = formatStockholmIsoDate(now) || now.toISOString().slice(0, 10)
 
@@ -869,6 +882,10 @@ export async function evaluateAndDispatchBandMilestones(options?: {
     let dispatchedThisRun = 0
 
     for (const c of candidates) {
+      await options?.assertActive?.()
+      if (options?.signal?.aborted) {
+        throw Object.assign(new Error('Milstolpsutvärderingen avbröts efter tidsgränsen.'), { name: 'AbortError' })
+      }
       if (unbaselinedSet.has(c.category)) {
         continue
       }
@@ -1013,20 +1030,25 @@ export async function evaluateAndDispatchBandMilestones(options?: {
           milestoneKey: c.milestoneKey,
         })
       } catch (err: unknown) {
+        const safeErr = sanitizeJobErrorMessage(err, [webhookUrl])
         outcome = {
           status: 'ambiguous_delivery',
-          reason: `Oväntat fel vid Discord-utskick (${err instanceof Error ? err.message : 'okänt fel'}) — leveransstatus osäker`,
+          reason: `Oväntat fel vid Discord-utskick (${safeErr}) — leveransstatus osäker`,
         }
       }
 
       const finalStatus: MilestoneDeliveryStatus = outcome.status
+      const safeStatusReason =
+        outcome.status === 'delivered'
+          ? 'Levererad till Discord'
+          : sanitizeJobErrorMessage(outcome.reason, [webhookUrl])
       const finishedAt = new Date()
 
       await dbInstance
         .update(bandMilestones)
         .set({
           deliveryStatus: finalStatus,
-          statusReason: outcome.status === 'delivered' ? 'Levererad till Discord' : outcome.reason,
+          statusReason: safeStatusReason,
           deliveredAt: outcome.status === 'delivered' ? finishedAt : null,
           updatedAt: finishedAt,
         })

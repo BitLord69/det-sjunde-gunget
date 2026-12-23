@@ -630,6 +630,95 @@ export const bandMilestones = sqliteTable(
   ],
 )
 
+export const scheduledJobRuns = sqliteTable(
+  'scheduled_job_runs',
+  {
+    id: text('id').primaryKey(),
+    jobKey: text('job_key').notNull(),
+    trigger: text('trigger').notNull(),
+    triggeredBy: text('triggered_by'),
+    status: text('status').notNull(),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+    durationMs: integer('duration_ms'),
+    summarySv: text('summary_sv'),
+    countersJson: text('counters_json'),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    leaseOwnerId: text('lease_owner_id'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (table) => [
+    index('scheduled_job_runs_job_started_idx').on(table.jobKey, table.startedAt),
+    index('scheduled_job_runs_status_started_idx').on(table.status, table.startedAt),
+    index('scheduled_job_runs_started_at_idx').on(table.startedAt),
+  ],
+)
+
+export const scheduledJobLocks = sqliteTable(
+  'scheduled_job_locks',
+  {
+    jobKey: text('job_key').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    trigger: text('trigger').notNull(),
+    acquiredAt: integer('acquired_at', { mode: 'timestamp_ms' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('scheduled_job_locks_expires_idx').on(table.expiresAt),
+  ],
+)
+
+export const scheduledJobOccurrences = sqliteTable(
+  'scheduled_job_occurrences',
+  {
+    id: text('id').primaryKey(),
+    occurrenceKey: text('occurrence_key').notNull(),
+    jobKey: text('job_key').notNull(),
+    occurrenceDate: text('occurrence_date').notNull(),
+    status: text('status').notNull(),
+    activeRunId: text('active_run_id'),
+    activeOwnerId: text('active_owner_id'),
+    attemptCount: integer('attempt_count').notNull().default(1),
+    lastRunStatus: text('last_run_status'),
+    completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('scheduled_job_occurrences_key_unique').on(table.occurrenceKey),
+    index('scheduled_job_occurrences_job_date_idx').on(table.jobKey, table.occurrenceDate),
+    index('scheduled_job_occurrences_status_idx').on(table.status),
+  ],
+)
+
+export const scheduledReportDeliveries = sqliteTable(
+  'scheduled_report_deliveries',
+  {
+    id: text('id').primaryKey(),
+    deliveryKey: text('delivery_key').notNull(),
+    jobKey: text('job_key').notNull(),
+    reportType: text('report_type').notNull(),
+    schedulePeriodKey: text('schedule_period_key').notNull(),
+    rangeKey: text('range_key').notNull(),
+    destinationFingerprint: text('destination_fingerprint').notNull(),
+    deliveryStatus: text('delivery_status').notNull(),
+    statusReason: text('status_reason'),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    lastAttemptedAt: integer('last_attempted_at', { mode: 'timestamp_ms' }),
+    deliveredAt: integer('delivered_at', { mode: 'timestamp_ms' }),
+    runId: text('run_id'),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex('scheduled_report_deliveries_key_unique').on(table.deliveryKey),
+    index('scheduled_report_deliveries_status_idx').on(table.deliveryStatus),
+    index('scheduled_report_deliveries_period_idx').on(table.schedulePeriodKey),
+  ],
+)
+
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

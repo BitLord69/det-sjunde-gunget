@@ -3,8 +3,24 @@
   "regions": ["dub1"],
   "crons": [
     {
-      "path": "/api/cron/daily-sync",
+      "path": "/api/cron/sync-merch",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/sync-youtube-videos",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/sync-youtube-stats",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/evaluate-milestones",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/dispatch-reports",
+      "schedule": "0 8 * * *"
     }
   ]
 }

@@ -28,6 +28,7 @@ export async function runYouTubeVideosJob(options?: {
         ...options?.syncOptions,
         force,
         db: ctx.db,
+        env: options?.env,
         signal: ctx.signal,
         clock: ctx.nowMs,
         assertActive: ctx.assertLeaseActive,
@@ -39,6 +40,7 @@ export async function runYouTubeVideosJob(options?: {
         totalFound: result.totalFound,
         socialPublishedCount: result.socialPublishedCount ?? 0,
         socialFailedCount: result.socialFailedCount ?? 0,
+        discoverySource: 'discoverySource' in result ? (result.discoverySource ?? null) : null,
       }
 
       if (result.skipped) {

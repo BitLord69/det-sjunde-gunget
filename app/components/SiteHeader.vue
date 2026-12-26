@@ -21,6 +21,32 @@ const toggleColorMode = () => {
 
 // Mobile Menu Drawer state (shared with mobile dock Meny button)
 const isMobileMenuOpen = useState('mobile-menu-open', () => false)
+const mobileMenuToggleRef = ref<HTMLButtonElement | null>(null)
+const route = useRoute()
+
+const closeMobileMenu = (restoreFocus = false) => {
+  if (!isMobileMenuOpen.value) return
+  isMobileMenuOpen.value = false
+  if (restoreFocus) {
+    nextTick(() => {
+      mobileMenuToggleRef.value?.focus()
+    })
+  }
+}
+
+const handleDrawerKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && isMobileMenuOpen.value) {
+    e.preventDefault()
+    closeMobileMenu(true)
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    isMobileMenuOpen.value = false
+  },
+)
 
 // Reading glasses mode
 const isGlassesMode = ref(false)
@@ -31,6 +57,11 @@ onMounted(() => {
     isGlassesMode.value = true
     document.body.classList.add('reading-glasses-mode')
   }
+  window.addEventListener('keydown', handleDrawerKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleDrawerKeydown)
 })
 
 const toggleGlassesMode = () => {
@@ -333,11 +364,13 @@ const nextGig = computed(
 
           <!-- Mobile Hamburger Toggle Button (DaisyUI Swap) -->
           <button
+            ref="mobileMenuToggleRef"
             type="button"
             class="swap swap-rotate p-2 rounded-lg bg-base-200 text-primary border border-primary/30 hover:bg-base-300 dark:bg-neutral dark:hover:bg-neutral/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden flex items-center justify-center cursor-pointer shrink-0 w-9 h-9"
             :class="isMobileMenuOpen ? 'swap-active' : ''"
-            aria-label="Meny"
+            :aria-label="t('common.menu')"
             :aria-expanded="isMobileMenuOpen"
+            aria-controls="mobile-nav-drawer"
             @click="isMobileMenuOpen = !isMobileMenuOpen"
           >
             <span class="swap-off text-lg leading-none" aria-hidden="true">☰</span>
@@ -357,115 +390,172 @@ const nextGig = computed(
       >
         <div
           v-if="isMobileMenuOpen"
-          class="lg:hidden bg-base-100/95 border-b border-primary/20 px-6 py-6 space-y-4 shadow-2xl backdrop-blur-lg"
+          id="mobile-nav-drawer"
+          class="lg:hidden bg-base-100/98 border-b border-primary/25 px-4 py-3.5 shadow-2xl backdrop-blur-lg max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain"
         >
-          <nav class="flex flex-col space-y-3 font-semibold text-base">
+          <nav
+            :aria-label="locale === 'en' ? 'Mobile navigation' : 'Mobilnavigering'"
+            class="flex flex-col gap-2"
+          >
+            <!-- 1. Prominent Gold Booking CTA -->
             <NuxtLink
-              :to="localePath('/news')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.news')"
-              @click="isMobileMenuOpen = false"
+              :to="localePath('/contact')"
+              class="w-full flex items-center justify-center gap-2 rounded-full bg-primary text-primary-content font-bold text-sm py-2.5 px-4 shadow-md hover:brightness-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-base-100"
+              :title="t('nav.hints.book')"
+              @click="closeMobileMenu()"
             >
-              <span>📰 {{ t('nav.news') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
+              <span aria-hidden="true">✉️</span>
+              <span>{{ t('nav.book') }}</span>
+              <span class="text-xs" aria-hidden="true">›</span>
             </NuxtLink>
+
+            <!-- 2. Full-width EPK link -->
             <NuxtLink
-              :to="localePath('/gigs')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.gigs')"
-              @click="isMobileMenuOpen = false"
+              :to="localePath('/epk')"
+              class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-base-200/80 border border-primary/35 text-primary font-bold text-sm hover:bg-base-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              @click="closeMobileMenu()"
             >
-              <span>📅 {{ t('nav.gigs') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
+              <span class="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true">🎤</span>
+                <span class="truncate">{{ locale === 'en' ? 'Press Kit & Rider (EPK)' : 'Presskit & Rider (EPK)' }}</span>
+              </span>
+              <span class="text-xs text-base-content/50 shrink-0" aria-hidden="true">›</span>
             </NuxtLink>
-            <NuxtLink
-              :to="localePath('/music')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.music')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>🎵 {{ t('nav.music') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/lyrics')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>📜 {{ t('nav.lyrics') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/about')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.band')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>🎸 {{ t('nav.band') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/gallery')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.gallery')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>📷 {{ t('nav.gallery') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/videos')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.videos')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>🎬 {{ t('nav.videos') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/fancentral')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              :title="t('nav.hints.fan_central')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>💨 {{ t('nav.fan_central') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
+
+            <!-- 3. Eight main links in 2 columns (visual order = DOM/focus order) -->
+            <div class="grid grid-cols-2 gap-2">
+              <NuxtLink
+                :to="localePath('/news')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.news')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">📰</span>
+                  <span class="truncate">{{ t('nav.news') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/gigs')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.gigs')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">📅</span>
+                  <span class="truncate">{{ t('nav.gigs') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/music')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.music')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">🎵</span>
+                  <span class="truncate">{{ t('nav.music') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/lyrics')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.lyrics')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">📜</span>
+                  <span class="truncate">{{ t('nav.lyrics') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/about')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.band')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">🎸</span>
+                  <span class="truncate">{{ t('nav.band') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/gallery')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.gallery')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">📷</span>
+                  <span class="truncate">{{ t('nav.gallery') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/videos')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.videos')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">🎬</span>
+                  <span class="truncate">{{ t('nav.videos') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+
+              <NuxtLink
+                :to="localePath('/fancentral')"
+                class="flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                :title="t('nav.hints.fan_central')"
+                @click="closeMobileMenu()"
+              >
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span aria-hidden="true">💨</span>
+                  <span class="truncate">{{ t('nav.fan_central') }}</span>
+                </span>
+                <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
+              </NuxtLink>
+            </div>
+
+            <!-- 4. Full-width Merch link -->
             <a
               href="https://det-7e-gunget.myspreadshop.se"
               target="_blank"
               rel="noopener noreferrer"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-base-content hover:text-primary"
+              class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-base-200/75 border border-primary/20 text-base-content hover:text-primary hover:border-primary/45 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               :title="t('nav.hints.merch')"
-              @click="isMobileMenuOpen = false"
+              @click="closeMobileMenu()"
             >
-              <span>👕 {{ t('nav.merch') }}</span>
-              <span class="text-xs text-base-content/40">↗</span>
+              <span class="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true">👕</span>
+                <span class="truncate">{{ t('nav.merch') }}</span>
+              </span>
+              <span class="text-xs text-base-content/50 shrink-0" aria-hidden="true">↗</span>
             </a>
-            <NuxtLink
-              :to="localePath('/epk')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-primary"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>🎤 Presskit & Rider (EPK)</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
-            <NuxtLink
-              :to="localePath('/contact')"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-secondary"
-              :title="t('nav.hints.book')"
-              @click="isMobileMenuOpen = false"
-            >
-              <span>✉️ {{ t('nav.book') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
-            </NuxtLink>
+
+            <!-- 5. Full-width Admin Login -->
             <NuxtLink
               to="/admin/login"
-              class="flex items-center justify-between p-2 rounded-lg hover:bg-base-200 text-base-content/70 border-t border-base-content/10 pt-3"
-              @click="isMobileMenuOpen = false"
+              class="w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-base-content/75 hover:text-primary hover:bg-base-200/60 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              @click="closeMobileMenu()"
             >
-              <span>🔒 {{ t('common.admin_login') }}</span>
-              <span class="text-xs text-base-content/40">›</span>
+              <span class="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true">🔒</span>
+                <span class="truncate">{{ t('common.admin_login') }}</span>
+              </span>
+              <span class="text-xs text-base-content/40 shrink-0" aria-hidden="true">›</span>
             </NuxtLink>
           </nav>
         </div>

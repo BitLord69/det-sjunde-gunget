@@ -33,7 +33,7 @@ interface Gig {
   previewPhotos?: GigLinkedPhoto[]
 }
 
-const { data: gigsData } = await useFetch<{ upcoming: Gig[]; past: Gig[]; all: Gig[] }>('/api/gigs')
+const { data: gigsData, status: gigsStatus, error: gigsError } = await useFetch<{ upcoming: Gig[]; past: Gig[]; all: Gig[] }>('/api/gigs')
 
 const currentTab = ref<'upcoming' | 'past'>('upcoming')
 const selectedPastYear = ref<string>('all')
@@ -41,6 +41,9 @@ const selectedPastCity = ref<string>('all')
 
 const upcomingGigs = computed(() => gigsData.value?.upcoming || [])
 const pastGigs = computed(() => gigsData.value?.past || [])
+const confirmedNoUpcomingGigs = computed(() =>
+  gigsStatus.value === 'success' && !gigsError.value && upcomingGigs.value.length === 0,
+)
 
 const pastYears = computed(() => {
   const years = new Set<number>()
@@ -483,8 +486,8 @@ const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockh
       <!-- GIGS PAGE HEADER -->
       <PageHeader :title="t('gigs.page_title')" :description="t('gigs.desc')" />
 
-      <!-- LIVE GIG COUNTDOWN BANNER -->
-      <GigCountdownBanner :gigs="upcomingGigs" class="max-w-5xl mx-auto" />
+      <!-- LIVE GIG COUNTDOWN BANNER (consolidated into ticket booth when confirmed no upcoming dates) -->
+      <GigCountdownBanner v-if="!confirmedNoUpcomingGigs" :gigs="upcomingGigs" class="max-w-5xl mx-auto" />
 
       <!-- TICKET BOOTH WINDOW / COUNTER -->
       <div class="max-w-5xl mx-auto">
@@ -523,13 +526,13 @@ const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockh
               />
             </div>
 
-            <!-- Biljettluckan sign with symmetric spacing from ÖPPEN -->
-            <div class="mt-5 sm:mt-6 inline-flex items-center gap-3 px-8 py-2.5 rounded-full bg-linear-to-r from-base-300 via-base-200 to-base-300 dark:from-[#1a1310] dark:via-[#3a2618] dark:to-[#1a1310] border-2 border-primary/60 shadow-lg">
-              <span class="text-primary text-sm">🎫</span>
-              <span class="font-heading text-xl sm:text-2xl text-primary dark:text-secondary uppercase tracking-[0.25em] font-black">
+            <!-- Biljettluckan sign with symmetric spacing from ÖPPEN and optically centred label -->
+            <div class="mt-5 sm:mt-6 inline-flex max-w-full items-center justify-center gap-2.5 sm:gap-3.5 px-4 sm:px-7 py-2 sm:py-2.5 rounded-full bg-linear-to-r from-base-300 via-base-200 to-base-300 dark:from-[#1a1310] dark:via-[#3a2618] dark:to-[#1a1310] border-2 border-primary/60 shadow-lg">
+              <span class="text-primary text-sm shrink-0" aria-hidden="true">🎫</span>
+              <span class="ticket-booth-sign-label font-heading text-base min-[375px]:text-lg sm:text-2xl text-primary dark:text-secondary uppercase tracking-[0.14em] sm:tracking-[0.22em] ps-[0.14em] sm:ps-[0.22em] font-black text-center leading-tight min-[375px]:whitespace-nowrap">
                 {{ t('gigs.ticket_booth') }}
               </span>
-              <span class="text-primary text-sm">🎫</span>
+              <span class="text-primary text-sm shrink-0" aria-hidden="true">🎫</span>
             </div>
           </div>
 
@@ -599,25 +602,34 @@ const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockh
               </div>
             </div>
 
-            <!-- No Upcoming Gigs -->
-            <div v-else class="py-10 space-y-6">
-              <div class="text-center space-y-4">
-                <span class="text-5xl">🎸</span>
-                <h2 class="text-xl font-heading text-primary">{{ t('gigs.no_confirmed') }}</h2>
-                <p class="text-sm text-base-content/70 max-w-md mx-auto">
-                  {{ t('gigs.no_upcoming') }}
+            <!-- Consolidated No Upcoming Gigs (only when load confirmed empty) -->
+            <div v-else-if="confirmedNoUpcomingGigs" class="py-8 sm:py-10 space-y-6">
+              <div class="text-center space-y-3.5">
+                <h2 class="text-2xl sm:text-3xl font-heading font-bold text-primary">
+                  {{ t('gigs.countdown_no_gigs_title') }}
+                </h2>
+                <p class="text-sm text-base-content/75 max-w-md mx-auto leading-relaxed">
+                  {{ t('gigs.countdown_no_gigs_desc') }}
                 </p>
+                <div class="pt-1">
+                  <NuxtLink
+                    :to="localePath('/contact')"
+                    class="btn btn-outline btn-primary btn-sm rounded-full font-bold px-5"
+                  >
+                    {{ t('gigs.countdown_book_tip') }}
+                  </NuxtLink>
+                </div>
               </div>
 
               <div
                 v-if="pastGigs[0]"
                 class="max-w-xl mx-auto p-5 rounded-2xl border border-secondary/30 bg-base-200/75 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
-                <div class="space-y-1 min-w-0">
-                  <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider">
+                <div class="space-y-1 min-w-0 flex-1 w-full sm:w-auto">
+                  <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider max-w-full h-auto py-0.5 whitespace-normal text-left">
                     📜 {{ locale === 'en' ? 'Latest show' : 'Senaste spelningen' }}
                   </span>
-                  <h3 class="font-heading text-lg text-primary font-bold truncate">
+                  <h3 class="font-heading text-lg text-primary font-bold leading-snug whitespace-normal wrap-break-word">
                     {{ pastGigs[0].venue }} · {{ pastGigs[0].city }}
                   </h3>
                   <p class="text-xs font-mono text-base-content/65">
@@ -632,6 +644,13 @@ const formatGigDate = (dateVal: number | string | Date) => formatGigDateInStockh
                   {{ locale === 'en' ? 'See archive →' : 'Visa arkiv →' }}
                 </button>
               </div>
+            </div>
+
+            <!-- Fallback if gigs failed to load -->
+            <div v-else-if="gigsError" role="alert" class="py-10 text-center space-y-3">
+              <p class="text-sm font-bold text-error">
+                {{ locale === 'en' ? 'Could not load upcoming gigs right now.' : 'Kunde inte hämta kommande spelningar just nu.' }}
+              </p>
             </div>
           </div>
 

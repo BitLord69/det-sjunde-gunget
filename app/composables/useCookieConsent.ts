@@ -31,25 +31,30 @@ export function useCookieConsent() {
 
   const isSettingsOpen = useState<boolean>('gunget_cookie_settings_open', () => false)
 
-  // Resilient client-side synchronization with localStorage and document.cookie
+  // Resilient client-side synchronization with localStorage after hydration to avoid SSR mismatches
   if (import.meta.client) {
-    try {
-      // 1. Check localStorage first
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        const parsed = JSON.parse(stored) as CookieConsentPreferences
-        if (parsed && parsed.answered) {
-          consentState.value = parsed
-          if (!consentCookie.value?.answered) {
-            consentCookie.value = parsed
+    const syncStorage = () => {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY)
+        if (stored) {
+          const parsed = JSON.parse(stored) as CookieConsentPreferences
+          if (parsed && parsed.answered) {
+            consentState.value = parsed
+            if (!consentCookie.value?.answered) {
+              consentCookie.value = parsed
+            }
           }
+        } else if (consentCookie.value?.answered) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(consentCookie.value))
         }
-      } else if (consentCookie.value?.answered) {
-        // Sync cookie to localStorage
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(consentCookie.value))
+      } catch {
+        // Ignore storage access errors in restricted environments
       }
-    } catch {
-      // Ignore storage access errors in restricted environments
+    }
+    if (getCurrentInstance()) {
+      onMounted(syncStorage)
+    } else {
+      syncStorage()
     }
   }
 

@@ -21,7 +21,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:songFilter', value: 'all' | 'original' | 'cover'): void
-  (e: 'select' | 'enqueue', songId: string): void
+  (e: 'select' | 'togglePlay' | 'enqueue', songId: string): void
 }>()
 
 const { t, locale } = useI18n()
@@ -114,34 +114,35 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
           </span>
         </div>
 
-        <div class="pt-2.5 pb-1.5 px-2 flex items-center justify-between gap-3 text-neutral">
+        <div class="pt-2.5 pb-2 sm:pb-1.5 px-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 text-neutral">
           <button
             type="button"
-            class="flex items-center gap-3 grow min-w-0 text-left rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="flex items-start sm:items-center gap-3 grow min-w-0 text-left rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             :aria-label="`${locale === 'en' ? 'Play' : 'Spela'} ${song.code}: ${song.title}`"
             :aria-pressed="activeSongId === song.id"
             data-testid="strip-select-btn"
             @click="emit('select', song.id)"
           >
             <span
-              class="min-w-8 h-8 px-1.5 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border tabular-nums"
+              class="min-w-8 h-8 px-1.5 rounded font-mono font-black text-sm flex items-center justify-center shadow-inner shrink-0 border tabular-nums mt-0.5 sm:mt-0"
               :class="song.isOriginal ? 'stamp-badge-a' : 'stamp-badge-b'"
             >
               {{ song.code }}
             </span>
 
             <span class="grow min-w-0 block">
-              <span class="block font-heading font-black text-sm sm:text-base text-[#241a14] truncate group-hover:text-[#6e1e0a] leading-tight strip-title">
+              <span class="block font-heading font-black text-sm sm:text-base text-[#241a14] whitespace-normal wrap-break-word sm:truncate group-hover:text-[#6e1e0a] leading-snug sm:leading-tight strip-title">
                 {{ song.title }}
               </span>
-              <span class="block text-[11px] font-mono font-semibold text-[#665243] truncate mt-0.5">
+              <span class="block text-[11px] font-mono font-semibold text-[#665243] whitespace-normal wrap-break-word sm:truncate mt-0.5">
                 {{ song.isOriginal ? t('music.original_composition') : (song.originalArtist ? `${t('music.original_by')} ${song.originalArtist}` : t('music.side_b')) }}
               </span>
             </span>
 
+            <!-- Desktop inline Play/Pause indicator (unchanged on desktop) -->
             <span
               aria-hidden="true"
-              class="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30 shrink-0"
+              class="hidden sm:flex w-7 h-7 rounded-full items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30 shrink-0"
               :class="
                 activeSongId === song.id
                   ? 'bg-linear-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)] motion-safe:animate-pulse'
@@ -152,27 +153,46 @@ const isNewSong = (song: JukeboxTitleStripItem) => isSongNewRelease(song, stockh
             </span>
           </button>
 
-          <div class="shrink-0 flex items-center gap-1.5 sm:gap-2">
+          <!-- Mobile lower bar: Play/Pause below code at lower left, Queue & Lyrics at lower right; Desktop: unchanged right cluster -->
+          <div class="shrink-0 flex items-center justify-between sm:justify-end gap-2">
             <button
-              v-if="song.audioUrl && song.audioUrl.trim()"
               type="button"
-              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#3a2310] bg-[#e7d2af] hover:bg-primary hover:text-neutral border border-amber-900/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              :data-tip="t('music.queue_add_hint')"
-              :aria-label="`${t('music.queue_add')} — ${song.title}`"
-              data-testid="strip-enqueue-btn"
-              @click="emit('enqueue', song.id)"
+              class="sm:hidden w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shadow transition-transform border border-amber-900/30 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              :class="
+                activeSongId === song.id
+                  ? 'bg-linear-to-br from-amber-400 to-amber-600 text-[#1a1208] shadow-[0_0_10px_rgba(245,158,11,0.8)]'
+                  : 'bg-[#d8caa8] text-[#4a3928] hover:bg-primary hover:text-neutral'
+              "
+              :aria-label="`${activeSongId === song.id && isAudioPlaying ? t('music.pause') : t('music.play')} ${song.code}: ${song.title}`"
+              :aria-pressed="activeSongId === song.id && isAudioPlaying"
+              data-testid="strip-mobile-play-btn"
+              @click="emit('togglePlay', song.id)"
             >
-              + {{ t('music.queue_short') }}<span v-if="queuedCounts && queuedCounts[song.id]" class="ml-0.5">({{ queuedCounts[song.id] }})</span>
+              <span aria-hidden="true">{{ activeSongId === song.id && isAudioPlaying ? '⏸' : '▶' }}</span>
             </button>
 
-            <NuxtLink
-              v-if="song.isOriginal || song.lyrics"
-              :to="localePath('/lyrics#' + song.id)"
-              class="tooltip tooltip-left px-2 py-1 rounded font-mono text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              data-tip="Läs låttext & ackord"
-            >
-              <span>📜</span> Text
-            </NuxtLink>
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <button
+                v-if="song.audioUrl && song.audioUrl.trim()"
+                type="button"
+                class="tooltip tooltip-left px-3 py-1.5 sm:px-2 sm:py-1 rounded font-mono text-xs sm:text-[10px] font-bold text-[#3a2310] bg-[#e7d2af] hover:bg-primary hover:text-neutral border border-amber-900/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                :data-tip="t('music.queue_add_hint')"
+                :aria-label="`${t('music.queue_add')} — ${song.title}`"
+                data-testid="strip-enqueue-btn"
+                @click="emit('enqueue', song.id)"
+              >
+                + {{ t('music.queue_short') }}<span v-if="queuedCounts && queuedCounts[song.id]" class="ml-0.5">({{ queuedCounts[song.id] }})</span>
+              </button>
+
+              <NuxtLink
+                v-if="song.isOriginal || song.lyrics"
+                :to="localePath('/lyrics#' + song.id)"
+                class="tooltip tooltip-left px-3 py-1.5 sm:px-2 sm:py-1 rounded font-mono text-xs sm:text-[10px] font-bold text-[#801b1c] bg-[#ebd1be] hover:bg-primary hover:text-neutral transition-colors flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                :data-tip="t('gigs.read_lyrics_chords')"
+              >
+                <span aria-hidden="true">📜</span> {{ locale === 'en' ? 'Lyrics' : 'Text' }}
+              </NuxtLink>
+            </div>
           </div>
         </div>
 

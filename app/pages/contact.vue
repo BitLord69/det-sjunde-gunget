@@ -68,43 +68,43 @@ useSeoMeta({
     <div class="grid lg:grid-cols-[1fr_1.1fr] gap-8 lg:gap-12 items-start">
       <!-- Left: Contact Details & Tech Rider -->
       <div class="space-y-8 min-w-0">
-        <div class="rounded-2xl p-5 sm:p-8 bg-linear-to-b from-base-200/90 via-base-100 to-base-200 dark:from-[#2a1d15] dark:via-[#1a120c] dark:to-[#0d0907] border-4 border-primary/40 shadow-xl space-y-6">
-          <h2 class="font-heading text-2xl text-primary font-bold">{{ t('contact.details_title') }}</h2>
+        <div class="rounded-2xl p-5 sm:p-8 bg-linear-to-b from-[#231710] via-[#150e09] to-[#0b0705] text-[#f4ead8] border-3 sm:border-4 border-[#9e631b]/80 dark:border-primary/40 shadow-xl space-y-6">
+          <h2 class="font-heading text-2xl text-[#ebd29c] font-bold">{{ t('contact.details_title') }}</h2>
           
-          <div class="space-y-4 text-sm font-medium">
+          <div class="space-y-4 text-sm font-medium text-[#f4ead8]">
             <div class="flex items-start gap-3">
-              <span class="text-xl">✉️</span>
-              <div>
-                <span class="text-xs text-base-content/60 uppercase font-bold block">{{ t('contact.booking_email_label') }}</span>
-                <a :href="`mailto:${contactEmail}`" class="text-primary font-bold hover:underline">{{ contactEmail }}</a>
+              <span class="text-xl" aria-hidden="true">✉️</span>
+              <div class="min-w-0">
+                <span class="text-xs text-[#d6a25e] uppercase font-bold tracking-wide block">{{ t('contact.booking_email_label') }}</span>
+                <a :href="`mailto:${contactEmail}`" class="text-[#ebd29c] font-bold hover:underline break-all">{{ contactEmail }}</a>
               </div>
             </div>
 
             <div class="flex items-start gap-3">
-              <IconMapPin class="w-6 h-6 text-primary shrink-0 mt-0.5" />
-              <div>
-                <span class="text-xs text-base-content/60 uppercase font-bold block">{{ t('contact.area_label') }}</span>
-                <span>{{ t('contact.area_val') }}</span>
+              <IconMapPin class="w-6 h-6 text-[#ebd29c] shrink-0 mt-0.5" />
+              <div class="min-w-0">
+                <span class="text-xs text-[#d6a25e] uppercase font-bold tracking-wide block">{{ t('contact.area_label') }}</span>
+                <span class="text-[#f4ead8]">{{ t('contact.area_val') }}</span>
               </div>
             </div>
 
             <div class="flex items-start gap-3">
-              <span class="text-xl">🎸</span>
-              <div>
-                <span class="text-xs text-base-content/60 uppercase font-bold block">{{ t('contact.lineup_label') }}</span>
-                <span>{{ t('contact.lineup_val') }}</span>
+              <span class="text-xl" aria-hidden="true">🎸</span>
+              <div class="min-w-0">
+                <span class="text-xs text-[#d6a25e] uppercase font-bold tracking-wide block">{{ t('contact.lineup_label') }}</span>
+                <span class="text-[#f4ead8]">{{ t('contact.lineup_val') }}</span>
               </div>
             </div>
 
             <!-- Social channels -->
-            <div class="pt-4 border-t border-primary/20">
-              <span class="text-xs text-base-content/60 uppercase font-bold block mb-2.5">{{ t('contact.follow_listen') }}</span>
+            <div class="pt-4 border-t border-[#ebd29c]/20">
+              <span class="text-xs text-[#d6a25e] uppercase font-bold tracking-wide block mb-2.5">{{ t('contact.follow_listen') }}</span>
               <div class="flex flex-wrap items-center gap-3">
                 <a
                   href="https://www.facebook.com/Detsjundegunget"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-base-200/80 border border-primary/30 flex items-center justify-center text-base-content/80 hover:text-primary hover:border-primary hover:scale-110 transition-all"
+                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-white/5 border border-[#ebd29c]/35 flex items-center justify-center text-[#f4ead8]/90 hover:text-[#ebd29c] hover:border-[#ebd29c] hover:scale-110 transition-all"
                   data-tip="Facebook"
                   aria-label="Facebook"
                 >
@@ -114,7 +114,7 @@ useSeoMeta({
                   href="https://www.instagram.com/det7egunget/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-base-200/80 border border-primary/30 flex items-center justify-center text-base-content/80 hover:text-secondary hover:border-secondary hover:scale-110 transition-all"
+                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-white/5 border border-[#ebd29c]/35 flex items-center justify-center text-[#f4ead8]/90 hover:text-[#d6a25e] hover:border-[#d6a25e] hover:scale-110 transition-all"
                   data-tip="Instagram"
                   aria-label="Instagram"
                 >
@@ -124,7 +124,7 @@ useSeoMeta({
                   href="https://open.spotify.com/search/Det%207%3Ae%20Gunget"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-base-200/80 border border-primary/30 flex items-center justify-center text-base-content/80 hover:text-emerald-400 hover:border-emerald-500/50 hover:scale-110 transition-all"
+                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-white/5 border border-[#ebd29c]/35 flex items-center justify-center text-[#f4ead8]/90 hover:text-emerald-400 hover:border-emerald-500/50 hover:scale-110 transition-all"
                   :data-tip="t('contact.spotify_soon')"
                   :aria-label="t('contact.spotify_soon')"
                 >
@@ -134,7 +134,7 @@ useSeoMeta({
                   href="https://www.youtube.com/@det7egunget"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-base-200/80 border border-primary/30 flex items-center justify-center text-base-content/80 hover:text-red-400 hover:border-red-500/50 hover:scale-110 transition-all"
+                  class="tooltip tooltip-top w-9 h-9 rounded-full bg-white/5 border border-[#ebd29c]/35 flex items-center justify-center text-[#f4ead8]/90 hover:text-red-400 hover:border-red-500/50 hover:scale-110 transition-all"
                   data-tip="YouTube"
                   aria-label="YouTube"
                 >

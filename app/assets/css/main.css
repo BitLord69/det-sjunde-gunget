@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 @plugin "daisyui" {
   themes: false;
 }
@@ -555,6 +556,12 @@ body.reading-glasses-mode .badge {
   padding: 0.4rem 1rem !important;
 }
 
+body.reading-glasses-mode .ticket-booth-sign-label {
+  white-space: normal !important;
+  letter-spacing: 0.08em !important;
+  padding-inline-start: 0.08em !important;
+}
+
 /* =========================================================
    Theme-Responsive Placeholder Styling (Dark & Light Mode)
    ========================================================= */
@@ -580,24 +587,24 @@ body.reading-glasses-mode .badge {
   font-weight: 400 !important;
 }
 
-/* Light mode: warm roasted espresso placeholder with soft muted tone (never white or washed out!) */
+/* Light mode: warm roasted espresso placeholder with clear contrast (never white or washed out!) */
 [data-theme='light'] input::placeholder,
 [data-theme='light'] textarea::placeholder,
 [data-theme='light'] .input::placeholder,
 [data-theme='light'] .textarea::placeholder,
 [data-theme='light'] input::-webkit-input-placeholder,
 [data-theme='light'] textarea::-webkit-input-placeholder {
-  color: #6e5845 !important;
-  -webkit-text-fill-color: #6e5845 !important;
-  opacity: 0.65 !important;
+  color: #664e3b !important;
+  -webkit-text-fill-color: #664e3b !important;
+  opacity: 0.78 !important;
   font-style: italic !important;
   font-weight: 400 !important;
 }
 
 [data-theme='light'] input::-moz-placeholder,
 [data-theme='light'] textarea::-moz-placeholder {
-  color: #6e5845 !important;
-  opacity: 0.65 !important;
+  color: #664e3b !important;
+  opacity: 0.78 !important;
   font-style: italic !important;
   font-weight: 400 !important;
 }

@@ -77,56 +77,61 @@ const displayedProducts = computed(() => {
       </template>
     </SectionHeader>
 
-    <!-- Dynamic Single-Row Grid of Products (Always exactly 1 row on desktop/tablet) -->
-    <div class="grid grid-cols-2 sm:grid-flow-col sm:auto-cols-fr gap-3.5 lg:gap-4 w-full overflow-hidden">
+    <!-- Responsive Merch Grid: 1 horizontal card/row on phones, 2 cols on tablet, 1 compact row on desktop -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr gap-3.5 lg:gap-4 w-full">
       <div
         v-for="item in displayedProducts"
         :key="item.id"
-        class="stage-card rounded-xl border border-primary/20 flex flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg"
+        class="stage-card rounded-xl border border-primary/20 flex flex-row sm:flex-col justify-between group transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 shadow-lg min-w-0"
       >
         <!-- Product Photo from Spreadshop CDN with Direct Deep Link (anchor is the .hover-3d root so all 9 zones are clickable) -->
-        <Hover3DCard
-          :href="item.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="locale === 'en' ? `${item.typeEn} — ${item.price} (Spreadshop)` : `${item.typeSv} — ${item.price} (Spreadshop)`"
-          class="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-          inner-class="relative overflow-hidden rounded-t-xl aspect-square bg-[#1a1614] flex items-center justify-center p-2"
-          @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
-        >
-          <NuxtImg
-            :src="item.image"
-            :provider="resolveNuxtImgProvider(item.image)"
-            :alt="locale === 'en' ? item.typeEn : item.typeSv"
-            class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
-            loading="lazy"
-          />
-          <!-- Price pill -->
-          <div class="absolute bottom-2 right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
-            {{ item.price }}
-          </div>
-        </Hover3DCard>
+        <div class="w-28 sm:w-full shrink-0">
+          <Hover3DCard
+            :href="item.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            :aria-label="locale === 'en' ? `${item.typeEn} — ${item.price} (Spreadshop)` : `${item.typeSv} — ${item.price} (Spreadshop)`"
+            class="h-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+            inner-class="relative overflow-hidden rounded-l-xl sm:rounded-l-none sm:rounded-t-xl aspect-square h-full sm:h-auto bg-[#1a1614] flex items-center justify-center p-2"
+            @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
+          >
+            <NuxtImg
+              :src="item.image"
+              :provider="resolveNuxtImgProvider(item.image)"
+              :alt="locale === 'en' ? item.typeEn : item.typeSv"
+              class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+              loading="lazy"
+            />
+            <!-- Price pill -->
+            <div class="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 bg-black/85 backdrop-blur-sm text-primary font-mono font-bold text-[11px] px-2 py-0.5 rounded border border-primary/30 shadow">
+              {{ item.price }}
+            </div>
+          </Hover3DCard>
+        </div>
 
         <!-- Product Info & Direct Shop Button -->
-        <div class="p-2.5 sm:p-3 rounded-b-xl flex items-center justify-between gap-1.5 border-t border-primary/10 bg-base-200/40">
-          <div class="truncate pr-0.5 min-w-0">
+        <div class="flex-1 min-w-0 p-3 rounded-r-xl sm:rounded-r-none sm:rounded-b-xl grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-2.5 sm:gap-y-1 content-between sm:items-center border-l sm:border-l-0 sm:border-t border-primary/10 bg-base-200/40">
+          <div class="col-span-2 sm:col-span-1 sm:col-start-1 sm:row-start-1 min-w-0">
             <span
               v-if="item.categorySv"
-              class="block text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-secondary/90 mb-0.5 truncate"
+              class="block text-[10px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-secondary/90 mb-0.5 wrap-break-word"
             >
               {{ locale === 'en' ? item.categoryEn : item.categorySv }}
             </span>
-            <h3 class="font-heading text-xs sm:text-sm text-primary font-bold truncate" :title="locale === 'en' ? item.typeEn : item.typeSv">
+            <h3 class="font-heading text-sm text-primary font-bold leading-snug wrap-break-word">
               {{ locale === 'en' ? item.typeEn : item.typeSv }}
             </h3>
-            <span class="text-[9px] text-base-content/60 block font-mono truncate">Spreadshop</span>
           </div>
+
+          <span class="col-start-1 row-start-2 self-center text-[11px] sm:text-[9px] text-base-content/65 block font-mono truncate">
+            Spreadshop
+          </span>
 
           <a
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="tooltip tooltip-left group btn btn-xs btn-primary font-bold rounded-full px-3 shrink-0 text-[11px] inline-flex items-center gap-1"
+            class="col-start-2 row-start-2 sm:row-start-1 sm:row-span-2 self-end sm:self-center justify-self-end tooltip tooltip-left group btn btn-sm sm:btn-xs btn-primary font-bold rounded-full px-3.5 sm:px-3 shrink-0 text-xs sm:text-[11px] inline-flex items-center gap-1"
             :data-tip="locale === 'en' ? 'Buy on Spreadshop' : 'Köp på Spreadshop'"
             @click="trackPublicEvent('merch_click', { targetId: item.id, targetLabel: item.typeSv || item.name })"
           >

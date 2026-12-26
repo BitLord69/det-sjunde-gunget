@@ -584,7 +584,17 @@
     "chords_and_structure": "ACKORD & STRUKTUR:",
     "english_interpretation": "Engelsk texttolkning:",
     "lyrics_and_music": "Text och musik: Det 7:e Gunget",
-    "volume_stamp": "VOLYM: 11 ⚡ BLUES & ROCK"
+    "volume_stamp": "VOLYM: 11 ⚡ BLUES & ROCK",
+    "no_search_matches_title": "Inga träffar på ”{query}”",
+    "no_search_matches_body": "Vi har letat bakom stärkarn också. Prova ett annat ord eller en rad ur låten.",
+    "clear_search": "Rensa sökningen",
+    "no_filter_matches_title": "Inga låttexter matchar filtret",
+    "no_filter_matches_body": "Prova att ändra eller återställa dina aktiva filter ovan.",
+    "reset_filters": "Återställ filter",
+    "load_error_title": "Kunde inte hämta låttexterna just nu",
+    "load_error_body": "Försök igen om en stund eller lyssna i jukeboxen så länge.",
+    "retry_load": "Försök igen",
+    "loading": "Hämtar låttexter..."
   },
   "common": {
     "presents": "★ Det 7:e Gunget presenterar ★",

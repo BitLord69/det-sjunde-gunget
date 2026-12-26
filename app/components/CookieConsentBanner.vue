@@ -47,73 +47,72 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ClientOnly>
-    <div>
-      <!-- 1. Floating Bottom Banner (Shown only if not answered yet) -->
-      <Transition
-        enter-active-class="transition duration-400 ease-out"
-        enter-from-class="opacity-0 translate-y-8"
-        enter-to-class="opacity-100 translate-y-0"
-        leave-active-class="transition duration-300 ease-in"
-        leave-from-class="opacity-100 translate-y-0"
-        leave-to-class="opacity-0 translate-y-8"
-      >
-        <div
-          v-if="!hasAnswered"
-          role="region"
-          :aria-label="t('cookies.banner_title')"
-          class="fixed bottom-18 lg:bottom-4 inset-x-0 z-50 px-3 sm:px-6 pb-[env(safe-area-inset-bottom)] pointer-events-none"
-        >
-          <div class="max-w-4xl mx-auto bg-neutral/95 backdrop-blur-xl border-2 border-primary/45 rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.8)] pointer-events-auto text-neutral-content">
-            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4">
-              <!-- Compact Text Info -->
-              <div class="flex items-start gap-2 min-w-0 flex-1">
-                <span class="text-base sm:text-lg leading-none mt-0.5 shrink-0" aria-hidden="true">🍪</span>
-                <p class="text-[11px] sm:text-xs text-neutral-content/85 leading-snug font-sans">
-                  <strong class="font-heading text-xs sm:text-sm text-primary font-bold mr-1">{{ t('cookies.banner_title') }}:</strong>
-                  <span>{{ t('cookies.banner_desc') }}</span>
-                  <NuxtLink
-                    :to="localePath('/privacy')"
-                    class="text-primary hover:underline font-semibold ml-1 inline-flex items-center gap-0.5 whitespace-nowrap"
-                  >
-                    {{ t('cookies.read_policy') }} →
-                  </NuxtLink>
-                </p>
+  <div class="contents">
+    <!-- 1. In-Flow Top Banner (Shown directly below header before page content when unanswered; scrolls away with page) -->
+    <section
+      v-if="!hasAnswered"
+      role="region"
+      :aria-label="t('cookies.banner_title')"
+      data-testid="cookie-consent-banner"
+      class="w-full px-3 sm:px-6 pt-3 pb-1"
+    >
+      <div class="max-w-5xl mx-auto rounded-2xl bg-linear-to-b from-[#231912] via-[#18110c] to-[#120d09] text-[#f4ead8] border border-[#c89a4b]/65 px-4 py-4 sm:px-6 sm:py-4 shadow-xl">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <!-- Text Info & Customize Trigger -->
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base sm:text-lg leading-none shrink-0" aria-hidden="true">🍪</span>
+                <h2 class="font-heading text-base sm:text-lg text-[#ebd29c] font-bold leading-snug">
+                  {{ t('cookies.banner_title') }}
+                </h2>
               </div>
 
-              <!-- Equal-Weight Action Buttons -->
-              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto shrink-0 justify-end">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs sm:btn-sm text-neutral-content/75 hover:text-primary hover:bg-base-200/20 text-[11px] sm:text-xs font-semibold rounded-full px-2.5 cursor-pointer"
-                  @click="openSettings"
-                >
-                  <span aria-hidden="true">⚙️</span>
-                  <span>{{ t('cookies.btn_customize') }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="btn btn-outline btn-primary btn-xs sm:btn-sm rounded-full text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 cursor-pointer"
-                  @click="acceptNecessaryOnly"
-                >
-                  {{ t('cookies.btn_necessary_only') }}
-                </button>
-
-                <button
-                  type="button"
-                  class="btn btn-primary btn-xs sm:btn-sm rounded-full text-[11px] sm:text-xs font-bold px-3.5 sm:px-4 shadow-md shadow-primary/30 hover:scale-105 transition-transform cursor-pointer"
-                  @click="acceptAll"
-                >
-                  ✓ {{ t('cookies.btn_accept_all') }}
-                </button>
-              </div>
+              <button
+                type="button"
+                class="text-xs font-bold text-[#ebd29c] hover:text-white underline underline-offset-4 decoration-[#ebd29c]/65 inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ebd29c] rounded px-1 py-0.5 shrink-0"
+                @click="openSettings"
+              >
+                <span aria-hidden="true">⚙️</span>
+                <span>{{ t('cookies.btn_customize') }}</span>
+              </button>
             </div>
+
+            <p class="text-xs sm:text-sm text-[#f4ead8]/90 leading-relaxed font-sans">
+              <span>{{ t('cookies.banner_desc') }}</span>
+              <NuxtLink
+                :to="localePath('/privacy')"
+                class="text-[#ebd29c] hover:text-white underline underline-offset-4 decoration-[#ebd29c]/70 font-bold ml-1 inline-flex items-center gap-0.5"
+              >
+                {{ t('cookies.read_policy') }} →
+              </NuxtLink>
+            </p>
+          </div>
+
+          <!-- Two Equally Prominent Gold Choice Buttons Side by Side (Wrapping Permitted on Narrow Screens) -->
+          <div class="grid grid-cols-1 min-[340px]:grid-cols-2 lg:flex lg:flex-nowrap items-stretch gap-2.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              class="btn rounded-full bg-[#ebd29c] hover:bg-[#f3dfb3] text-[#24190c] border border-[#f5e3ba]/60 font-bold text-xs sm:text-sm px-4 sm:px-5 h-auto min-h-10 py-2 whitespace-normal leading-tight shadow-md transition-transform hover:scale-102 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#18110c]"
+              @click="acceptNecessaryOnly"
+            >
+              {{ t('cookies.btn_necessary_only') }}
+            </button>
+
+            <button
+              type="button"
+              class="btn rounded-full bg-[#ebd29c] hover:bg-[#f3dfb3] text-[#24190c] border border-[#f5e3ba]/60 font-bold text-xs sm:text-sm px-4 sm:px-5 h-auto min-h-10 py-2 whitespace-normal leading-tight shadow-md transition-transform hover:scale-102 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#18110c]"
+              @click="acceptAll"
+            >
+              {{ t('cookies.btn_accept_all') }}
+            </button>
           </div>
         </div>
-      </Transition>
+      </div>
+    </section>
 
-      <!-- 2. Interactive Cookie Settings Modal -->
+    <!-- 2. Interactive Cookie Settings Modal -->
+    <ClientOnly>
       <Transition
         enter-active-class="transition duration-200 ease-out"
         enter-from-class="opacity-0 scale-95"
@@ -226,6 +225,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </Transition>
-    </div>
-  </ClientOnly>
+    </ClientOnly>
+  </div>
 </template>

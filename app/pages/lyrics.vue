@@ -28,7 +28,7 @@ interface Song {
   sortOrder: number
 }
 
-const { data: songsData } = await useFetch<Song[]>('/api/songs', {
+const { data: songsData, status: songsStatus, error: songsError, refresh: refreshSongs } = await useFetch<Song[]>('/api/songs', {
   default: () => [],
 })
 
@@ -41,10 +41,18 @@ const activeSongId = ref<string>('')
 const showChords = ref(true)
 const showEnglish = ref(false)
 const searchQuery = ref('')
+const searchInputRef = ref<HTMLInputElement | null>(null)
 const lyricsCategoryFilter = ref<'all' | 'original' | 'cover'>('all')
 const onlyWithChords = ref(false)
 const onlyWithEnglish = ref(false)
 const isMobileMenuOpen = useState('mobile-menu-open', () => false)
+
+const isLoadingSongs = computed(() => songsStatus.value === 'pending')
+const hasLoadError = computed(() => Boolean(songsError.value))
+const trimmedSearchQuery = computed(() => searchQuery.value.trim())
+const hasActiveFilters = computed(() =>
+  lyricsCategoryFilter.value !== 'all' || onlyWithChords.value || onlyWithEnglish.value,
+)
 
 const hasOriginals = computed(() => songsWithLyrics.value.some((s) => s.isOriginal))
 const hasCovers = computed(() => songsWithLyrics.value.some((s) => !s.isOriginal))
@@ -58,7 +66,22 @@ const scrollToIndex = () => {
   const el = document.getElementById('lyrics-index')
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
   }
+  searchInputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  searchInputRef.value?.focus({ preventScroll: true })
+}
+
+const clearSearch = async () => {
+  searchQuery.value = ''
+  await nextTick()
+  searchInputRef.value?.focus()
+}
+
+const resetFilters = () => {
+  lyricsCategoryFilter.value = 'all'
+  onlyWithChords.value = false
+  onlyWithEnglish.value = false
 }
 
 // Initialize active song from route hash or first song with lyrics
@@ -115,6 +138,14 @@ const filteredSongs = computed(() => {
     )
   })
 })
+
+const isSearchEmptyState = computed(() =>
+  !isLoadingSongs.value && !hasLoadError.value && trimmedSearchQuery.value.length > 0 && filteredSongs.value.length === 0,
+)
+
+const isFilterOnlyEmptyState = computed(() =>
+  !isLoadingSongs.value && !hasLoadError.value && trimmedSearchQuery.value.length === 0 && hasActiveFilters.value && filteredSongs.value.length === 0,
+)
 
 const activeSong = computed(() => {
   return songsWithLyrics.value.find((s) => s.id === activeSongId.value) || songsWithLyrics.value[0] || null
@@ -234,12 +265,14 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
         <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
           <div class="relative w-full max-w-md">
             <input
+              ref="searchInputRef"
               v-model="searchQuery"
               type="text"
+              :aria-label="t('lyrics.search_placeholder')"
               :placeholder="t('lyrics.search_placeholder')"
               class="input input-bordered input-sm sm:input-md w-full rounded-full pl-10 pr-4 bg-base-200/90 text-xs sm:text-sm border-primary/30 focus:border-primary"
             >
-            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 pointer-events-none">🔍</span>
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 pointer-events-none" aria-hidden="true">🔍</span>
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
@@ -330,8 +363,128 @@ const parseLyricsBlocks = (text: string | null): LyricBlock[] => {
         </div>
       </div>
 
+      <!-- LOADING STATE -->
+      <div
+        v-if="isLoadingSongs"
+        role="status"
+        aria-live="polite"
+        class="max-w-3xl mx-auto songbook-sheet relative bg-[#faf6ed] text-[#1c1611] px-6 py-10 sm:px-12 sm:py-12 rounded-2xl sm:rounded-3xl shadow-2xl border-2 border-[#dfd2be] text-center space-y-4"
+      >
+        <span class="loading loading-spinner loading-md text-[#6b1d18]" aria-hidden="true" />
+        <p class="font-heading text-lg text-[#1a1209] font-bold">{{ t('lyrics.loading') }}</p>
+      </div>
+
+      <!-- LOAD ERROR STATE -->
+      <div
+        v-else-if="hasLoadError"
+        role="alert"
+        class="max-w-3xl mx-auto songbook-sheet relative bg-[#faf6ed] text-[#1c1611] px-6 py-10 sm:px-12 sm:py-12 rounded-2xl sm:rounded-3xl shadow-2xl border-2 border-[#dfd2be] text-center space-y-5"
+      >
+        <div class="hidden sm:flex items-center gap-6 absolute top-3.5 left-8 pointer-events-none opacity-60" aria-hidden="true">
+          <div v-for="h in 6" :key="h" class="w-3.5 h-3.5 rounded-full bg-[#1a120b] shadow-inner border border-[#4d3824]" />
+        </div>
+        <div class="text-[11px] font-mono font-black uppercase tracking-widest text-[#801b1c] pt-1">
+          ★ {{ t('lyrics.title') }} ★
+        </div>
+        <h2 class="font-heading font-black text-2xl sm:text-4xl text-[#1a1209] tracking-tight">
+          {{ t('lyrics.load_error_title') }}
+        </h2>
+        <p class="text-sm sm:text-base text-[#3d2e1e] max-w-xl mx-auto leading-relaxed">
+          {{ t('lyrics.load_error_body') }}
+        </p>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+          <button
+            type="button"
+            class="btn bg-[#6b1d18] hover:bg-[#521511] text-[#faf6ed] border-none rounded-full font-bold px-7 shadow-md cursor-pointer"
+            @click="refreshSongs()"
+          >
+            {{ t('lyrics.retry_load') }}
+          </button>
+          <NuxtLink
+            :to="localePath('/music')"
+            class="inline-flex items-center gap-1.5 text-sm font-bold text-[#3a2618] hover:text-[#6b1d18] underline underline-offset-4 decoration-[#6b1d18]/60"
+          >
+            {{ t('lyrics.listen_jukebox') }}
+          </NuxtLink>
+        </div>
+      </div>
+
+      <!-- EMPTY SEARCH STATE (Approved vintage punched-paper message) -->
+      <div
+        v-else-if="isSearchEmptyState"
+        role="status"
+        aria-live="polite"
+        data-testid="lyrics-search-empty"
+        class="max-w-3xl mx-auto songbook-sheet relative bg-[#faf6ed] text-[#1c1611] px-6 py-10 sm:px-12 sm:py-12 rounded-2xl sm:rounded-3xl shadow-2xl border-2 border-[#dfd2be] text-center space-y-5"
+      >
+        <div class="hidden sm:flex items-center gap-6 absolute top-3.5 left-8 pointer-events-none opacity-60" aria-hidden="true">
+          <div v-for="h in 6" :key="h" class="w-3.5 h-3.5 rounded-full bg-[#1a120b] shadow-inner border border-[#4d3824]" />
+        </div>
+        <div class="text-[11px] font-mono font-black uppercase tracking-widest text-[#801b1c] pt-1">
+          ★ {{ t('lyrics.title') }} ★
+        </div>
+        <h2 class="font-heading font-black text-2xl sm:text-4xl text-[#1a1209] tracking-tight wrap-break-word">
+          {{ t('lyrics.no_search_matches_title', { query: trimmedSearchQuery }) }}
+        </h2>
+        <p class="text-sm sm:text-base text-[#3d2e1e] max-w-xl mx-auto leading-relaxed">
+          {{ t('lyrics.no_search_matches_body') }}
+        </p>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+          <button
+            type="button"
+            class="btn bg-[#6b1d18] hover:bg-[#521511] text-[#faf6ed] border-none rounded-full font-bold px-7 shadow-md cursor-pointer"
+            @click="clearSearch"
+          >
+            {{ t('lyrics.clear_search') }}
+          </button>
+          <NuxtLink
+            :to="localePath('/music')"
+            class="inline-flex items-center gap-1.5 text-sm font-bold text-[#3a2618] hover:text-[#6b1d18] underline underline-offset-4 decoration-[#6b1d18]/60"
+          >
+            {{ t('lyrics.listen_jukebox') }}
+          </NuxtLink>
+        </div>
+      </div>
+
+      <!-- FILTER-ONLY EMPTY STATE (Distinct from search empty state) -->
+      <div
+        v-else-if="isFilterOnlyEmptyState"
+        role="status"
+        aria-live="polite"
+        data-testid="lyrics-filter-empty"
+        class="max-w-3xl mx-auto songbook-sheet relative bg-[#faf6ed] text-[#1c1611] px-6 py-10 sm:px-12 sm:py-12 rounded-2xl sm:rounded-3xl shadow-2xl border-2 border-[#dfd2be] text-center space-y-5"
+      >
+        <div class="hidden sm:flex items-center gap-6 absolute top-3.5 left-8 pointer-events-none opacity-60" aria-hidden="true">
+          <div v-for="h in 6" :key="h" class="w-3.5 h-3.5 rounded-full bg-[#1a120b] shadow-inner border border-[#4d3824]" />
+        </div>
+        <div class="text-[11px] font-mono font-black uppercase tracking-widest text-[#801b1c] pt-1">
+          ★ {{ t('lyrics.title') }} ★
+        </div>
+        <h2 class="font-heading font-black text-2xl sm:text-4xl text-[#1a1209] tracking-tight">
+          {{ t('lyrics.no_filter_matches_title') }}
+        </h2>
+        <p class="text-sm sm:text-base text-[#3d2e1e] max-w-xl mx-auto leading-relaxed">
+          {{ t('lyrics.no_filter_matches_body') }}
+        </p>
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+          <button
+            type="button"
+            class="btn bg-[#6b1d18] hover:bg-[#521511] text-[#faf6ed] border-none rounded-full font-bold px-7 shadow-md cursor-pointer"
+            @click="resetFilters"
+          >
+            {{ t('lyrics.reset_filters') }}
+          </button>
+          <NuxtLink
+            :to="localePath('/music')"
+            class="inline-flex items-center gap-1.5 text-sm font-bold text-[#3a2618] hover:text-[#6b1d18] underline underline-offset-4 decoration-[#6b1d18]/60"
+          >
+            {{ t('lyrics.listen_jukebox') }}
+          </NuxtLink>
+        </div>
+      </div>
+
       <!-- MAIN SONGBOOK LAYOUT (Index on left, Song Sheet on right) -->
-      <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
+      <div v-else class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
         <!-- LEFT: Spiral Song Index Sidebar -->
         <div id="lyrics-index" class="stage-card p-5 rounded-3xl border border-primary/30 space-y-4 shadow-xl lg:sticky lg:top-24 scroll-mt-24">
           <div class="flex flex-wrap items-center justify-between gap-y-1 border-b border-primary/20 pb-3">
@@ -551,9 +704,10 @@ v-if="block.label" class="text-[11px] font-mono font-black uppercase tracking-wi
       </button>
       <button
         type="button"
-        class="hover:text-primary cursor-pointer"
+        class="hover:text-primary cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         :class="isPlayingActiveSong ? 'dock-active text-primary!' : ''"
         :aria-pressed="isPlayingActiveSong"
+        :disabled="!activeSong"
         @click="togglePlayActiveSong"
       >
         <span class="text-base leading-none" aria-hidden="true">{{ isPlayingActiveSong ? '⏸' : '▶' }}</span>

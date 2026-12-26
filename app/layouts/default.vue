@@ -11,6 +11,9 @@
     <!-- Top Announcement Ticker & Main Navigation Header -->
     <SiteHeader />
 
+    <!-- Global Cookie Consent Banner (in normal flow directly below header) & Settings Modal -->
+    <CookieConsentBanner />
+
     <!-- Page Content -->
     <main class="grow pb-24 lg:pb-0">
       <slot />
@@ -21,8 +24,5 @@
 
     <!-- Mobile Bottom Navigation Bar (Thumb-friendly per spec §4) -->
     <MobileBottomNav />
-
-    <!-- Global Cookie Consent Banner & Settings Modal -->
-    <CookieConsentBanner />
   </div>
 </template>

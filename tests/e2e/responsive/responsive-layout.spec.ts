@@ -88,7 +88,7 @@ test.describe('MOB-01: Mobiljukebox utan klippning', () => {
 
       await assertNoDocumentOverflow(page, `${vp.name} /music`)
 
-      const slider = page.locator('input[type="range"]').first()
+      const slider = page.locator('input[type="range"][aria-label*="Uppspelningsposition"], input[type="range"][aria-label*="Playback position"]').first()
       await assertControlNotClipped(slider, `${vp.name} playback slider`)
 
       const playBtn = page.locator('button[aria-label*="Spela"], button[aria-label*="Pausa"], button[aria-label*="Play"], button[aria-label*="Pause"]').first()
@@ -172,7 +172,10 @@ test.describe('MOB-03, EPK-01, BOOK-01 & MUSIC-02: Godkända mobilförbättringa
     ]) {
       await page.setViewportSize(vp)
       await page.goto('/epk', { waitUntil: 'load' })
-      await page.waitForTimeout(350)
+      await page.waitForFunction(() => {
+        const root = document.getElementById('__nuxt') as (HTMLElement & { __vue_app__?: unknown }) | null
+        return Boolean(root?.__vue_app__)
+      }, { timeout: 15_000 })
       await dismissCookieBannerNecessaryOnly(page)
       await assertNoDocumentOverflow(page, `EPK-01 ${vp.width}x${vp.height}`)
 
@@ -354,7 +357,7 @@ test.describe('NEW-02: Smal mobilheader (305px effektiv bredd) utan overflow ell
 
       await assertNoDocumentOverflow(page, `NEW-02 effective-305px ${route}`)
 
-      const burger = page.locator('header button[aria-label="Meny"]').first()
+      const burger = page.locator('header button[aria-controls="mobile-nav-drawer"], header button[aria-label="Meny"], header button[aria-label="Menu"]').first()
       await assertControlNotClipped(burger, `NEW-02 hamburger at 305px on ${route}`)
     }
   })

@@ -107,7 +107,7 @@ const openPoster = (gig: Gig) => {
         v-if="pastGigs[0]"
         class="stage-card p-5 sm:p-6 rounded-2xl border border-secondary/25 bg-base-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5"
       >
-        <div class="flex items-center gap-4 min-w-0">
+        <div class="flex items-start sm:items-center gap-4 w-full sm:w-auto sm:flex-1 max-w-full min-w-0">
           <button
             v-if="pastGigs[0].posterUrl"
             type="button"
@@ -125,21 +125,21 @@ const openPoster = (gig: Gig) => {
             <span class="text-lg font-black leading-none">{{ formatGigDateInStockholm(pastGigs[0].date, locale).day }}</span>
             <span class="text-[10px] uppercase tracking-wider opacity-80">{{ formatCalendarDate(pastGigs[0].date, locale, { month: 'short' }) }}</span>
           </div>
-          <div class="min-w-0 space-y-1">
-            <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider">
+          <div class="min-w-0 flex-1 space-y-1">
+            <span class="badge badge-secondary badge-xs font-mono font-bold uppercase tracking-wider max-w-full h-auto py-0.5 whitespace-normal text-left">
               📜 {{ locale === 'en' ? 'Latest show' : 'Senaste spelningen' }}
             </span>
-            <h4 class="font-heading text-lg sm:text-xl text-primary font-bold truncate">
+            <h4 class="font-heading text-lg sm:text-xl text-primary font-bold leading-snug whitespace-normal wrap-break-word">
               {{ pastGigs[0].venue }} · {{ pastGigs[0].city }}
             </h4>
-            <p v-if="pastGigs[0].notesSv || pastGigs[0].notesEn" class="text-xs text-base-content/75 line-clamp-2">
+            <p v-if="pastGigs[0].notesSv || pastGigs[0].notesEn" class="text-xs text-base-content/75 line-clamp-2 wrap-break-word">
               {{ locale === 'en' && pastGigs[0].notesEn ? pastGigs[0].notesEn : pastGigs[0].notesSv }}
             </p>
           </div>
         </div>
         <NuxtLink
           :to="localePath('/gigs')"
-          class="group btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 shrink-0 inline-flex items-center gap-1.5"
+          class="group btn btn-outline btn-secondary btn-sm rounded-full font-bold px-4 max-w-full shrink-0 inline-flex items-center gap-1.5"
         >
           <span>{{ locale === 'en' ? 'See previous gigs' : 'Se tidigare spelningar' }}</span>
           <SectionArrow />

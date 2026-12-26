@@ -584,7 +584,17 @@
     "chords_and_structure": "CHORDS & STRUCTURE:",
     "english_interpretation": "English lyric interpretation:",
     "lyrics_and_music": "Lyrics and music: Det 7:e Gunget",
-    "volume_stamp": "VOLUME: 11 ⚡ BLUES & ROCK"
+    "volume_stamp": "VOLUME: 11 ⚡ BLUES & ROCK",
+    "no_search_matches_title": "No matches for “{query}”",
+    "no_search_matches_body": "We even checked behind the amp. Try another word or a line from the song.",
+    "clear_search": "Clear search",
+    "no_filter_matches_title": "No lyrics match the current filters",
+    "no_filter_matches_body": "Try adjusting or clearing your active filters above.",
+    "reset_filters": "Reset filters",
+    "load_error_title": "Could not load lyrics right now",
+    "load_error_body": "Please try again in a moment or listen in the Jukebox in the meantime.",
+    "retry_load": "Try again",
+    "loading": "Loading lyrics..."
   },
   "common": {
     "presents": "★ Det 7:e Gunget presents ★",

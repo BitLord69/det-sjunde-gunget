@@ -12,7 +12,25 @@ useSeoMeta({
 })
 
 const activeTab = ref<'press' | 'rider' | 'hospitality'>('press')
+const epkTabOrder: ReadonlyArray<'press' | 'rider' | 'hospitality'> = ['press', 'rider', 'hospitality']
 const toastMessage = ref('')
+
+const handleTabKeydown = (event: KeyboardEvent, current: 'press' | 'rider' | 'hospitality') => {
+  const idx = epkTabOrder.indexOf(current)
+  let nextIdx = -1
+  if (event.key === 'ArrowRight') nextIdx = (idx + 1) % epkTabOrder.length
+  else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + epkTabOrder.length) % epkTabOrder.length
+  else if (event.key === 'Home') nextIdx = 0
+  else if (event.key === 'End') nextIdx = epkTabOrder.length - 1
+  else return
+
+  event.preventDefault()
+  const nextTab = epkTabOrder[nextIdx]!
+  activeTab.value = nextTab
+  nextTick(() => {
+    document.getElementById(`epk-tab-${nextTab}`)?.focus()
+  })
+}
 
 const showToast = (msg: string) => {
   toastMessage.value = msg
@@ -277,86 +295,83 @@ const exportTechRiderAsTxt = () => {
     <!-- EPK WORKBENCH: INTEGRATED TABBED PANEL (Like IDE Editor) -->
     <!-- ================================================================= -->
     <div class="print:hidden rounded-2xl border-2 border-primary/30 bg-base-200 shadow-2xl overflow-hidden">
-      <!-- 1. Editor-Style Tab Header Bar (3-col visible grid on mobile, VS Code IDE bar on desktop) -->
+      <!-- 1. Equal-width 3-column EPK Tab Bar -->
       <div
         role="tablist"
         :aria-label="t('epk.page_title')"
-        class="bg-base-300/75 dark:bg-neutral/90 border-b border-primary/25 sm:flex sm:items-stretch select-none sm:h-12"
+        class="grid grid-cols-3 bg-base-300/75 dark:bg-neutral/90 border-b border-primary/25 select-none"
       >
-        <div class="grid grid-cols-3 sm:flex sm:items-stretch sm:h-full">
-          <!-- Tab 1: Presskit -->
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'press'"
-            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
-            :class="activeTab === 'press'
-              ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
-            @click="activeTab = 'press'"
-          >
-            <!-- Active bottom indicator line under the text -->
-            <span
-              v-if="activeTab === 'press'"
-              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
-            />
-            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">{ }</span>
-            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Press Kit' : 'Presskit' }}</span>
-            <span class="hidden sm:inline">{{ t('epk.tab_press') }}</span>
-            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
-          </button>
+        <!-- Tab 1: Presskit -->
+        <button
+          id="epk-tab-press"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'press'"
+          :tabindex="activeTab === 'press' ? 0 : -1"
+          aria-controls="epk-panel-press"
+          class="group relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-2.5 px-2 py-2.5 sm:px-4 sm:py-3 lg:px-6 lg:py-3.5 min-w-0 text-xs sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          :class="activeTab === 'press'
+            ? 'bg-base-200 text-primary font-bold z-10'
+            : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/75 hover:text-base-content hover:bg-base-200/50'"
+          @click="activeTab = 'press'"
+          @keydown="handleTabKeydown($event, 'press')"
+        >
+          <span
+            v-if="activeTab === 'press'"
+            class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
+          />
+          <span class="text-sm sm:text-base text-primary/85 font-mono shrink-0" aria-hidden="true">{ }</span>
+          <span class="sm:hidden leading-tight wrap-break-word">{{ locale === 'en' ? 'Press Kit' : 'Presskit' }}</span>
+          <span class="hidden sm:inline leading-snug whitespace-normal wrap-break-word">{{ t('epk.tab_press') }}</span>
+        </button>
 
-          <!-- Tab 2: Rider -->
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'rider'"
-            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
-            :class="activeTab === 'rider'
-              ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
-            @click="activeTab = 'rider'"
-          >
-            <span
-              v-if="activeTab === 'rider'"
-              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
-            />
-            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">⚡</span>
-            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Rider & Stage' : 'Rider & Scen' }}</span>
-            <span class="hidden sm:inline">{{ t('epk.tab_rider') }}</span>
-            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
-          </button>
+        <!-- Tab 2: Rider -->
+        <button
+          id="epk-tab-rider"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'rider'"
+          :tabindex="activeTab === 'rider' ? 0 : -1"
+          aria-controls="epk-panel-rider"
+          class="group relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-2.5 px-2 py-2.5 sm:px-4 sm:py-3 lg:px-6 lg:py-3.5 min-w-0 text-xs sm:text-sm font-heading cursor-pointer transition-all border-r border-primary/20 dark:border-base-100/30 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          :class="activeTab === 'rider'
+            ? 'bg-base-200 text-primary font-bold z-10'
+            : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/75 hover:text-base-content hover:bg-base-200/50'"
+          @click="activeTab = 'rider'"
+          @keydown="handleTabKeydown($event, 'rider')"
+        >
+          <span
+            v-if="activeTab === 'rider'"
+            class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
+          />
+          <span class="text-sm sm:text-base text-primary/85 font-mono shrink-0" aria-hidden="true">⚡</span>
+          <span class="sm:hidden leading-tight wrap-break-word">{{ locale === 'en' ? 'Rider & Stage' : 'Rider & Scen' }}</span>
+          <span class="hidden sm:inline leading-snug whitespace-normal wrap-break-word">{{ t('epk.tab_rider') }}</span>
+        </button>
 
-          <!-- Tab 3: Hospitality -->
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'hospitality'"
-            class="group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-0.5 sm:gap-2.5 px-1.5 py-2.5 sm:py-0 sm:px-6 sm:h-full text-[11px] sm:text-sm font-heading cursor-pointer transition-all sm:border-r border-primary/20 dark:border-base-100/30 sm:whitespace-nowrap text-center"
-            :class="activeTab === 'hospitality'
-              ? 'bg-base-200 text-primary font-bold z-10'
-              : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/70 hover:text-base-content hover:bg-base-200/50'"
-            @click="activeTab = 'hospitality'"
-          >
-            <span
-              v-if="activeTab === 'hospitality'"
-              class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
-            />
-            <span class="text-sm sm:text-base text-primary/80 font-mono" aria-hidden="true">☕</span>
-            <span class="sm:hidden leading-tight">{{ locale === 'en' ? 'Hospitality' : 'Loge & Fika' }}</span>
-            <span class="hidden sm:inline">{{ t('epk.tab_hospitality') }}</span>
-            <span class="hidden sm:inline text-[10px] font-mono text-base-content/30 ml-1 group-hover:text-base-content/60" aria-hidden="true">✕</span>
-          </button>
-        </div>
-
-        <!-- Breadcrumb / Active status on the right (VS Code style) -->
-        <div class="grow items-center justify-end px-4 text-[11px] font-mono text-base-content/50 hidden md:flex">
-          <div class="flex items-center gap-2 bg-base-100/40 px-3 py-1 rounded border border-primary/10">
-            <span class="text-secondary font-semibold">epk</span>
-            <span class="text-base-content/30">&gt;</span>
-            <span class="text-primary font-medium">{{ activeTab === 'press' ? 'presskit-media.json' : activeTab === 'rider' ? 'tech-rider-stageplot.vue' : 'hospitality.json' }}</span>
-          </div>
-        </div>
+        <!-- Tab 3: Hospitality -->
+        <button
+          id="epk-tab-hospitality"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'hospitality'"
+          :tabindex="activeTab === 'hospitality' ? 0 : -1"
+          aria-controls="epk-panel-hospitality"
+          class="group relative flex flex-col lg:flex-row items-center justify-center gap-1 lg:gap-2.5 px-2 py-2.5 sm:px-4 sm:py-3 lg:px-6 lg:py-3.5 min-w-0 text-xs sm:text-sm font-heading cursor-pointer transition-all text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          :class="activeTab === 'hospitality'
+            ? 'bg-base-200 text-primary font-bold z-10'
+            : 'bg-base-300/60 dark:bg-neutral/40 text-base-content/80 dark:text-neutral-content/75 hover:text-base-content hover:bg-base-200/50'"
+          @click="activeTab = 'hospitality'"
+          @keydown="handleTabKeydown($event, 'hospitality')"
+        >
+          <span
+            v-if="activeTab === 'hospitality'"
+            class="absolute bottom-0 left-0 right-0 h-0.75 bg-primary z-20"
+          />
+          <span class="text-sm sm:text-base text-primary/85 font-mono shrink-0" aria-hidden="true">☕</span>
+          <span class="sm:hidden leading-tight wrap-break-word">{{ locale === 'en' ? 'Hospitality' : 'Loge & Fika' }}</span>
+          <span class="hidden sm:inline leading-snug whitespace-normal wrap-break-word">{{ t('epk.tab_hospitality') }}</span>
+        </button>
       </div>
 
       <!-- 2. Integrated Content Area (Sitting directly beneath the tab bar, 0px gap!) -->
@@ -364,7 +379,7 @@ const exportTechRiderAsTxt = () => {
         <!-- ================================================================= -->
         <!-- TAB 1: PRESS KIT & MEDIA -->
         <!-- ================================================================= -->
-        <div v-show="activeTab === 'press'" class="space-y-10">
+        <div v-show="activeTab === 'press'" id="epk-panel-press" role="tabpanel" aria-labelledby="epk-tab-press" class="space-y-10">
           <!-- Fast Facts for Promoters -->
           <div class="bg-base-100/50 p-6 sm:p-7 rounded-2xl border border-primary/20 space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-primary/15 pb-4">
@@ -655,10 +670,14 @@ const exportTechRiderAsTxt = () => {
     </div>
 
     <!-- TAB 2: TECHNICAL RIDER & STAGE PLOT -->
-    <EpkTechnicalRiderTab v-show="activeTab === 'rider'" :channel-list="channelList" />
+    <div v-show="activeTab === 'rider'" id="epk-panel-rider" role="tabpanel" aria-labelledby="epk-tab-rider">
+      <EpkTechnicalRiderTab :channel-list="channelList" />
+    </div>
 
     <!-- TAB 3: HOSPITALITY RIDER -->
-    <EpkHospitalityTab v-show="activeTab === 'hospitality'" />
+    <div v-show="activeTab === 'hospitality'" id="epk-panel-hospitality" role="tabpanel" aria-labelledby="epk-tab-hospitality">
+      <EpkHospitalityTab />
+    </div>
   </div>
 </div>
 
